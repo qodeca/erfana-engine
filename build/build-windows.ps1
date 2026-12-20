@@ -1,12 +1,13 @@
 # Build Erfana's Electron for Windows x64, test it, sign its own SHASUMS256-<platform>.txt and upload.
 #   pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1        (see BUILD.md)
+#   pwsh -File build\build-windows.ps1 -Drop <old build root>            (delete a stale root and exit)
 # Toolchain: Electron's packaged Windows toolchain by default (as stock Electron); -UseLocalVs uses the installed VS 2026.
 # Same steps as build/lib/common.sh (macOS/Linux); keep the two in step.
 # Needs PowerShell 7 (pwsh): Windows PowerShell 5.1 turns native stderr into errors.
 #Requires -Version 7.2
 param(
-  [Parameter(Mandatory = $true)][string]$Ref,
-  [Parameter(Mandatory = $true)][ValidatePattern('^\d+$')][string]$Rev,
+  [string]$Ref = '',
+  [ValidatePattern('^(\d+)?$')][string]$Rev = '',
   # Default C:\b: a short, real folder outside the clone (BUILD.md § 3 Windows, long paths).
   # Never the drive root, a subst drive or a junction; no node_modules in any parent.
   [string]$Root = $(if ($env:ERFANA_BUILD_ROOT) { $env:ERFANA_BUILD_ROOT } else { 'C:\b' }),
@@ -16,8 +17,15 @@ param(
   [switch]$SkipTests,
   [switch]$NoUpload,
   # Build with the installed Visual Studio 2026 instead of Electron's packaged Windows toolchain (the default).
-  [switch]$UseLocalVs
+  [switch]$UseLocalVs,
+  # Delete the build output (out\Release) before the build step; the run must include the build step.
+  [switch]$CleanOut,
+  # Build with Electron's remote build cache (siso); stops if its token is missing or invalid.
+  [switch]$RemoteCache,
+  # Delete an old, stale build root (never the current one) and exit; -Ref/-Rev are not needed.
+  [string]$Drop = ''
 )
+if (-not $Drop -and (-not $Ref -or -not $Rev)) { Write-Error 'need -Ref <electron ref> and -Rev <n> (or -Drop <old root>); see BUILD.md § 6'; exit 2 }
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
@@ -57,6 +65,10 @@ public static string Get(string path) {
   }
 }
 '@
+Add-Type -Namespace ErfanaBuild -Name Power -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern uint SetThreadExecutionState(uint esFlags);
+'@
 $GclientRoot = Join-Path $Root 'electron'
 $Src = Join-Path $GclientRoot 'src'
 $EDir = Join-Path $Src 'electron'
@@ -69,7 +81,7 @@ $State = Join-Path $Root 'state'; New-Item -ItemType Directory -Force -Path $Sta
 $MinisignKey = if ($env:ERFANA_MINISIGN_KEY) { $env:ERFANA_MINISIGN_KEY } else { Join-Path $Repo ".local\keys\erfana-electron-$KeyPlat.key" }
 $MinisignPub = Join-Path $Repo "build\keys\$KeyPlat.pub"
 $Sums = "SHASUMS256-$KeyPlat.txt"
-$LogDir = Join-Path $Root ("logs\{0}-{1}-erfana.{2}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), ($Ref -replace '[\\/]', '_'), $Rev)
+$LogDir = if ($Drop) { Join-Path $Root ("logs\{0}-drop" -f (Get-Date -Format 'yyyyMMdd-HHmmss')) } else { Join-Path $Root ("logs\{0}-{1}-erfana.{2}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), ($Ref -replace '[\\/]', '_'), $Rev) }
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $env:GIT_CACHE_PATH = Join-Path $Root 'git-cache'
 # Toolchain. Default: Electron's packaged Windows toolchain, as stock Electron builds use. build-tools
@@ -190,6 +202,123 @@ function Assert-GenPaths {
   Die "regenerate gen/ after moving a root: $($hits.Count) generated file(s) under $gen still name the old root $($old -join ', ') (their build actions do not re-run, so the build fails, e.g. on ui_unscaled_resources.res). Delete these files so the build re-creates them, then resume (full list in main.log): $shown"
 }
 
+# ---- release guards (BUILD.md § 6 Guards; forced-failure tests: bash build/tests/run.sh) ----
+# 1. A build comes from a clean checkout of a pushed commit of this repository: no local change (tracked or
+#    untracked, ignored files aside) and HEAD on a remote branch or a pushed tag.
+function Assert-SourcePushed([string]$repo) {
+  if ($env:ERFANA_ALLOW_DIRTY_SOURCE -eq '1') { Log "WARNING: ERFANA_ALLOW_DIRTY_SOURCE=1 – clean-and-pushed check of $repo skipped"; return }
+  $dirty = @(& git -C $repo status --porcelain); if ($LASTEXITCODE -ne 0) { Die "git status failed in $repo" }
+  if ($dirty.Count -gt 0) { Die "this repository has local changes; a build must come from a clean checkout of a pushed commit – commit and push, or discard them: $(($dirty | Select-Object -First 5) -join '; ')" }
+  & git -C $repo fetch -q origin; if ($LASTEXITCODE -ne 0) { Die "cannot fetch origin in $repo" }
+  $head = (& git -C $repo rev-parse HEAD)
+  if (@(& git -C $repo branch -r --contains $head).Count -gt 0) { return }
+  if (@(& git -C $repo ls-remote --tags origin | ForEach-Object { ($_ -split '\s+')[0] }) -contains $head) { return }
+  Die "commit $head of this repository is not on GitHub (no remote branch or tag holds it); push it first – a build must come from a pushed commit"
+}
+# 1. The Electron base commit must come from upstream: on a remote branch, or exactly the commit of the upstream tag -Ref names.
+function Assert-ElectronUpstream([string]$edir, [string]$ref, [string]$base) {
+  $t = @(& git -C $edir ls-remote origin "refs/tags/$ref^{}" "refs/tags/$ref" 2>$null | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -Last 1
+  if ($t -and $t -eq $base) { return }
+  if (@(& git -C $edir branch -r --contains $base 2>$null).Count -gt 0) { return }
+  Die "Electron commit $base ($ref) is not on an upstream branch or tag; build only from a pushed upstream ref"
+}
+# 8. The version text: -Version, or the exact upstream v* tag at the base commit. A ref past a tag needs -Version
+#    (9001cc02 was labelled 46.0.0-beta.6 by "nearest tag" though it is 6 commits past v46.0.0-beta.6).
+function Resolve-Version([string]$edir, [string]$base) {
+  if ($script:Version) { return $script:Version }
+  $exact = (& git -C $edir describe --tags --exact-match --match 'v[0-9]*' --exclude '*-erfana.*' $base 2>$null)
+  if ($LASTEXITCODE -eq 0 -and $exact) { return ($exact -replace '^v', '') }
+  $near = (& git -C $edir describe --tags --match 'v[0-9]*' --exclude '*-erfana.*' $base 2>$null)
+  Die "-Ref $Ref ($base) is not exactly an upstream v* tag (git describe: $(if ($near) { $near } else { 'none' })); pass -Version <x.y.z> explicitly"
+}
+# 2. BUILD-INFO is written only by the package step: its sha256 goes to state, and publish refuses a file that differs.
+function BuildInfo-HashFile { Join-Path $State "build-info-$(Tag-Name)-$Plat-$Arch.sha256" }
+function Save-BuildInfoHash([string]$file, [string]$hashFile) { Set-Content -Path $hashFile -Value (Sha256 $file) -NoNewline }
+function Assert-BuildInfoHash([string]$file, [string]$hashFile) {
+  if (-not (Test-Path -PathType Leaf $file)) { Die "missing $file – run -From package" }
+  if (-not (Test-Path -PathType Leaf $hashFile)) { Die "no recorded hash for $(Split-Path $file -Leaf) ($hashFile) – BUILD-INFO is written only by the package step; run -From package" }
+  if ((Sha256 $file) -ne (Get-Content $hashFile -Raw).Trim()) { Die "$(Split-Path $file -Leaf) differs from the file the package step wrote (hand-edited?) – BUILD-INFO is written only by the script; run -From package" }
+}
+# 3. Publish never touches a promoted release (one that is no longer a pre-release): no --clobber there.
+function Assert-PreRelease([string]$tag) {
+  $pre = (& gh release view $tag -R $GhRepo --json isPrerelease -q .isPrerelease 2>$null)
+  if ($LASTEXITCODE -ne 0) { return }   # no release yet
+  if ("$pre".Trim() -ne 'true') { Die "release $tag is promoted (not a pre-release); publish never uploads to or replaces files on a promoted release" }
+}
+# 4. Licence notices: the Electron zip must hold Chromium's real credits (LICENSES.chromium.html, generated by
+#    licenses.py), not a missing, empty or stub file. A full Chromium build lists ~500 products.
+$LicenceMinProducts = 100
+function Assert-LicenceNotices([string]$zip) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $n = 0
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    $entry = $z.GetEntry('LICENSES.chromium.html')
+    if ($entry) { $r = New-Object IO.StreamReader($entry.Open()); try { $n = ([regex]::Matches($r.ReadToEnd(), '<div class="product">')).Count } finally { $r.Dispose() } }
+  } finally { $z.Dispose() }
+  if ($n -lt $LicenceMinProducts) { Die "$(Split-Path $zip -Leaf): LICENSES.chromium.html is missing, empty or not Chromium's real credits ($n products, need >= $LicenceMinProducts); do not publish a build without its licence notices" }
+}
+# 5. -CleanOut deletes the build output, so it is allowed only in a run that includes the build step.
+function Assert-CleanOut {
+  if (-not $CleanOut) { return }
+  $b = $Steps.IndexOf('build')
+  if ($Only) { if ($Only -eq 'build') { return } }
+  elseif (-not $From -or $Steps.IndexOf($From) -le $b) { return }
+  Die "-CleanOut deletes $Out and is allowed only in a run that includes the build step"
+}
+# 5. -Drop deletes an old build root: a real folder (no link or junction) that looks like a build root, never the
+#    current root, this repository, the home folder or anything that contains them.
+function Remove-StaleRoot([string]$dir) {
+  if (-not (Test-Path -PathType Container $dir)) { Die "-Drop: $dir does not exist" }
+  $given = (Resolve-Path $dir).Path.TrimEnd('\')
+  # No link or junction anywhere on the path, and no subst drive (the real drive differs). Short 8.3 names are fine.
+  for ($p = $given; $p; $p = Split-Path $p -Parent) {
+    if ((Get-Item -Force $p).Attributes -band [IO.FileAttributes]::ReparsePoint) { Die "-Drop: $p is a link or junction; pass the real folder" }
+  }
+  $full = [ErfanaBuild.RealPath]::Get($given)
+  if (-not $full) { Die "-Drop: cannot resolve the real path of $dir" }
+  $full = $full.TrimEnd('\')
+  if ($full.Substring(0, 2) -ne $given.Substring(0, 2)) { Die "-Drop: $dir is on a subst drive (real path: $full); pass the real folder" }
+  if ($full -match '^[A-Za-z]:$') { Die "-Drop: refusing to delete a drive root" }
+  $rootReal = ([ErfanaBuild.RealPath]::Get($Root) ?? $Root).TrimEnd('\')
+  foreach ($p in @($rootReal, $Repo, $HOME)) {
+    $p = ([ErfanaBuild.RealPath]::Get($p) ?? $p).TrimEnd('\')
+    if ("$p\".StartsWith("$full\", [StringComparison]::OrdinalIgnoreCase)) { Die "-Drop: $full is (or holds) the current build root, this repository or the home folder" }
+  }
+  if ("$full\".StartsWith("$rootReal\", [StringComparison]::OrdinalIgnoreCase)) { Die "-Drop: $full is inside the current build root $Root" }
+  if (-not ((Test-Path -PathType Leaf "$full\electron\.gclient") -or (Test-Path -PathType Container "$full\electron\src\out"))) { Die "-Drop: $full does not look like a build root (no electron\.gclient or electron\src\out)" }
+  Log "dropping stale build root $full"
+  # cmd's rd removes junctions inside the tree without following them, and copes with long paths better than Remove-Item.
+  & cmd.exe /d /c rd /s /q "$full"
+  if (Test-Path $full) { Die "-Drop: could not delete all of $full" }
+  Log "dropped $full"
+}
+# 6. Keep the machine awake for the whole run: ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED.
+#    A pwsh hex literal 0x80000003 is a negative Int32, so the flags are written as [uint32]2147483651.
+#    SetThreadExecutionState returns the previous state, 0 on failure.
+$script:SetExecState = { param([uint32]$flags) [ErfanaBuild.Power]::SetThreadExecutionState($flags) }
+function Set-KeepAwake {
+  $r = & $script:SetExecState ([uint32]2147483651)
+  if (-not $r -or [uint32]$r -eq 0) { Die 'SetThreadExecutionState failed (returned 0) – Windows could sleep during the build' }
+  Log ('keep-awake: SetThreadExecutionState(0x80000003) OK (previous state 0x{0:x8})' -f [uint32]$r)
+}
+# 7. -RemoteCache: the build-tools config must use siso and the RBE credential helper must report a valid token;
+#    otherwise stop instead of quietly building without the cache. Without the switch the build is local.
+function Assert-RemoteCache {
+  $want = if ($RemoteCache) { 'siso' } else { 'none' }
+  if ($RemoteCache -and $UseLocalVs) { Die '-RemoteCache cannot be used with -UseLocalVs: build-tools turns remote execution off when ELECTRON_DEPOT_TOOLS_WIN_TOOLCHAIN=0' }
+  $cfg = "$BT\configs\evm.erfana-release.json"
+  $c = $null; try { $c = Get-Content $cfg -Raw | ConvertFrom-Json } catch { Die "cannot read $cfg" }
+  $mode = if ($c.PSObject.Properties['remoteBuild']) { $c.remoteBuild } else { '' }
+  if ($mode -ne $want) { Die "build-tools config remoteBuild is '$mode' but this run wants '$want' (-RemoteCache $(if ($RemoteCache) { 'given' } else { 'not given' })); run -From init" }
+  if ($RemoteCache) {
+    if (-not (E 'build' @('d', 'rbe', 'status'))) { Die "-RemoteCache: the build cache token is missing or invalid (e d rbe status failed); run: node $BT\src\e d rbe login" }
+    Log 'remote cache: on (siso, token valid)'
+  } else { Log 'remote cache: off (-RemoteCache not given) – local build' }
+}
+# 9. The patched Electron tree hash, recorded next to the commit: the commit differs per machine (commit dates), the tree must not.
+function Assert-PatchedTree { if (-not (Test-Path "$State\electron-head-tree") -or -not (Get-Content "$State\electron-head-tree" -Raw)) { Die "no patched tree hash in $State\electron-head-tree – run -From checkout" } }
+
 function Step-Preflight {
   foreach ($d in @($Root, (Get-Location).Path)) {
     $hit = Find-NodeModulesAncestor $d
@@ -234,8 +363,7 @@ function Step-Preflight {
     if (-not (Test-Path -PathType Leaf $MinisignKey)) { Die "no minisign secret key at $MinisignKey (set ERFANA_MINISIGN_KEY; see BUILD.md § 4 Signing keys)" }
     if (-not (Test-Path -PathType Leaf $MinisignPub)) { Die "missing public key build\keys\$KeyPlat.pub (BUILD.md § 4 Signing keys)" }
   }
-  $dirty = & git -C $Repo status --porcelain -- series tools build/lib
-  if ($dirty) { Die 'this repository has local changes under series/, tools/ or build/lib – commit or discard them first' }
+  Assert-SourcePushed $Repo
   Log "preflight OK: node $(node -v), toolchain $ToolchainMode, installed VS $vs, $free GB free, root $Root"
 }
 
@@ -254,10 +382,11 @@ function Step-Checkout {
   if (-not (Run 'checkout' 'git' @('-C', $EDir, 'fetch', '--tags', 'origin'))) { Die 'fetch electron' }
   $base = (& git -C $EDir rev-parse --verify -q "$Ref^{commit}"); if (-not $base) { $base = (& git -C $EDir rev-parse --verify -q "origin/$Ref^{commit}") }
   if (-not $base) { Die "unknown Electron ref $Ref" }
+  Assert-ElectronUpstream $EDir $Ref $base
   & git -C $EDir cherry-pick --abort *> $null
   if (-not (Run 'checkout' 'git' @('-C', $EDir, 'checkout', '-q', '-f', '-B', 'erfana-build', $base))) { Die "checkout $base" }
   & git -C $EDir clean -q -fd -e node_modules
-  if (-not $script:Version) { $script:Version = ((& git -C $EDir describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-erfana.*' $base) -replace '^v', '') }
+  $script:Version = Resolve-Version $EDir $base
   Set-Content -Path "$State\version" -Value $script:Version -NoNewline
   # tools/port.sh is bash: run it with Git for Windows' bash, with a python3 shim.
   $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source -Parent) -Parent) 'bin\bash.exe'
@@ -269,7 +398,8 @@ function Step-Checkout {
   if (-not (Run 'port' $bash @("$Repo/tools/port.sh", $wt))) { Die "the patch series does not apply to $Ref – see $LogDir\port.log and UPDATE.md" }
   Set-Content -Path "$State\electron-head" -Value (& git -C $EDir rev-parse HEAD) -NoNewline
   Set-Content -Path "$State\electron-base" -Value $base -NoNewline
-  Log "checkout OK: $Ref ($base) + series -> $(Get-Content "$State\electron-head"), version $script:Version"
+  Set-Content -Path "$State\electron-head-tree" -Value (& git -C $EDir rev-parse 'HEAD^{tree}') -NoNewline
+  Log "checkout OK: $Ref ($base) + series -> $(Get-Content "$State\electron-head") (tree $(Get-Content "$State\electron-head-tree")), version $script:Version"
 }
 
 function Write-GnArgs {
@@ -278,9 +408,11 @@ function Write-GnArgs {
   if (-not (Test-Path $cfg)) { Die "missing $cfg" }
   $c = Get-Content $cfg -Raw | ConvertFrom-Json
   $c.gen.args = @('import("//electron/build/args/release.gn")', "override_electron_version = `"$ver`"")
+  if ($RemoteCache) { $c.gen.args += @('use_remoteexec = true', 'use_siso = true') }
+  $c | Add-Member -Force -NotePropertyName remoteBuild -NotePropertyValue $(if ($RemoteCache) { 'siso' } else { 'none' })
   $c.env | Add-Member -Force -NotePropertyName GIT_CACHE_PATH -NotePropertyValue $env:GIT_CACHE_PATH
   [IO.File]::WriteAllText($cfg, ($c | ConvertTo-Json -Depth 10))
-  Log "gn args: release.gn + override_electron_version=$ver"
+  Log "gn args: release.gn + override_electron_version=$ver$(if ($RemoteCache) { ' + remote cache (siso)' })"
 }
 
 function Step-Init {
@@ -298,6 +430,8 @@ function Step-Sync {
 }
 
 function Step-Build {
+  if ($CleanOut) { Log "-CleanOut: deleting $Out"; if (Test-Path $Out) { & cmd.exe /d /c rd /s /q "$Out" }; if (Test-Path $Out) { Die "cannot delete $Out" } }
+  Assert-RemoteCache
   $t0 = Get-Date
   Set-Content -Path "$State\toolchain-mode" -Value $ToolchainMode -NoNewline
   $env:NINJA_SUMMARIZE_BUILD = '1'
@@ -356,6 +490,7 @@ function Toolchain-Info {
 
 function Step-Package {
   $ver = Electron-Version; $st = Stage-Dir
+  Assert-PatchedTree
   if (Test-Path $st) { Remove-Item -Recurse -Force $st }; New-Item -ItemType Directory -Force -Path $st | Out-Null
   Copy-Item "$Out\dist.zip" "$st\electron-v$ver-$Plat-$Arch.zip"
   Copy-Item "$Out\chromedriver.zip" "$st\chromedriver-v$ver-$Plat-$Arch.zip"
@@ -369,6 +504,7 @@ function Step-Package {
   $info = [ordered]@{
     tag = (Tag-Name); electron_version = $ver; electron_ref = $Ref
     electron_base_commit = (Get-Content "$State\electron-base"); electron_patched_commit = (Get-Content "$State\electron-head")
+    electron_patched_tree = (Get-Content "$State\electron-head-tree")
     chromium_version = $chromium; series_repo_commit = (& git -C $Repo rev-parse HEAD); build_tools_commit = $BuildToolsCommit
     platform = "$Plat-$Arch"; gn_args = (Get-Content "$BT\configs\evm.erfana-release.json" -Raw | ConvertFrom-Json).gen.args
     toolchain = (Toolchain-Info)
@@ -376,6 +512,7 @@ function Step-Package {
     built_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   }
   [IO.File]::WriteAllText("$st\BUILD-INFO-$Plat-$Arch.json", ($info | ConvertTo-Json -Depth 5))
+  Save-BuildInfoHash "$st\BUILD-INFO-$Plat-$Arch.json" (BuildInfo-HashFile)
   Log "package OK: $st"
 }
 
@@ -446,11 +583,15 @@ function Step-Publish {
   $tag = Tag-Name; $st = Stage-Dir; $ver = Electron-Version
   $head = (& git -C $Repo rev-parse HEAD); & git -C $Repo fetch -q origin
   if (-not (& git -C $Repo branch -r --contains $head)) { Die "series commit $head is not on GitHub; the release tag must point at a pushed commit" }
+  Assert-BuildInfoHash "$st\BUILD-INFO-$Plat-$Arch.json" (BuildInfo-HashFile)
+  Assert-LicenceNotices "$st\electron-v$ver-$Plat-$Arch.zip"
+  Assert-PreRelease $tag
   & gh release view $tag -R $GhRepo *> $null
   if ($LASTEXITCODE -ne 0) {
     & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." *>> "$LogDir\publish.log"
     & gh release view $tag -R $GhRepo *> $null; if ($LASTEXITCODE -ne 0) { Die "gh release create $tag" }
   }
+  Assert-PreRelease $tag   # again: the release may have existed already
   $existing = @(& gh release view $tag -R $GhRepo --json assets -q '.assets[].name')
   $tmp = "$State\publish-$tag"
   if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }; New-Item -ItemType Directory -Force -Path "$tmp\check", "$tmp\prev", "$tmp\dl" | Out-Null
@@ -492,7 +633,7 @@ function Step-Publish {
 function Write-Report {
   $tag = if (Electron-Version) { Tag-Name } else { 'unknown' }
   $r = @("PLATFORM: $Plat-$Arch", "TAG: $tag", "ELECTRON_REF: $Ref", "ELECTRON_VERSION: $(Electron-Version)")
-  foreach ($k in 'chromium-version', 'electron-base', 'electron-head') { $p = "$State\$k"; $r += "$($k.ToUpper()): $(if (Test-Path $p) { Get-Content $p })" }
+  foreach ($k in 'chromium-version', 'electron-base', 'electron-head', 'electron-head-tree') { $p = "$State\$k"; $r += "$($k.ToUpper()): $(if (Test-Path $p) { Get-Content $p })" }
   $r += "SERIES_COMMIT: $(& git -C $Repo rev-parse HEAD)", '', 'TIMINGS:'
   if (Test-Path "$LogDir\timings.txt") { $r += Get-Content "$LogDir\timings.txt" }
   # state\tests.txt survives between runs; a run without the test step must not report an older run's gates.
@@ -503,7 +644,10 @@ function Write-Report {
   Set-Content "$LogDir\REPORT-draft.md" $r
 }
 
+if ($Drop) { Log "erfana-engine: -Drop $Drop (current root $Root)"; Remove-StaleRoot $Drop; exit 0 }
 Log "erfana-engine build: $Plat-$Arch ref=$Ref rev=$Rev root=$Root logs=$LogDir toolchain=$ToolchainMode"
+Assert-CleanOut
+Set-KeepAwake
 # Every step, including --From/--Only runs that skip preflight, uses the build-only git config.
 if (-not (Test-Path -PathType Leaf $BuildGitConfig)) { Write-BuildGitConfig }
 $env:GIT_CONFIG_GLOBAL = $BuildGitConfig

@@ -14,23 +14,28 @@ MIN_FREE_GB=200
 usage() {
   cat <<EOF
 Usage: $(basename "$0") --ref <electron ref> --rev <n> [options]
+       $(basename "$0") --drop <old build root>
   --ref <ref>        Electron tag, branch or commit to build on (e.g. v46.0.0-beta.5)
   --rev <n>          Erfana revision; the release tag is v<electron-version>-erfana.<n>
   --root <dir>       Build root (default \$ERFANA_BUILD_ROOT or <this repo>/.local/build)
-  --version <x.y.z>  Electron version text (default: nearest upstream v* tag of --ref)
+  --version <x.y.z>  Electron version text; required unless --ref is exactly an upstream v* tag
   --from <step>      Start at this step; steps: ${STEPS[*]}
   --only <step>      Run one step only
   --skip-tests       Skip the test step (the report says so)
   --no-upload        Stop after package/test; do not sign or upload
+  --clean-out        Delete the build output (out/Release) before the build step; the run must include build
+  --remote-cache     Build with Electron's remote build cache (siso); stops if its token is missing or invalid
+  --drop <dir>       Delete an old, stale build root (not the current one) and exit
 Env:
   ERFANA_MINISIGN_KEY            path to THIS machine's minisign SECRET key
                                  (default <repo>/.local/keys/erfana-electron-<platform>.key)
   ERFANA_MINISIGN_PASSWORD_FILE  optional file holding the key password (fed on stdin)
   ALLOW_TEST_FAILURES=1          publish even if the spec subset fails (report lists it)
+  ERFANA_ALLOW_DIRTY_SOURCE=1    only for build/tests: skip the clean-and-pushed check of this repo
 EOF
 }
 
-REF=""; REV=""; FROM=""; ONLY=""; SKIP_TESTS=0; NO_UPLOAD=0; VERSION=""
+REF=""; REV=""; FROM=""; ONLY=""; SKIP_TESTS=0; NO_UPLOAD=0; VERSION=""; CLEAN_OUT=0; REMOTE_CACHE=0; DROP=""
 ROOT="${ERFANA_BUILD_ROOT:-$REPO/.local/build}"   # .local/ is git-ignored
 parse_args() {
   while [ $# -gt 0 ]; do
@@ -43,12 +48,15 @@ parse_args() {
       --only) ONLY="$2"; shift 2;;
       --skip-tests) SKIP_TESTS=1; shift;;
       --no-upload) NO_UPLOAD=1; shift;;
+      --clean-out) CLEAN_OUT=1; shift;;
+      --remote-cache) REMOTE_CACHE=1; shift;;
+      --drop) DROP="$2"; shift 2;;
       -h|--help) usage; exit 0;;
       *) echo "Unknown argument: $1"; usage; exit 2;;
     esac
   done
-  [ -n "$REF" ] && [ -n "$REV" ] || { usage; exit 2; }
-  case "$REV" in *[!0-9]*) echo "--rev must be a number"; exit 2;; esac
+  [ -n "$DROP" ] || { [ -n "$REF" ] && [ -n "$REV" ]; } || { usage; exit 2; }
+  [ -n "$DROP" ] || case "$REV" in *[!0-9]*) echo "--rev must be a number"; exit 2;; esac
   mkdir -p "$ROOT" || exit 1
   ROOT="$(cd "$ROOT" && pwd)"
   GCLIENT_ROOT="$ROOT/electron"          # holds .gclient and src/
@@ -89,6 +97,128 @@ has_node_modules_ancestor() { # true if <dir> or any parent holds node_modules/
 }
 
 e() { node "$BT/src/e" "$@"; }
+
+# ---- release guards (BUILD.md § 6 Guards; forced-failure tests: bash build/tests/run.sh) ----
+# 1. A build comes from a clean checkout of a pushed commit of this repository: no local change (tracked or
+#    untracked, ignored files aside) and HEAD on a remote branch or a pushed tag.
+guard_source_pushed() { # <repo>
+  local repo="$1" dirty head
+  [ "${ERFANA_ALLOW_DIRTY_SOURCE:-0}" = 1 ] && { log "WARNING: ERFANA_ALLOW_DIRTY_SOURCE=1 – clean-and-pushed check of $repo skipped"; return 0; }
+  dirty="$(git -C "$repo" status --porcelain)" || die "git status failed in $repo"
+  [ -z "$dirty" ] || die "this repository has local changes; a build must come from a clean checkout of a pushed commit – commit and push, or discard them: $(printf '%s\n' "$dirty" | head -5 | tr '\n' ' ')"
+  git -C "$repo" fetch -q origin || die "cannot fetch origin in $repo"
+  head="$(git -C "$repo" rev-parse HEAD)" || die "no HEAD in $repo"
+  [ -n "$(git -C "$repo" branch -r --contains "$head")" ] && return 0
+  git -C "$repo" ls-remote --tags origin | awk '{print $1}' | grep -qx "$head" && return 0
+  die "commit $head of this repository is not on GitHub (no remote branch or tag holds it); push it first – a build must come from a pushed commit"
+}
+# 1. The Electron base commit must come from upstream: on a remote branch, or exactly the commit of the
+#    upstream tag --ref names.
+guard_electron_upstream() { # <electron dir> <ref> <base commit>
+  local edir="$1" ref="$2" base="$3" t
+  t="$(git -C "$edir" ls-remote origin "refs/tags/$ref^{}" "refs/tags/$ref" 2>/dev/null | awk '{print $1}' | tail -1)"
+  [ -n "$t" ] && [ "$t" = "$base" ] && return 0
+  [ -n "$(git -C "$edir" branch -r --contains "$base" 2>/dev/null)" ] && return 0
+  die "Electron commit $base ($ref) is not on an upstream branch or tag; build only from a pushed upstream ref"
+}
+# 8. The version text: --version, or the exact upstream v* tag at the base commit. A ref past a tag needs --version
+#    (9001cc02 was labelled 46.0.0-beta.6 by "nearest tag" though it is 6 commits past v46.0.0-beta.6).
+resolve_version() { # <electron dir> <base commit> – sets VERSION or dies (no subshell, so die stops the run)
+  local edir="$1" base="$2" exact near
+  [ -n "$VERSION" ] && return 0
+  exact="$(git -C "$edir" describe --tags --exact-match --match 'v[0-9]*' --exclude '*-erfana.*' "$base" 2>/dev/null)"
+  if [ -n "$exact" ]; then VERSION="${exact#v}"; return 0; fi
+  near="$(git -C "$edir" describe --tags --match 'v[0-9]*' --exclude '*-erfana.*' "$base" 2>/dev/null)"
+  die "--ref $REF ($base) is not exactly an upstream v* tag (git describe: ${near:-none}); pass --version <x.y.z> explicitly"
+}
+# 2. BUILD-INFO is written only by the package step: its sha256 goes to state, and publish refuses a file that differs.
+build_info_hash_file() { echo "$STATE/build-info-$(tag_name)-$PLAT-$ARCH.sha256"; }
+record_build_info_hash() { # <BUILD-INFO file> <hash file>
+  sha256 "$1" > "$2" || die "cannot write $2"
+}
+check_build_info_hash() { # <BUILD-INFO file> <hash file>
+  [ -f "$1" ] || die "missing $1 – run --from package"
+  [ -f "$2" ] || die "no recorded hash for $(basename "$1") ($2) – BUILD-INFO is written only by the package step; run --from package"
+  [ "$(sha256 "$1")" = "$(tr -d ' \n' < "$2")" ] || die "$(basename "$1") differs from the file the package step wrote (hand-edited?) – BUILD-INFO is written only by the script; run --from package"
+}
+# 3. Publish never touches a promoted release (one that is no longer a pre-release): no --clobber there.
+guard_prerelease() { # <tag> – ok when the release is missing or a pre-release
+  local pre
+  pre="$(gh release view "$1" -R "$GH_REPO" --json isPrerelease -q .isPrerelease 2>/dev/null)" || return 0
+  [ "$pre" = true ] || die "release $1 is promoted (not a pre-release); publish never uploads to or replaces files on a promoted release"
+}
+# 4. Licence notices: the Electron zip must hold Chromium's real credits (LICENSES.chromium.html, generated by
+#    licenses.py), not a missing, empty or stub file. A full Chromium build lists ~500 products.
+LICENCE_MIN_PRODUCTS=100
+guard_licence_notices() { # <electron zip>
+  local n
+  n="$(unzip -p "$1" LICENSES.chromium.html 2>/dev/null | grep -o '<div class="product">' | wc -l | tr -d ' ')"
+  [ "${n:-0}" -ge "$LICENCE_MIN_PRODUCTS" ] || die "$(basename "$1"): LICENSES.chromium.html is missing, empty or not Chromium's real credits ($n products, need >= $LICENCE_MIN_PRODUCTS); do not publish a build without its licence notices"
+}
+# 5. --clean-out deletes the build output, so it is allowed only in a run that includes the build step.
+guard_clean_out() {
+  [ "$CLEAN_OUT" = 1 ] || return 0
+  local i b; b=-1; for i in "${!STEPS[@]}"; do [ "${STEPS[$i]}" = build ] && b=$i; done
+  if [ -n "$ONLY" ]; then [ "$ONLY" = build ] && return 0
+  elif [ -z "$FROM" ]; then return 0
+  else for i in "${!STEPS[@]}"; do [ "${STEPS[$i]}" = "$FROM" ] && [ "$i" -le "$b" ] && return 0; done; fi
+  die "--clean-out deletes $OUT and is allowed only in a run that includes the build step"
+}
+# 5. --drop deletes an old build root: a real folder (no link) that looks like a build root, never the current
+#    root, this repository, the home folder or anything that contains them.
+drop_root() { # <dir>
+  local d="$1" real cur p
+  [ -e "$d" ] || die "--drop: $d does not exist"
+  [ -L "$d" ] && die "--drop: $d is a symbolic link; pass the real folder"
+  real="$(cd "$d" && pwd -P)" || die "--drop: cannot open $d"
+  [ "$real" = / ] && die "--drop: refusing to delete /"
+  cur="$(cd "$ROOT" && pwd -P)"
+  for p in "$cur" "$(cd "$REPO" && pwd -P)" "$(cd "$HOME" && pwd -P)"; do
+    case "$p/" in "$real"/*) die "--drop: $real is (or holds) the current build root, this repository or the home folder";; esac
+  done
+  case "$real/" in "$cur"/*) die "--drop: $real is inside the current build root $cur";; esac
+  [ -f "$real/electron/.gclient" ] || [ -d "$real/electron/src/out" ] || die "--drop: $real does not look like a build root (no electron/.gclient or electron/src/out)"
+  log "dropping stale build root $real"
+  rm -rf -- "$real" || die "--drop: could not delete all of $real"
+  log "dropped $real"
+}
+# 6. Keep the machine awake for the whole run (a sleeping machine stops a multi-hour build).
+KEEP_AWAKE_OS="${KEEP_AWAKE_OS:-$(uname -s)}"
+keep_awake() {
+  local pid
+  case "$KEEP_AWAKE_OS" in
+    Darwin)
+      command -v caffeinate >/dev/null || die "caffeinate not found – the Mac would sleep during the build"
+      caffeinate -dimsu -w $$ & pid=$!
+      sleep 1; kill -0 "$pid" 2>/dev/null || die "caffeinate exited at once – the Mac would sleep during the build"
+      log "keep-awake: caffeinate (pid $pid) until this run ends";;
+    Linux)
+      if command -v systemd-inhibit >/dev/null; then
+        systemd-inhibit --what=sleep:idle --who=erfana-engine --why="erfana-engine build" --mode=block tail --pid=$$ -f /dev/null & pid=$!
+        sleep 1
+        if kill -0 "$pid" 2>/dev/null; then log "keep-awake: systemd-inhibit (pid $pid) until this run ends"
+        else log "WARNING: systemd-inhibit exited at once (no logind?) – the machine may sleep during the build"; fi
+      else log "WARNING: systemd-inhibit not found – the machine may sleep during the build"; fi;;
+    *) log "WARNING: no keep-awake for $KEEP_AWAKE_OS";;
+  esac
+}
+# 7. --remote-cache: the build-tools config must use siso and the RBE credential helper must report a valid
+#    token; otherwise stop instead of quietly building without the cache. Without the flag the build is local.
+guard_remote_cache() {
+  local cfg="$BT/configs/evm.erfana-release.json" mode want=none
+  [ "$REMOTE_CACHE" = 1 ] && want=siso
+  mode="$(node -p 'require(process.argv[1]).remoteBuild' "$cfg" 2>/dev/null)" || die "cannot read remoteBuild from $cfg"
+  [ "$mode" = "$want" ] || die "build-tools config remoteBuild is '$mode' but this run wants '$want' (--remote-cache $( [ "$REMOTE_CACHE" = 1 ] && echo given || echo not given )); run --from init"
+  if [ "$REMOTE_CACHE" = 1 ]; then
+    e d rbe status >>"$LOGDIR/build.log" 2>&1 || die "--remote-cache: the build cache token is missing or invalid (e d rbe status failed); run: node $BT/src/e d rbe login"
+    log "remote cache: on (siso, token valid)"
+  else log "remote cache: off (--remote-cache not given) – local build"; fi
+}
+# 9. The patched Electron tree hash, recorded next to the commit: the commit differs per machine (commit dates),
+#    the tree must not.
+require_patched_tree() {
+  [ -s "$STATE/electron-head-tree" ] || die "no patched tree hash in $STATE/electron-head-tree – run --from checkout"
+}
 
 # ---- build-only git config -------------------------------------------------
 # build-tools (pinned) requires branch.autosetuprebase=always in the *global* git
@@ -135,7 +265,7 @@ step_preflight() {
     [ -f "$MINISIGN_KEY" ] || die "no minisign secret key at $MINISIGN_KEY (set ERFANA_MINISIGN_KEY; see BUILD.md § 4 Signing keys)"
     [ -f "$MINISIGN_PUB" ] || die "missing public key build/keys/$KEYPLAT.pub (BUILD.md § 4 Signing keys)"
   fi
-  [ -z "$(git -C "$REPO" status --porcelain -- series tools build/lib)" ] || die "this repository has local changes under series/, tools/ or build/lib – commit or discard them first"
+  guard_source_pushed "$REPO"
   write_build_gitconfig
   [ "$(git config --global branch.autosetuprebase)" = always ] || die "build git config $GIT_CONFIG_GLOBAL is not in effect"
   platform_preflight
@@ -164,13 +294,15 @@ write_gn_args() {
   local ver; ver="$(electron_version)" || die "cannot work out the Electron version (pass --version)"
   local cfg="$BT/configs/evm.erfana-release.json"
   [ -f "$cfg" ] || die "missing $cfg (run the init step)"
-  CFG="$cfg" VER="$ver" EXTRA="$(platform_gn_args)" GITCACHE="$ROOT/git-cache" node -e '
+  CFG="$cfg" VER="$ver" EXTRA="$(platform_gn_args)" GITCACHE="$ROOT/git-cache" RC="$REMOTE_CACHE" node -e '
     const fs=require("fs"); const c=JSON.parse(fs.readFileSync(process.env.CFG,"utf8"));
     const args=[`import("//electron/build/args/release.gn")`, `override_electron_version = "${process.env.VER}"`];
+    if (process.env.RC==="1") args.push("use_remoteexec = true", "use_siso = true");
     for (const l of process.env.EXTRA.split("\n")) if (l.trim()) args.push(l.trim());
+    c.remoteBuild = process.env.RC==="1" ? "siso" : "none";
     c.gen.args=args; c.env=c.env||{}; c.env.GIT_CACHE_PATH=process.env.GITCACHE;
     fs.writeFileSync(process.env.CFG, JSON.stringify(c,null,2)+"\n");' || die "write gn args"
-  log "gn args: release.gn + override_electron_version=$ver $(platform_gn_args | tr '\n' ' ')"
+  log "gn args: release.gn + override_electron_version=$ver $(platform_gn_args | tr '\n' ' ')$( [ "$REMOTE_CACHE" = 1 ] && echo '+ remote cache (siso)')"
 }
 
 electron_version() {
@@ -186,17 +318,17 @@ step_checkout() {
   run_logged checkout git -C "$EDIR" fetch --tags origin || die "fetch electron"
   local base; base="$(git -C "$EDIR" rev-parse --verify -q "$REF^{commit}" || git -C "$EDIR" rev-parse --verify -q "origin/$REF^{commit}")" \
     || die "unknown Electron ref $REF"
+  guard_electron_upstream "$EDIR" "$REF" "$base"
   git -C "$EDIR" cherry-pick --abort >/dev/null 2>&1
   git -C "$EDIR" checkout -q -f -B erfana-build "$base" || die "checkout $base"
   git -C "$EDIR" clean -q -fd -e node_modules
-  if [ -z "$VERSION" ]; then
-    VERSION="$(git -C "$EDIR" describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-erfana.*' "$base" | sed 's/^v//')"
-  fi
+  resolve_version "$EDIR" "$base"
   echo "$VERSION" > "$STATE/version"
   run_logged port "$REPO/tools/port.sh" "$EDIR" || die "the patch series does not apply to $REF – see $LOGDIR/port.log and UPDATE.md"
   grep 'STEP|' "$LOGDIR/port.log" | tail -12 | tee -a "$LOGDIR/main.log" >/dev/null
   git -C "$EDIR" rev-parse HEAD > "$STATE/electron-head"; echo "$base" > "$STATE/electron-base"
-  log "checkout OK: $REF ($base) + series -> $(cat "$STATE/electron-head"), version $VERSION"
+  git -C "$EDIR" rev-parse 'HEAD^{tree}' > "$STATE/electron-head-tree"
+  log "checkout OK: $REF ($base) + series -> $(cat "$STATE/electron-head") (tree $(cat "$STATE/electron-head-tree")), version $VERSION"
 }
 
 step_sync() {
@@ -207,6 +339,8 @@ step_sync() {
 }
 
 step_build() {
+  if [ "$CLEAN_OUT" = 1 ]; then log "--clean-out: deleting $OUT"; rm -rf -- "$OUT" || die "cannot delete $OUT"; fi
+  guard_remote_cache
   rm -rf "$OUT/Electron Framework.framework" "$OUT"/Electron*.app
   platform_prebuild
   local t0=$SECONDS
@@ -244,6 +378,7 @@ step_package() {
   cp "$OUT/chromedriver.zip" "$st/chromedriver-v$ver-$PLAT-$ARCH.zip" || die "missing chromedriver.zip"
   cp "$OUT/mksnapshot.zip"   "$st/mksnapshot-v$ver-$PLAT-$ARCH.zip" || die "missing mksnapshot.zip"
   cp "$OUT/gen/node_headers.tar.gz" "$st/node-v$ver-headers.tar.gz"  || die "missing node_headers.tar.gz"
+  require_patched_tree
   local chromium; chromium="$(awk "/'chromium_version':/{getline; gsub(/[ ',]/,\"\"); print; exit}" "$EDIR/DEPS")"
   echo "$chromium" > "$STATE/chromium-version"
   cat > "$st/BUILD-INFO-$PLAT-$ARCH.json" <<EOF
@@ -253,6 +388,7 @@ step_package() {
   "electron_ref": "$REF",
   "electron_base_commit": "$(cat "$STATE/electron-base")",
   "electron_patched_commit": "$(cat "$STATE/electron-head")",
+  "electron_patched_tree": "$(cat "$STATE/electron-head-tree")",
   "chromium_version": "$chromium",
   "series_repo_commit": "$(git -C "$REPO" rev-parse HEAD)",
   "build_tools_commit": "$BUILD_TOOLS_COMMIT",
@@ -262,6 +398,7 @@ step_package() {
   "built_at": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 }
 EOF
+  record_build_info_hash "$st/BUILD-INFO-$PLAT-$ARCH.json" "$(build_info_hash_file)"
   log "package OK: $st"; ls -l "$st" | tee -a "$LOGDIR/main.log" >/dev/null
 }
 
@@ -326,11 +463,15 @@ step_publish() {
   local head; head="$(git -C "$REPO" rev-parse HEAD)"
   git -C "$REPO" fetch -q origin
   git -C "$REPO" branch -r --contains "$head" | grep -q . || die "series commit $head is not on GitHub; the release tag must point at a pushed commit"
+  check_build_info_hash "$st/BUILD-INFO-$PLAT-$ARCH.json" "$(build_info_hash_file)"
+  guard_licence_notices "$st/electron-v$ver-$PLAT-$ARCH.zip"
+  guard_prerelease "$tag"
   if ! gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1; then
     gh release create "$tag" -R "$GH_REPO" --prerelease --target "$head" --title "erfana-engine $ver-erfana.$REV (modified build, based on Electron $ver)" \
       --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." \
       >>"$LOGDIR/publish.log" 2>&1 || gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || die "gh release create $tag"
   fi
+  guard_prerelease "$tag"   # again: the release may have existed already
   local existing; existing="$(gh release view "$tag" -R "$GH_REPO" --json assets -q '.assets[].name')"
   local tmp="$ROOT/state/publish-$tag"; rm -rf "$tmp"; mkdir -p "$tmp"
   local mine=(); local f; local keep_headers=""
@@ -387,7 +528,7 @@ write_report() { # a draft for the agent's REPORT block
   {
     echo "PLATFORM: $PLAT-$ARCH"; echo "TAG: $tag"; echo "ELECTRON_REF: $REF"
     echo "ELECTRON_VERSION: $(electron_version 2>/dev/null)"; echo "CHROMIUM: $(cat "$STATE/chromium-version" 2>/dev/null)"
-    echo "ELECTRON_BASE: $(cat "$STATE/electron-base" 2>/dev/null)"; echo "ELECTRON_PATCHED: $(cat "$STATE/electron-head" 2>/dev/null)"
+    echo "ELECTRON_BASE: $(cat "$STATE/electron-base" 2>/dev/null)"; echo "ELECTRON_PATCHED: $(cat "$STATE/electron-head" 2>/dev/null) (tree $(cat "$STATE/electron-head-tree" 2>/dev/null))"
     echo "SERIES_COMMIT: $(git -C "$REPO" rev-parse HEAD)"; echo; echo "TIMINGS:"; cat "$LOGDIR/timings.txt" 2>/dev/null
     # state/tests.txt survives between runs; a run without the test step must not report an older run's gates.
     echo; echo "TESTS:"
@@ -398,10 +539,16 @@ write_report() { # a draft for the agent's REPORT block
 
 main() {
   parse_args "$@"
+  if [ -n "$DROP" ]; then
+    LOGDIR="$ROOT/logs/$(date '+%Y%m%d-%H%M%S')-drop"; mkdir -p "$LOGDIR"
+    drop_root "$DROP"; exit 0
+  fi
   LOGDIR="$ROOT/logs/$(date '+%Y%m%d-%H%M%S')-${REF//\//_}-erfana.$REV"
   mkdir -p "$LOGDIR"; ln -sfn "$LOGDIR" "$ROOT/logs/latest"
   log "erfana-engine build: $PLAT-$ARCH ref=$REF rev=$REV root=$ROOT logs=$LOGDIR"
   trap write_report EXIT
+  guard_clean_out
+  keep_awake
   use_build_gitconfig
   local started=0 s
   for s in "${STEPS[@]}"; do

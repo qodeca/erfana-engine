@@ -1,6 +1,7 @@
 #!/bin/bash
-# Self-test for the G1 summary parser (g1_summary in build/lib/common.sh, G1-Summary in build/build-windows.ps1).
-#   bash build/tests/run.sh       – exits non-zero on the first mismatch; the PowerShell half runs only if pwsh is installed
+# Self-test for the G1 summary parser (g1_summary in build/lib/common.sh, G1-Summary in build/build-windows.ps1),
+# then one forced-failure test per release guard (both scripts).
+#   bash build/tests/run.sh       – exits non-zero on a mismatch; the PowerShell halves run only if pwsh is installed
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../lib/common.sh"
@@ -40,9 +41,166 @@ if command -v pwsh >/dev/null; then
     . ([scriptblock]::Create($fn.Extent.Text))
     foreach ($f in $env:G1_FAIL, $env:G1_PASS) { $r = G1-Summary (Get-Content $f); "$($r.Failed)|$($r.Passed)|$($r.Names -join ";")" }
   ')"
+  got="${got//$'\r'/}"   # pwsh on Windows ends lines with CRLF
   check "ps1 fail+pass" "$got" "2|497|${want_names//$'\n'/;}"$'\n'"0|208|"
 else
   echo "skip ps1 (pwsh not installed)"
 fi
 
 [ "$fails" -eq 0 ] && echo "g1 parser self-test: PASS" || { echo "g1 parser self-test: $fails FAILED"; exit 1; }
+
+# ---- release guards: one forced-failure test each (BUILD.md § 6 Guards) ----
+# Every guard is called on a fixture built to fail it; the test passes when the guard stops with its message.
+# Nothing here touches GitHub or a real build root: git remotes are local bare repositories, gh and e are stubs.
+fails=0
+W="$(mktemp -d)"; trap 'rm -f "$tmp"; rm -rf "$W"' EXIT
+LOGDIR="$W/logs"; STATE="$W/state"; ROOT="$W/root"; BT="$W/bt"; OUT="$ROOT/electron/src/out/Release"
+mkdir -p "$LOGDIR" "$STATE" "$ROOT" "$BT/configs" "$OUT"
+PLAT=test; ARCH=x64; REV=0; VERSION=1.2.3
+refuses() { # refuses <what> <text the refusal must contain> <command...>
+  local what="$1" want="$2" out rc; shift 2
+  out="$( ( "$@" ) 2>&1 )"; rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF -- "$want"; then
+    echo "ok   $what – refused: $(printf '%s\n' "$out" | grep -F 'FAILED:' | head -1 | sed 's/^\[[^]]*\] FAILED: //' | cut -c1-150)"
+  else echo "FAIL $what: exit $rc, output [$out]"; fails=$((fails + 1)); fi
+}
+passes() { # passes <what> <command...>
+  local what="$1" out rc; shift
+  out="$( ( "$@" ) 2>&1 )"; rc=$?
+  if [ "$rc" -eq 0 ]; then echo "ok   $what – accepted"; else echo "FAIL $what: exit $rc, output [$out]"; fails=$((fails + 1)); fi
+}
+g() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -c core.autocrlf=false "$@"; }
+
+# 1. clean checkout of a pushed commit
+g init -q --bare "$W/origin.git"; g clone -q "$W/origin.git" "$W/src" 2>/dev/null
+echo a > "$W/src/f"; g -C "$W/src" add f; g -C "$W/src" commit -qm one; g -C "$W/src" push -q origin HEAD:main 2>/dev/null
+passes "1 source: clean, pushed commit" guard_source_pushed "$W/src"
+echo dirt > "$W/src/untracked"
+refuses "1 source: dirty tree" "local changes" guard_source_pushed "$W/src"
+rm "$W/src/untracked"; echo b > "$W/src/f"; g -C "$W/src" commit -qam two
+refuses "1 source: unpushed commit" "is not on GitHub" guard_source_pushed "$W/src"
+refuses "1 electron: base not upstream" "not on an upstream branch or tag" guard_electron_upstream "$W/src" v9.9.9 "$(git -C "$W/src" rev-parse HEAD)"
+
+# 2. BUILD-INFO hand-edited after the package step
+printf '{"tag":"v1.2.3-erfana.0"}\n' > "$W/BUILD-INFO.json"; record_build_info_hash "$W/BUILD-INFO.json" "$W/bi.sha256"
+passes "2 BUILD-INFO: unchanged" check_build_info_hash "$W/BUILD-INFO.json" "$W/bi.sha256"
+printf '{"tag":"v1.2.3-erfana.0","edited":true}\n' > "$W/BUILD-INFO.json"
+refuses "2 BUILD-INFO: hand-edited" "differs from the file the package step wrote" check_build_info_hash "$W/BUILD-INFO.json" "$W/bi.sha256"
+
+# 3. promoted release (gh stub answers isPrerelease=false)
+refuses "3 publish: promoted release" "is promoted (not a pre-release)" bash -c "$(declare -f log die guard_prerelease); LOGDIR='$LOGDIR'; GH_REPO=x/y; gh() { echo false; }; guard_prerelease v1.2.3-erfana.0"
+
+# 4. licence notices: a zip without the file and a zip with stub credits
+python3 - "$W" <<'PY'
+import sys, zipfile
+w = sys.argv[1]
+with zipfile.ZipFile(w + '/none.zip', 'w') as z: z.writestr('electron.exe', 'x')
+with zipfile.ZipFile(w + '/stub.zip', 'w') as z: z.writestr('LICENSES.chromium.html', '<!-- sample -->' + '<div class="product">x</div>' * 3)
+with zipfile.ZipFile(w + '/real.zip', 'w') as z: z.writestr('LICENSES.chromium.html', '<div class="product">x</div>\n' * 120)
+PY
+refuses "4 licences: file missing" "LICENSES.chromium.html is missing, empty or not" guard_licence_notices "$W/none.zip"
+refuses "4 licences: stub credits" "(3 products, need >= 100)" guard_licence_notices "$W/stub.zip"
+passes "4 licences: real credits" guard_licence_notices "$W/real.zip"
+
+# 5. --clean-out outside a build run; --drop of the current root, of a non-root and of an old root
+refuses "5 --clean-out with --only publish" "allowed only in a run that includes the build step" bash -c "$(declare -p STEPS); $(declare -f log die guard_clean_out); LOGDIR='$LOGDIR'; OUT='$OUT'; CLEAN_OUT=1; ONLY=publish; FROM=''; guard_clean_out"
+refuses "5 --drop the current root" "current build root" drop_root "$ROOT"
+mkdir -p "$W/notaroot"
+refuses "5 --drop a folder that is not a build root" "does not look like a build root" drop_root "$W/notaroot"
+mkdir -p "$W/oldroot/electron"; : > "$W/oldroot/electron/.gclient"
+passes "5 --drop an old build root" drop_root "$W/oldroot"
+[ ! -e "$W/oldroot" ] && echo "ok   5 --drop: old root deleted" || { echo "FAIL 5 --drop: old root still there"; fails=$((fails + 1)); }
+
+# 6. keep-awake: caffeinate that exits at once
+refuses "6 keep-awake (macOS): caffeinate exits" "caffeinate exited at once" bash -c "$(declare -f log die keep_awake); LOGDIR='$LOGDIR'; KEEP_AWAKE_OS=Darwin; caffeinate() { return 1; }; keep_awake"
+
+# 7. remote cache: config not switched; token invalid (e stub fails)
+echo '{"remoteBuild":"none"}' > "$BT/configs/evm.erfana-release.json"
+refuses "7 remote cache: config still none" "remoteBuild is 'none' but this run wants 'siso'" bash -c "$(declare -f log die guard_remote_cache); LOGDIR='$LOGDIR'; BT='$BT'; REMOTE_CACHE=1; guard_remote_cache"
+echo '{"remoteBuild":"siso"}' > "$BT/configs/evm.erfana-release.json"
+refuses "7 remote cache: token missing" "build cache token is missing or invalid" bash -c "$(declare -f log die guard_remote_cache); LOGDIR='$LOGDIR'; BT='$BT'; REMOTE_CACHE=1; e() { return 1; }; guard_remote_cache"
+
+# 8. version: a ref past a tag without --version
+g init -q "$W/el"; g -C "$W/el" commit -q --allow-empty -m base; g -C "$W/el" tag v1.2.3; g -C "$W/el" commit -q --allow-empty -m past
+passes "8 version: exact tag" bash -c "$(declare -f log die resolve_version); LOGDIR='$LOGDIR'; VERSION=''; resolve_version '$W/el' \"\$(git -C '$W/el' rev-parse HEAD~1)\"; [ \"\$VERSION\" = 1.2.3 ]"
+refuses "8 version: ref past a tag" "is not exactly an upstream v* tag" bash -c "$(declare -f log die resolve_version); LOGDIR='$LOGDIR'; VERSION=''; REF=main; resolve_version '$W/el' \"\$(git -C '$W/el' rev-parse HEAD)\""
+
+# 9. patched tree hash missing at package time
+refuses "9 BUILD-INFO: no patched tree hash" "no patched tree hash" require_patched_tree
+
+if command -v pwsh >/dev/null; then
+  # The same guards in build-windows.ps1: its functions are loaded from the syntax tree (the script is not run);
+  # Die throws and Log is quiet; gh, E and SetThreadExecutionState are stubs.
+  wp() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+  mkdir -p "$W/oldroot2/electron/src/out"
+  E3_PS1="$(wp "$HERE/../build-windows.ps1")" E3_W="$(wp "$W")" E3_ROOT="$(wp "$ROOT")" E3_REPO="$(wp "$REPO")" E3_BT="$(wp "$BT")" E3_STATE="$(wp "$STATE")" E3_EL="$(wp "$W/el")" E3_SRC="$(wp "$W/src")" \
+  pwsh -NoProfile -NonInteractive -Command '
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:E3_PS1, [ref]$null, [ref]$null)
+    foreach ($a in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq "Add-Type" -and $n.Extent.Text -match "-Name (RealPath|Power)" }, $true)) { . ([scriptblock]::Create($a.Extent.Text)) }
+    foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
+    function Log([string]$m) { }
+    function Die([string]$m) { throw "DIE: $m" }
+    $W = $env:E3_W; $Root = $env:E3_ROOT; $Repo = $env:E3_REPO; $BT = $env:E3_BT; $State = $env:E3_STATE
+    $Steps = "preflight", "tools", "checkout", "init", "sync", "build", "package", "test", "publish"
+    $Plat = "test"; $Arch = "x64"; $Rev = "0"; $GhRepo = "x/y"; $Out = "$Root\electron\src\out\Release"; $LicenceMinProducts = 100
+    $script:fails = 0
+    function Refuses([string]$what, [string]$want, [scriptblock]$b) {
+      try { & $b; "FAIL ps1 ${what}: not refused"; $script:fails++ }
+      catch { $m = $_.Exception.Message; if ($m.StartsWith("DIE: ") -and $m.Contains($want)) { "ok   ps1 $what – refused: $($m.Substring(5, [Math]::Min(150, $m.Length - 5)))" } else { "FAIL ps1 ${what}: $m"; $script:fails++ } }
+    }
+    function Passes([string]$what, [scriptblock]$b) { try { & $b; "ok   ps1 $what – accepted" } catch { "FAIL ps1 ${what}: $($_.Exception.Message)"; $script:fails++ } }
+
+    # 1. src is at an unpushed commit (from the bash half)
+    Refuses "1 source: unpushed commit" "is not on GitHub" { Assert-SourcePushed $env:E3_SRC }
+    Set-Content "$env:E3_SRC\untracked" "dirt"
+    Refuses "1 source: dirty tree" "local changes" { Assert-SourcePushed $env:E3_SRC }
+    Refuses "1 electron: base not upstream" "not on an upstream branch or tag" { Assert-ElectronUpstream $env:E3_SRC "v9.9.9" (git -C $env:E3_SRC rev-parse HEAD) }
+    # 2.
+    Set-Content "$W\bi.json" "{}"; Save-BuildInfoHash "$W\bi.json" "$W\bi.ps.sha256"
+    Passes "2 BUILD-INFO: unchanged" { Assert-BuildInfoHash "$W\bi.json" "$W\bi.ps.sha256" }
+    Set-Content "$W\bi.json" "{""edited"":true}"
+    Refuses "2 BUILD-INFO: hand-edited" "differs from the file the package step wrote" { Assert-BuildInfoHash "$W\bi.json" "$W\bi.ps.sha256" }
+    # 3.
+    function gh { $global:LASTEXITCODE = 0; "false" }
+    Refuses "3 publish: promoted release" "is promoted (not a pre-release)" { Assert-PreRelease "v1.2.3-erfana.0" }
+    Remove-Item Function:\gh
+    # 4.
+    Refuses "4 licences: file missing" "LICENSES.chromium.html is missing" { Assert-LicenceNotices "$W\none.zip" }
+    Refuses "4 licences: stub credits" "(3 products, need >= 100)" { Assert-LicenceNotices "$W\stub.zip" }
+    Passes "4 licences: real credits" { Assert-LicenceNotices "$W\real.zip" }
+    # 5.
+    $CleanOut = $true; $Only = "publish"; $From = ""
+    Refuses "5 -CleanOut with -Only publish" "allowed only in a run that includes the build step" { Assert-CleanOut }
+    $CleanOut = $false; $Only = ""
+    Refuses "5 -Drop the current root" "current build root" { Remove-StaleRoot $Root }
+    Refuses "5 -Drop a folder that is not a build root" "does not look like a build root" { Remove-StaleRoot "$W\notaroot" }
+    Passes "5 -Drop an old build root" { Remove-StaleRoot "$W\oldroot2" }
+    if (Test-Path "$W\oldroot2") { "FAIL ps1 5 -Drop: old root still there"; $script:fails++ } else { "ok   ps1 5 -Drop: old root deleted" }
+    # 6.
+    $script:SetExecState = { param([uint32]$f) [uint32]0 }
+    Refuses "6 keep-awake: SetThreadExecutionState returns 0" "SetThreadExecutionState failed" { Set-KeepAwake }
+    # 7.
+    $RemoteCache = $true; $UseLocalVs = $false
+    Set-Content "$BT\configs\evm.erfana-release.json" "{""remoteBuild"":""none""}"
+    Refuses "7 remote cache: config still none" "but this run wants" { Assert-RemoteCache }
+    Set-Content "$BT\configs\evm.erfana-release.json" "{""remoteBuild"":""siso""}"
+    function E { $false }
+    Refuses "7 remote cache: token missing" "build cache token is missing or invalid" { Assert-RemoteCache }
+    $UseLocalVs = $true
+    Refuses "7 remote cache: with -UseLocalVs" "cannot be used with -UseLocalVs" { Assert-RemoteCache }
+    # 8.
+    $script:Version = ""; $Ref = "main"
+    Passes "8 version: exact tag" { if ((Resolve-Version $env:E3_EL (git -C $env:E3_EL rev-parse HEAD~1)) -ne "1.2.3") { throw "wrong version" } }
+    Refuses "8 version: ref past a tag" "is not exactly an upstream v* tag" { Resolve-Version $env:E3_EL (git -C $env:E3_EL rev-parse HEAD) }
+    # 9.
+    Refuses "9 BUILD-INFO: no patched tree hash" "no patched tree hash" { Assert-PatchedTree }
+    "PSFAILS=$script:fails"
+  ' > "$W/ps.out" 2>&1
+  sed -i 's/\r$//' "$W/ps.out"; grep -v '^PSFAILS=' "$W/ps.out"
+  psf="$(grep '^PSFAILS=' "$W/ps.out" | cut -d= -f2)"
+  [ "${psf:-x}" = 0 ] || { [ -n "$psf" ] || echo "FAIL ps1 guard tests did not finish"; fails=$((fails + ${psf:-1})); }
+else
+  echo "skip ps1 guards (pwsh not installed)"
+fi
+
+[ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }

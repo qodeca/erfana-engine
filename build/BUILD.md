@@ -18,15 +18,15 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 
 | Step | What |
 |---|---|
-| `preflight` | Refuses to run under a folder with a `node_modules` ancestor; checks tools, versions, free disk, `gh auth`, this machine's signing key and its `build/keys/<platform>.pub`, and that this repo has no local changes in `series/`, `tools/`, `build/lib/`; writes the build-only git config `<root>/gitconfig-build` (see § 3 Git config) |
+| `preflight` | Refuses to run under a folder with a `node_modules` ancestor; checks tools, versions, free disk, `gh auth`, this machine's signing key and its `build/keys/<platform>.pub`, that this repo is a clean checkout of a pushed commit (§ 6 Guards); writes the build-only git config `<root>/gitconfig-build` (see § 3 Git config) |
 | `tools` | Installs [`electron/build-tools`](https://github.com/electron/build-tools) (the `e` command) at a pinned commit into `<root>/build-tools`, auto-update off |
-| `checkout` | Clones `electron/electron` into `<root>/electron/src/electron`, checks out `--ref` as branch `erfana-build`, and applies our series with [`tools/port.sh`](../tools/port.sh): PR #54314's commits (pinned in `series/electron/pr54314.bundle`), Erfana fixes 3 and 6, and our Chromium patches appended to `patches/chromium/.patches` |
-| `init` | `e init erfana-release -i release -o Release --remote-build none --use-https`, then writes the gn args (below) into the build-tools config |
+| `checkout` | Clones `electron/electron` into `<root>/electron/src/electron`, checks that `--ref` is an upstream branch or tag, checks it out as branch `erfana-build`, and applies our series with [`tools/port.sh`](../tools/port.sh): PR #54314's commits (pinned in `series/electron/pr54314.bundle`), Erfana fixes 3 and 6, and our Chromium patches appended to `patches/chromium/.patches` |
+| `init` | `e init erfana-release -i release -o Release --remote-build none --use-https`, then writes the gn args (below) into the build-tools config; with `--remote-cache` it switches the config to `siso` (§ 6 Guards) |
 | `sync` | `e sync -- --no-history -D --reset`: shallow `gclient sync` of Chromium and all dependencies (about 33 GB), resetting them first, then Electron's hook applies Electron's patches and ours |
 | `build` | `e build --target electron:release_build electron:electron_chromedriver_zip` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
-| `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, Chromium version, gn args, toolchain) |
+| `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/` |
 | `test` | The test gates in section 5 |
-| `publish` | Creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
+| `publish` | Checks BUILD-INFO, the licence notices and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
 
 **gn args** (same release settings as stock Electron):
 
@@ -201,6 +201,31 @@ pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1    # builds in C:\
 ```
 
 Useful options: `--no-upload` (build and test only), `--from build` (resume after a fix), `--only publish` (re-publish an existing build), `--skip-tests`. A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it.
+
+| Option (Windows) | What it does |
+|---|---|
+| `--version <x.y.z>` (`-Version`) | The Electron version text. **Required** when `--ref` is not exactly an upstream `v*` tag (a branch, a commit, or a tag plus commits): the scripts no longer take the nearest tag, which labelled `9001cc02` as `46.0.0-beta.6` though it is 6 commits past that tag |
+| `--clean-out` (`-CleanOut`) | Deletes the build output `<root>/electron/src/out/Release` at the start of the build step, for a build from zero on a kept checkout. Allowed only when the run includes the build step (not with `--only package/test/publish` or `--from package` and later) |
+| `--drop <dir>` (`-Drop <dir>`) | Deletes an old, stale build root and exits; `--ref`/`--rev` are not needed. It refuses the current root (`--root`, default `C:\b` on Windows), anything inside it, this repository, the home folder and their parents, a link, junction or subst drive, and a folder without `electron/.gclient` or `electron/src/out` |
+| `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
+
+### Guards
+
+Each guard stops the run with a message that names the fix. `bash build/tests/run.sh` runs one forced-failure test per guard for both scripts (the PowerShell half needs `pwsh`).
+
+| # | Guard | Where | Stops when |
+|---|---|---|---|
+| 1 | Clean, pushed source | preflight; checkout | This repository has any local change (tracked or untracked, ignored files aside), or `HEAD` is on no remote branch or pushed tag; the Electron base commit is on no upstream branch and is not the commit of the upstream tag `--ref` names |
+| 2 | BUILD-INFO from the script only | package records, publish checks | `BUILD-INFO-<platform>.json` differs from the sha256 the package step stored in `<root>/state/build-info-<tag>-<platform>.sha256`, or that hash is missing |
+| 3 | No `--clobber` on a promoted release | publish, before and after the create | The release is no longer a pre-release |
+| 4 | Licence notices | publish | `electron-v<ver>-<platform>.zip` has no `LICENSES.chromium.html`, or it lists fewer than 100 products (a full build lists about 500) |
+| 5 | `--clean-out` / `--drop` | start of the run | See the table above |
+| 6 | Keep-awake | start of the run | macOS: `caffeinate` is missing or exits at once. Windows: `SetThreadExecutionState([uint32]2147483651)` (continuous, system, display) returns 0 – the flags are a `[uint32]`, because the pwsh hex literal `0x80000003` is a negative `Int32`. Linux: `systemd-inhibit` holds sleep and idle when it is installed; when it is missing or exits at once, the run only warns |
+| 7 | Remote cache | build | See `--remote-cache` above |
+| 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
+| 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
+
+`ERFANA_ALLOW_DIRTY_SOURCE=1` skips guard 1's clean-and-pushed check of this repository. It is only for testing the scripts; a build for release never sets it.
 
 ### Publishing rules
 
