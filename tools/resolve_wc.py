@@ -9,7 +9,7 @@
 """
 import re, sys
 p = sys.argv[1]
-s = open(p).read()
+s = open(p, encoding='utf-8', newline='').read()
 pat = re.compile(r'<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n', re.S)
 blocks = pat.findall(s)
 out = []
@@ -36,5 +36,5 @@ def repl(m):
     raise SystemExit('unknown conflict #%d:\n%s' % (n, ours[:400]))
 s2 = pat.sub(repl, s)
 assert '<<<<<<<' not in s2 and '>>>>>>>' not in s2
-open(p, 'w').write(s2)
+open(p, 'w', encoding='utf-8', newline='').write(s2)
 print('resolved', n, 'conflicts')

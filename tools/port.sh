@@ -10,23 +10,37 @@ wt="$1"
 PR_MAIN=18db47f22a          # refactor: host <webview> guests through Surface Embed ...
 PR_GNFMT=d2ebbd30a5         # chore: gn format
 # 63a2ffc756 (docs) is skipped on purpose: docs change too often to carry.
-g() { git -C "$wt" -c user.name=Qodeca -c user.email=noreply@qodeca.com -c commit.gpgsign=false "$@"; }
+# rerere off and a fixed conflict style: the result must not depend on what a
+# machine's git has recorded or is configured to do.
+g() { git -C "$wt" -c user.name=Qodeca -c user.email=noreply@qodeca.com -c commit.gpgsign=false \
+  -c rerere.enabled=false -c rerere.autoUpdate=false -c merge.conflictStyle=merge -c core.autocrlf=false "$@"; }
 die() { echo "STEP|$1|FAILED|$2"; exit 1; }
 base="$(g rev-parse HEAD)"
 mkdir -p "$here/scratch"
 # The PR commits are pinned in series/electron/pr54314.bundle (it needs the PR's
 # base commit, which every full electron/electron clone has). Fall back to the
 # PR ref on GitHub if the bundle cannot be read.
-if ! g cat-file -e "$PR_GNFMT^{commit}" 2>/dev/null; then
-  g fetch -q "$here/series/electron/pr54314.bundle" "pr54314:refs/erfana/pr54314" 2>/dev/null \
-    || g fetch -q https://github.com/electron/electron.git "+refs/pull/54314/head:refs/erfana/pr54314" 2>/dev/null
-  g cat-file -e "$PR_GNFMT^{commit}" 2>/dev/null || die fetch-pr "PR #54314 commits $PR_MAIN/$PR_GNFMT not found (bundle and GitHub PR ref both failed)"
+# Always unpack the bundle, even when the commits are already known: a partial
+# (blob:none) clone can know them from an upstream branch without their blobs,
+# and GitHub then refused to serve them on demand ("upload-pack: not our ref"),
+# so the cherry-pick stopped half-way - port-check failed on a machine's first
+# run and passed on a later one. "git fetch <bundle>" would skip the objects
+# when the tip commit is already known; "bundle unbundle" always stores them.
+if g bundle unbundle "$here/series/electron/pr54314.bundle" >/dev/null 2>&1; then
+  g update-ref refs/erfana/pr54314 "$PR_GNFMT"
+else
+  g fetch -q https://github.com/electron/electron.git "+refs/pull/54314/head:refs/erfana/pr54314" 2>/dev/null
 fi
+g cat-file -e "$PR_GNFMT^{commit}" 2>/dev/null || die fetch-pr "PR #54314 commits $PR_MAIN/$PR_GNFMT not found (bundle and GitHub PR ref both failed)"
 
 unmerged() { g diff --name-only --diff-filter=U; }
 pick() { # pick <commit> <step-name> <extra message>
   local c="$1" step="$2" note="$3" resolved=""
-  g cherry-pick --no-commit "$c" >/dev/null 2>&1
+  local out; out="$(g cherry-pick --no-commit "$c" 2>&1)"
+  # A conflict is expected; anything else (for example a blob a partial clone
+  # could not fetch) leaves a half-applied tree and must stop the run here.
+  local bad; bad="$(echo "$out" | grep -E '^(fatal|error): ' | grep -v '^error: could not apply ' | head -2 | tr '\n' ';')"
+  [ -z "$bad" ] || die "$step" "cherry-pick of $c failed: $bad"
   # The patch list is line-merged by git and that merge is not trustworthy
   # (it silently re-added entries whose files the target had deleted). Always
   # keep the target's list; our entries are appended by later steps.
@@ -44,7 +58,7 @@ pick() { # pick <commit> <step-name> <extra message>
         python3 "$here/tools/resolve_wc.py" "$wt/$f" >/dev/null || die "$step" "resolver failed for $f"
         g add "$f"; resolved="$resolved web_contents.cc(known conflicts)";;
       shell/browser/api/electron_api_web_contents_impl.cc)
-        # electron/electron#56291 rewrote DetachFromOuterFrame, the PR deletes
+        # electron/electron#56291 (46-x-y: #56378) rewrote DetachFromOuterFrame, the PR deletes
         # it; resolve_56291.py also drops the rest of #56291's outer-frame code.
         grep -q RemoveFromOuterFrame "$wt/$f" || die "$step" "unexpected conflict in $f (not the known #56291 one)";;
       *) die "$step" "unexpected conflict in $f (resolve by hand, then teach tools/port.sh)";;
@@ -58,10 +72,10 @@ pick() { # pick <commit> <step-name> <extra message>
     fi
   fi
   g diff --cached --quiet && { echo "STEP|$step|SKIPPED|nothing to apply (already upstream?)"; g cherry-pick --abort 2>/dev/null; g reset -q --merge 2>/dev/null; return 0; }
-  { g log -1 --format=%B "$c"; echo; echo "(cherry picked from commit $(g rev-parse "$c"), electron/electron#54314)"; [ -n "$note" ] && { echo; echo "$note"; }; } > "$wt/.git-port-msg" 2>/dev/null || true
-  local gd; gd="$(g rev-parse --git-dir)"; case "$gd" in /*) ;; *) gd="$wt/$gd";; esac
-  mv "$wt/.git-port-msg" "$gd/PORT_MSG"
-  g commit -q --no-verify --author="$(g log -1 --format='%an <%ae>' "$c")" --date="$(g log -1 --format=%aD "$c")" -F "$gd/PORT_MSG" || die "$step" "commit failed"
+  # The message goes through stdin: no temp file, so no git-dir path that
+  # MSYS on Windows would mangle (it made every commit fail there).
+  { g log -1 --format=%B "$c"; echo; echo "(cherry picked from commit $(g rev-parse "$c"), electron/electron#54314)"; if [ -n "$note" ]; then echo; echo "$note"; fi; } \
+    | g commit -q --no-verify --author="$(g log -1 --format='%an <%ae>' "$c")" --date="$(g log -1 --format=%aD "$c")" -F - || die "$step" "commit failed"
   g cherry-pick --quit 2>/dev/null
   echo "STEP|$step|OK|${resolved:- clean}"
 }
@@ -85,7 +99,7 @@ pick "$PR_GNFMT" "pr54314-gn-format" ""
 cd "$wt" || exit 1
 grep -rIl '^<<<<<<< \|^>>>>>>> ' BUILD.gn filenames.gni lib shell typings patches/chromium/.patches 2>/dev/null | head -3 | grep -q . && die sanity "conflict markers left in the tree"
 while IFS= read -r n; do case "$n" in ''|'#'*) continue;; esac; [ -f "patches/chromium/$n" ] || die sanity ".patches lists $n but the file is missing"; done < patches/chromium/.patches
-left="$(grep -rnE 'WebViewGuestDelegate|guest_delegate_|web_view_guest_delegate|::AttachToIframe|::DetachFromOuterFrame|RemoveFromOuterFrame|attachToIframe|detachFromOuterFrame' BUILD.gn filenames.gni lib shell typings 2>/dev/null | head -5)"
+left="$(grep -rnE 'WebViewGuestDelegate|guest_delegate_|web_view_guest_delegate|::AttachToIframe|OuterFrame|attached_guest|GetOuterDelegateFrameTreeNodeId|attachToIframe|detachFromOuterFrame' BUILD.gn filenames.gni lib shell typings 2>/dev/null | head -5)"
 [ -z "$left" ] || die sanity "code still refers to what the PR removed: $(echo "$left" | tr '\n' ';')"
 for need in 'SurfaceEmbedChildWebContentsAttached@shell/browser/api/electron_api_web_contents.cc' '_getSurfaceEmbedToken@shell/browser/api/electron_api_web_contents.cc' '_getSurfaceEmbedToken@typings/internal-electron.d.ts' 'surface_embed::SurfaceEmbedHost::Create@shell/browser/electron_browser_client.cc' 'surface_embed::MaybeCreatePlugin@shell/renderer/renderer_client_base.cc' '//components/surface_embed/browser@BUILD.gn' 'application/x-chromium-surface-embed@lib/renderer/web-view/web-view-impl.ts'; do
   grep -qF -- "${need%%@*}" "${need#*@}" || die sanity "expected ${need%%@*} in ${need#*@}"

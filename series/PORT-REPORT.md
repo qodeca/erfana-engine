@@ -281,3 +281,11 @@ The one `api-browser-window` failure is `windowStatePersistence › multi-monito
 | `erfana/main` | `6a4fc0ade2` | `01848fa6b0` | `6f701680a9` | `erfana-port/backup/main-88650d0fc1` |
 
 Not verified: Linux and Windows runs of the fullscreen specs (the non-macOS variant of the test waits for the embedder's `fullscreenchange`, which the same fix produces – inferred, not run).
+
+## Update 2026-12-19 – first-run port-check failure on fresh partial clones
+
+**Symptom.** On 46-x-y `9001cc02c6` (which carries #56291's backport #56378) `port-check.sh` failed on each machine's first run with `resolve_56291: outer-frame code still in shell/browser/api/electron_api_web_contents_impl.cc` and passed on a later run with no change.
+
+**Cause.** The `./electron` clone is partial (`--filter=blob:none`). It already knows the PR #54314 commits from an upstream branch, so `port.sh` skipped the bundle and the PR's blobs had to be fetched on demand. GitHub refused that batch (`upload-pack: not our ref`), the cherry-pick stopped half-way, and `port.sh` hid its output, so the resolver met an un-merged `impl.cc`. The blobs that did arrive stayed in the clone, so a second run passed. Reproduced on three fresh clones (first run FAIL, second PASS, same tree). Not caused by rerere (not enabled) or by the 46-x-y code shape: the conflict is the same block as on main.
+
+**Fix.** `port.sh` always unpacks the bundle (`git bundle unbundle`; `git fetch <bundle>` skips objects whose tip is already known), stops on any cherry-pick error other than a conflict, runs git with rerere off and a fixed conflict style, passes commit messages on stdin (the git-dir path broke `commit -F` under MSYS on Windows), and its sanity grep also rejects `OuterFrame`, `attached_guest` and `GetOuterDelegateFrameTreeNodeId`. The resolvers read and write UTF-8 with no newline translation, and `resolve_56291.py` fails if #56291 is present without a conflict block. Two more fresh clones passed on the first run; resulting trees: 46-x-y `ecc4ddd701` (same as the earlier passing runs), main `c2fa0af34a` → `64aa58c58f`, `v46.0.0-beta.6` → `c183e90c11` (same as before the fix).

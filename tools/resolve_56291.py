@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Reconcile electron/electron#56291 with PR 54314 (run inside the PR pick).
 
-#56291 ("detach guest WebContents on dispose", Electron main 2026-12-17)
+#56291 ("detach guest WebContents on dispose", Electron main 2026-12-17;
+backported to 46-x-y as #56378, same code)
 fixes the inner-WebContents <webview>: an attached guest is owned by the
 embedder's frame tree, so Dispose() removes its outer frame through a new
 static WebContents::RemoveFromOuterFrame(), and DetachFromOuterFrame() gets
@@ -36,18 +37,27 @@ H = 'shell/browser/api/electron_api_web_contents.h'
 SPEC = 'spec/webview.spec.ts'
 
 def rd(rel):
-    with open(P(rel)) as f:
+    # newline='': no newline translation, so Windows writes LF as read.
+    with open(P(rel), encoding='utf-8', newline='') as f:
         return f.read()
 
 def wr(rel, s):
-    with open(P(rel), 'w') as f:
+    with open(P(rel), 'w', encoding='utf-8', newline='') as f:
         f.write(s)
 
 h = rd(H)
 impl = rd(IMPL)
 if 'RemoveFromOuterFrame' not in h and 'RemoveFromOuterFrame' not in impl:
+    # 'absent' only when nothing of #56291 is left anywhere; a renamed or
+    # partly merged variant must stop here, not slip through as a pass.
+    if 'attached_guest' in rd(WC) or '<<<<<<<' in impl:
+        raise SystemExit('resolve_56291: no RemoveFromOuterFrame, but #56291-like code or a conflict is present')
     print('absent')
     sys.exit(0)
+if '<<<<<<<' not in impl:
+    # #56291 is in the target, so the PR's deletion of DetachFromOuterFrame
+    # must conflict here. No conflict means the cherry-pick did not run through.
+    raise SystemExit('resolve_56291: %s carries #56291 but has no conflict block (cherry-pick incomplete?)' % IMPL)
 done = []
 
 # 1. impl.cc conflict: keep the PR side of any block that only carries
