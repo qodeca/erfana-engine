@@ -137,10 +137,13 @@ async function focusGuestInput(g) {
   win.focus(); if (P) await P.activate(win);
   await G(g, `gi.value='';true`);
   let how = 'element-focus';
-  if (P && (await P.available())) {
+  if (P && (await P.available()) && process.env.A0_FOCUS !== 'element') {
     const cb = win.getContentBounds(); const wr = await H(`(()=>{const r=$('webview').getBoundingClientRect();return{x:r.x,y:r.y}})()`);
     const gr = await G(g, `(()=>{const r=gi.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
-    await P.click(Math.round(cb.x + wr.x + gr.x), Math.round(cb.y + wr.y + gr.y)); how = 'real-click';
+    const cx = Math.round(cb.x + wr.x + gr.x), cy = Math.round(cb.y + wr.y + gr.y);
+    await P.click(cx, cy); how = 'real-click';
+    // macOS: the first click on a window that is not frontmost only activates it; click once more if focus did not arrive
+    await sleep(200); if (!(await G(g, 'st()')).hasFocus) { await P.click(cx, cy); how = 'real-click-x2'; }
   } else { await H(`$('webview').focus();true`); g.focus(); await G(g, `gi.focus();true`); }
   await sleep(200);
   const st = await G(g, 'st()');
