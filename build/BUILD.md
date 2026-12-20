@@ -179,6 +179,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | `spec/api-web-contents-view.spec.ts`, `spec/cpp-heap.spec.ts` (not in the subset) | Always | Still call the removed `attachToIframe` (from the PR) |
 | `chromium.spec.ts` `navigator.usb > supports device.forget()` | Only when the host has a real USB device | The assert runs only if devices exist; CI machines have none |
 | `chromium.spec.ts` `font fallback` | Linux hosts whose fontconfig does not resolve Chromium's default sans font to DejaVu Sans – e.g. Ubuntu without `fonts-dejavu-core`, and Fedora even with `dejavu-sans-fonts` (it maps to `Liberation Sans`) | Host fonts: on Fedora it passes only with a DejaVu-only fontconfig (§ 3 Linux x64 on Fedora) |
+| `api-web-contents.spec.ts` `unresponsive event > is not followed by responsive just because the window is hidden` | Intermittently on macOS in the full subset run (seen once: 90 s timeout, v46.0.0-beta.6-erfana.0, macOS arm64, display on) | Timing-sensitive upstream spec (#53529, since 46 alpha.1): it waits for a second hang report after hide/show of a real window. Our series does not touch the hang monitor or window visibility (only `CancelTouch` → `CancelTouchForView` in `render_widget_host_impl.cc`). Re-run alone it passed 5/5, with its group 3/3 and in the full `api-web-contents.spec.ts` file 1/1 (about 34 s each) |
 
 ## 6. Run it
 
