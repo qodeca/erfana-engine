@@ -10,7 +10,10 @@ platform_preflight() {
   [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || die "this script builds on an Apple silicon Mac"
   xcode-select -p >/dev/null 2>&1 || die "no Xcode selected (sudo xcode-select -s /Applications/Xcode.app – ask the owner)"
   xcodebuild -version >>"$LOGDIR/preflight.log" 2>&1 || die "xcodebuild does not run – licence not accepted? (sudo xcodebuild -license accept – ask the owner)"
-  xcrun -f metal >/dev/null 2>&1 || die "Metal toolchain missing (xcodebuild -downloadComponent MetalToolchain)"
+  # `xcrun -f metal` finds the metal stub even when the toolchain component is not installed; ask xcodebuild instead.
+  local metal; metal="$(xcodebuild -showComponent MetalToolchain 2>&1)"; printf '%s\n' "$metal" >>"$LOGDIR/preflight.log"
+  printf '%s\n' "$metal" | grep -qiE '^[[:space:]]*Status:[[:space:]]*installed[[:space:]]*$' \
+    || die "Metal toolchain not installed (xcodebuild -showComponent MetalToolchain does not report Status: installed; run xcodebuild -downloadComponent MetalToolchain)"
   /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || log "WARN: Rosetta 2 not installed – not needed so far for arm64 builds; install it if a step asks for it (softwareupdate --install-rosetta, admin)"
   command -v zip >/dev/null || die "missing tool: zip"
 }
