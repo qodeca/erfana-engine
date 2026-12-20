@@ -30,7 +30,8 @@ const PLATFORM = {
     key: (k) => run('xdotool', ['key', k]),
     click: async (x, y) => { await run('xdotool', ['mousemove', '--sync', x, y]); await run('xdotool', ['click', '1']); return run('xdotool', ['mousemove', '1590', '990']); },
     screenshot: (file) => run('import', ['-window', 'root', '-resize', '50%', file]),
-    windows: async () => { const r = await run('xwininfo', ['-root', '-children']); return (r.stdout.match(/^\s+0x[0-9a-f]+ .*$/gm) || []).map((l) => l.trim()).filter((l) => !/has no name/.test(l)); }
+    windows: async () => { const r = await run('xwininfo', ['-root', '-children']); return (r.stdout.match(/^\s+0x[0-9a-f]+ .*$/gm) || []).map((l) => l.trim()).filter((l) => !/has no name/.test(l)); },
+    tool: 'xdotool', toolVersion: async () => (await run('xdotool', ['version'])).stdout.trim(), unavailable: 'xdotool missing'
   },
   // real input through SendInput, in win/a0-input.ps1 (one PowerShell process for the whole run, no admin).
   // Needs an unlocked interactive desktop. Keys and clicks are sent only while the probe owns the foreground window.
@@ -60,6 +61,31 @@ const PLATFORM = {
       screenshot: (file) => call('shot', file, win.getNativeWindowHandle().readBigUInt64LE(0)),
       windows: async () => { const r = await call('windows'); return r.err ? [r.err] : r.windows; }
     };
+  })(),
+  darwin: (() => {
+    // Real input through System Events (osascript). It needs the Accessibility permission for the process that
+    // started the probe. available() asks AXIsProcessTrusted(), which never prompts; without the permission the
+    // probe sends no System Events input at all (no prompt, no settings change) and reports the rows as not measured.
+    let trusted;
+    const jxa = (code) => run('osascript', ['-l', 'JavaScript', '-e', code]);
+    const se = (line) => run('osascript', ['-e', `tell application "System Events" to ${line}`]);
+    const KEYCODE = { Return: 36, Escape: 53 };
+    const P = {
+      available: async () => { if (trusted === undefined) trusted = (await jxa('ObjC.import("ApplicationServices"); $.AXIsProcessTrusted()')).stdout.trim() === 'true'; return trusted; },
+      activate: async () => { app.focus({ steal: true }); if (win) win.focus(); await sleep(150); return {}; },
+      keys: async (text) => ((await P.available()) ? se(`keystroke ${JSON.stringify(text)}`) : { err: P.unavailable }),
+      key: async (k) => ((await P.available()) ? (KEYCODE[k] ? se(`key code ${KEYCODE[k]}`) : se(`keystroke ${JSON.stringify(k)}`)) : { err: P.unavailable }),
+      click: async (x, y) => ((await P.available()) ? se(`click at {${x}, ${y}}`) : { err: P.unavailable }),
+      // the probe window's rectangle only (no other app on the screen), no sound; scaled down so the png stays small
+      screenshot: async (file) => { const b = win.getBounds(); const r = await run('screencapture', ['-x', '-t', 'png', '-R', `${b.x},${b.y},${b.width},${b.height}`, file]); if (!r.err) await run('sips', ['-Z', '1400', file]); return r; },
+      windows: async () => {
+        const r = await jxa('ObjC.import("CoreGraphics"); var a=ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1|16,0)); var o=[]; for (var i=0;i<a.count;i++){var d=a.objectAtIndex(i); var b=ObjC.deepUnwrap(d.objectForKey("kCGWindowBounds")); o.push([ObjC.unwrap(d.objectForKey("kCGWindowOwnerName")), ObjC.unwrap(d.objectForKey("kCGWindowName")), ObjC.unwrap(d.objectForKey("kCGWindowLayer")), b.Width+"x"+b.Height+"@"+b.X+","+b.Y].join("|"))}; o.join("\\n")');
+        return r.err ? [r.err] : r.stdout.split('\n').filter((l) => /^(Electron|A0)/.test(l));
+      },
+      tool: 'osascript', toolVersion: async () => `System Events; Accessibility trusted: ${await P.available()}`,
+      unavailable: 'not measured – needs Accessibility permission'
+    };
+    return P;
   })()
 };
 const P = PLATFORM[process.platform] || null;
@@ -189,7 +215,7 @@ M[3] = async () => {
   const onGuest = (e, input) => { if (input.type === 'keyDown') bie.push({ wc: 'guest', key: input.key }); };
   win.webContents.on('before-input-event', onHost); g.on('before-input-event', onGuest);
   const methods = {
-    xdotool: async () => (P && (await P.available()) ? P.keys(keys) : notSupported),
+    [P && P.tool ? P.tool : 'xdotool']: async () => (P && (await P.available()) ? P.keys(keys) : P ? { err: P.unavailable || 'real input not available' } : notSupported),
     'host-sendInputEvent': async () => { for (const k of keys) { win.webContents.sendInputEvent({ type: 'keyDown', keyCode: k }); win.webContents.sendInputEvent({ type: 'char', keyCode: k }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: k }); await sleep(30); } return {}; },
     'guest-CDP': async () => {
       g.debugger.attach('1.3');
@@ -221,7 +247,8 @@ M[3] = async () => {
 
 // 4. Fix 2: inert on the webview's ancestor while the guest input has focus; then host input .focus()
 M[4] = async () => {
-  if (!P || !(await P.available())) return notSupported;
+  if (!P) return notSupported;
+  if (!(await P.available())) return { err: P.unavailable || 'real input not available' };
   const g = await newWebview('m4');
   const rows = [];
   for (let i = 0; i < 20; i++) {
@@ -265,7 +292,16 @@ M[5] = async () => {
     const returnedBy500 = !!result;
     await waitFor(() => result, 4500);
     let dismissed = null;
-    if (!result && P) { await P.key('Return'); dismissed = 'Return'; await waitFor(() => result, 3000); }
+    if (!result && P && (await P.available())) { await P.key('Return'); dismissed = 'Return'; await waitFor(() => result, 3000); }
+    else if (!result) {
+      // no real key input: end the dialog by removing the webview (destroys the guest) and record what that does
+      const gid = g.id; await H(`$('webview').remove();true`); dismissed = 'webview-removed';
+      await waitFor(() => g.isDestroyed() || result, 3000); await sleep(300);
+      const after = P ? await P.windows() : null;
+      logRec(5, { run: i, step: 'after-webview-removed', guestId: gid, guestDestroyed: g.isDestroyed(), returnedAfterRemove: !!result, windowsAfterRemove: after,
+        hostResponsive: await Promise.race([H('1+1'), sleep(2000).then(() => 'timeout')]) });
+      if (P) await P.screenshot(path.join(OUT, `m5-run${i}-after-remove.png`));
+    }
     const rec = { run: i, returnedBy500, result, msToReturnMeasuredInGuest: result ? result.ms : null, msToReturnSeenByMain: result ? result.atMain - t0 : null,
       dismissedWith: dismissed, screenshot: shot.err ? shot.err : path.basename(shotFile), windowsAt500, guestAlive: !g.isDestroyed() };
     logRec(5, rec); rows.push(rec);
@@ -280,7 +316,8 @@ app.whenReady().then(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); PORT = server.address().port;
   await makeWindow(); await sleep(500);
   const summary = { started: new Date().toISOString(), screen: SCREEN, platform: process.platform, arch: process.arch, versions: process.versions, argv: process.argv.slice(1),
-    xdotool: P && (await P.available()) ? (await run('xdotool', ['version'])).stdout.trim() : null, buildInfo: null, results: {} };
+    realInput: P ? { tool: P.tool, available: await P.available(), version: P.toolVersion && ((await P.available()) || process.platform !== 'linux') ? await P.toolVersion() : null, ifUnavailable: P.unavailable } : null,
+    buildInfo: null, results: {} };
   const bi = arg('build-info'); if (bi) { try { summary.buildInfo = JSON.parse(fs.readFileSync(bi, 'utf8')); } catch (e) { summary.buildInfo = 'ERR ' + e.message; } }
   for (const m of ONLY) {
     try { summary.results['m' + m] = await M[m](); } catch (e) { summary.results['m' + m] = { error: e.stack }; console.log('[a0] m' + m + ' failed', e.stack); }
