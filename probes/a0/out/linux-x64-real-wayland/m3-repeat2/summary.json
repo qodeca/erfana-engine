@@ -1,0 +1,162 @@
+{
+ "started": "2026-12-20T08:23:35.427Z",
+ "screen": "real-wayland-gnome",
+ "platform": "linux",
+ "arch": "x64",
+ "versions": {
+  "node": "26.15.1",
+  "acorn": "8.19.0",
+  "ada": "4.1.1",
+  "amaro": "1.3.0",
+  "ares": "1.34.9",
+  "brotli": "1.2.0",
+  "cldr": "48.0",
+  "icu": "78.2",
+  "llhttp": "9.5.0",
+  "merve": "1.2.2",
+  "modules": "154",
+  "napi": "10",
+  "nbytes": "0.1.5",
+  "ncrypto": "0.0.1",
+  "nghttp2": "1.71.0",
+  "nghttp3": "",
+  "ngtcp2": "",
+  "openssl": "0.0.0",
+  "simdjson": "5.3.0",
+  "simdutf": "7.7.0",
+  "sqlite": "3.54.1",
+  "tz": "2026f",
+  "undici": "8.14.1",
+  "unicode": "17.0",
+  "uv": "1.52.1",
+  "uvwasi": "0.0.23",
+  "v8": "16.0.141.27-electron.27ffcd7390799f67",
+  "zlib": "1.4",
+  "zstd": "1.6.0",
+  "electron": "46.0.0-beta.6",
+  "chrome": "160.0.8195.45"
+ },
+ "argv": [
+  "--no-sandbox",
+  "--ozone-platform=wayland",
+  "/home/marcinobel/Projects/erfana-engine/probes/a0",
+  "--out=/home/marcinobel/Projects/erfana-engine/probes/a0/out/linux-x64-real-wayland/m3-repeat2",
+  "--screen=real-wayland-gnome",
+  "--m=3"
+ ],
+ "xdotool": null,
+ "buildInfo": null,
+ "results": {
+  "m3": {
+   "xdotool": {
+    "method": "xdotool",
+    "sendResult": "not supported on linux",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 2,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 0,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "none": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 0,
+    "hostInput": "",
+    "textLanded": false
+   },
+   "host-sendInputEvent": {
+    "method": "host-sendInputEvent",
+    "sendResult": "sent",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 10,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 20,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "host": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 20,
+    "hostInput": "",
+    "textLanded": false
+   },
+   "guest-CDP": {
+    "method": "guest-CDP",
+    "sendResult": "sent",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 24,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 0,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "none": 20
+    },
+    "guestValue": "abcdefghijklmnopqrst",
+    "keysLandedInGuest": 20,
+    "guestDomKeydowns": 20,
+    "hostDomKeydowns": 0,
+    "hostInput": "",
+    "textLanded": true
+   }
+  }
+ },
+ "finished": "2026-12-20T08:23:39.149Z"
+}
