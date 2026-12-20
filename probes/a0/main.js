@@ -31,7 +31,36 @@ const PLATFORM = {
     click: async (x, y) => { await run('xdotool', ['mousemove', '--sync', x, y]); await run('xdotool', ['click', '1']); return run('xdotool', ['mousemove', '1590', '990']); },
     screenshot: (file) => run('import', ['-window', 'root', '-resize', '50%', file]),
     windows: async () => { const r = await run('xwininfo', ['-root', '-children']); return (r.stdout.match(/^\s+0x[0-9a-f]+ .*$/gm) || []).map((l) => l.trim()).filter((l) => !/has no name/.test(l)); }
-  }
+  },
+  // real input through SendInput, in win/a0-input.ps1 (one PowerShell process for the whole run, no admin).
+  // Needs an unlocked interactive desktop. Keys and clicks are sent only while the probe owns the foreground window.
+  // Coordinates: main.js works in DIP; screen.dipToScreenPoint turns them into the physical pixels SendInput uses.
+  win32: (() => {
+    let child = null, buf = '';
+    const waiting = [];
+    const call = (...a) => new Promise((res) => {
+      if (!child) {
+        child = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win', 'a0-input.ps1'), String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+        child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); const w = waiting.shift(); if (w) { let v; try { v = JSON.parse(l); } catch { v = { err: 'bad reply ' + l.slice(0, 200) }; } w(v); } } });
+        child.stderr.on('data', (d) => console.log('[a0 win-input stderr]', String(d).slice(0, 400)));
+        child.on('exit', (c) => { child = null; while (waiting.length) waiting.shift()({ err: 'input helper exited ' + c }); });
+      }
+      waiting.push(res); child.stdin.write(a.map(String).join('\t') + '\n');
+    });
+    const scr = () => require('electron').screen;
+    const away = () => { const b = scr().getPrimaryDisplay().bounds; return scr().dipToScreenPoint({ x: b.x + b.width - 10, y: b.y + b.height - 10 }); };
+    let ok = null;
+    return {
+      available: async () => { if (ok === null) { const r = await call('ping'); ok = !r.err && r.inputDesktop === true; } return ok; },
+      activate: (w) => call('activate', w.getNativeWindowHandle().readBigUInt64LE(0)),
+      keys: (text) => call('keys', text, 40),
+      key: (k) => call('key', k),
+      click: (x, y) => { const p = scr().dipToScreenPoint({ x, y }), a = away(); return call('click', p.x, p.y, a.x, a.y); },
+      // the probe window's rectangle only (a native dialog over it is inside it), never the whole desktop
+      screenshot: (file) => call('shot', file, win.getNativeWindowHandle().readBigUInt64LE(0)),
+      windows: async () => { const r = await call('windows'); return r.err ? [r.err] : r.windows; }
+    };
+  })()
 };
 const P = PLATFORM[process.platform] || null;
 const notSupported = { err: `not supported on ${process.platform}` };
