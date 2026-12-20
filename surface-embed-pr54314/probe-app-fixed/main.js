@@ -17,6 +17,11 @@ const save = () => fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.
 const log = (...a) => { console.log('[probe]', ...a); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, timeout = 8000, step = 25) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > timeout) return null; await sleep(step); } }
+// screencapture and osascript (System Events) exist only on macOS. Off macOS the OS-screenshot parts are skipped and
+// the checks that need osascript are not run (on Windows a screencapture spawn storm once crashed electron.exe).
+const IS_MAC = process.platform === 'darwin';
+const MAC_ONLY_CHECKS = new Set(['8', '8b', '11', 'S']);
+const OS_SHOT_SKIPPED = `skipped: OS screenshots need macOS screencapture (platform ${process.platform})`;
 const run = (cmd, args, opts = {}) => new Promise((res) => execFile(cmd, args, { timeout: 90000, maxBuffer: 64 * 1024 * 1024, ...opts }, (err, stdout, stderr) => res({ err: err ? String(err.message).slice(0, 400) : null, stdout, stderr })));
 
 // ---------- guest test page ----------
@@ -167,7 +172,7 @@ async function guestPoint(win, g, sel) {
 }
 const winId = (win) => win.getMediaSourceId().split(':')[1];
 async function shot(win, name) { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(SHOTS, name + '.png'), img.toPNG()); return img; }
-async function oshot(win, name) { const f = path.join(SHOTS, name + '.png'); let r; for (let i = 0; i < 5; i++) { r = await run('screencapture', ['-x', '-o', '-l' + winId(win), f]); if (!r.err && fs.existsSync(f)) return { file: f, img: nativeImage.createFromPath(f), tries: i + 1 }; await sleep(300); } return { err: r.err || 'no file', stderr: r.stderr }; }
+async function oshot(win, name) { if (!IS_MAC) return { err: OS_SHOT_SKIPPED }; const f = path.join(SHOTS, name + '.png'); let r; for (let i = 0; i < 5; i++) { r = await run('screencapture', ['-x', '-o', '-l' + winId(win), f]); if (!r.err && fs.existsSync(f)) return { file: f, img: nativeImage.createFromPath(f), tries: i + 1 }; await sleep(300); } return { err: r.err || 'no file', stderr: r.stderr }; }
 
 // ---------- pixel helpers ----------
 function bmp(img) { const s = img.getSize(); const b = img.toBitmap(); const w = Math.round(b.length / 4 / s.height) || s.width; return { b, w: b.length / 4 / s.height, h: s.height, dipW: s.width }; }
@@ -280,16 +285,19 @@ checks['4'] = async (ctx) => {
     let s0 = await statFn(); let r = await H(win, `startResize(5000, ${mode === 'wcv'})`); let s1 = await statFn();
     o.timing = stats(r.ts); o.guestDuring = { frames: s1.frames - s0.frames, resizeEvents: s1.resizes - s0.resizes };
     await sleep(300);
-    // B: OS screenshots of the real window while resizing
-    let done = false; let p = H(win, `startResize(5000, ${mode === 'wcv'})`).then((x) => { done = true; return x; });
-    const files = []; let i = 0;
-    while (!done) { const f = path.join(SHOTS, `${TAG}-c4-${mode}-os-${String(i++).padStart(3, '0')}.png`); await run('screencapture', ['-x', '-o', '-l' + winId(win), f]); if (fs.existsSync(f)) files.push(f); }
-    r = await p; o.timingWhileOsCapture = stats(r.ts);
-    const an = files.map((f) => ({ f, a: analyseFrame(nativeImage.createFromPath(f), 900, YS) }));
-    o.osShots = summarise(an.map((x) => x.a)); o.osWorst = an.filter((x) => x.a.green > 0 || x.a.adj !== 0 || x.a.yellow < 7 || x.a.cyan < 7).slice(0, 6).map((x) => ({ f: path.basename(x.f), ...x.a }));
-    const keep = new Set([...o.osWorst.map((x) => x.f), ...files.filter((_, k) => k % 8 === 0).map((f) => path.basename(f))]);
-    for (const f of files) if (!keep.has(path.basename(f))) fs.unlinkSync(f);
-    await sleep(300);
+    // B: OS screenshots of the real window while resizing (macOS only: a tight screencapture loop)
+    let done, p;
+    if (IS_MAC) {
+      done = false; p = H(win, `startResize(5000, ${mode === 'wcv'})`).then((x) => { done = true; return x; });
+      const files = []; let i = 0;
+      while (!done) { const f = path.join(SHOTS, `${TAG}-c4-${mode}-os-${String(i++).padStart(3, '0')}.png`); await run('screencapture', ['-x', '-o', '-l' + winId(win), f]); if (fs.existsSync(f)) files.push(f); }
+      r = await p; o.timingWhileOsCapture = stats(r.ts);
+      const an = files.map((f) => ({ f, a: analyseFrame(nativeImage.createFromPath(f), 900, YS) }));
+      o.osShots = summarise(an.map((x) => x.a)); o.osWorst = an.filter((x) => x.a.green > 0 || x.a.adj !== 0 || x.a.yellow < 7 || x.a.cyan < 7).slice(0, 6).map((x) => ({ f: path.basename(x.f), ...x.a }));
+      const keep = new Set([...o.osWorst.map((x) => x.f), ...files.filter((_, k) => k % 8 === 0).map((f) => path.basename(f))]);
+      for (const f of files) if (!keep.has(path.basename(f))) fs.unlinkSync(f);
+      await sleep(300);
+    } else { o.osShots = OS_SHOT_SKIPPED; log('check 4', mode, 'part B', OS_SHOT_SKIPPED); }
     // C: capturePage series (host compositor output)
     if (mode === 'webview') {
       done = false; p = H(win, `startResize(5000, false)`).then((x) => { done = true; return x; });
@@ -394,7 +402,15 @@ checks['6'] = async (ctx) => {
   const walk = (d, dep = 0) => { let o = []; for (const f of fs.readdirSync(d)) { const p = path.join(d, f); const st = fs.statSync(p); if (st.isDirectory()) { if (dep < 2) o = o.concat(walk(p, dep + 1)); } else o.push(path.relative(PROFILE_DIR, p) + ' (' + st.size + ')'); } return o; };
   out.profileFiles = walk(PROFILE_DIR).filter((f) => /Cookies|Local Storage/.test(f)).slice(0, 12);
   const cf = [path.join(PROFILE_DIR, 'Cookies'), path.join(PROFILE_DIR, 'Network', 'Cookies')].find((f) => fs.existsSync(f));
-  out.cookieFile = cf || null; out.cookieFileContainsName = cf ? fs.readFileSync(cf).includes('seprobe') : null;
+  // Chromium holds the Cookies DB open (EBUSY on Windows when read in place): read a copy, and if even the copy
+  // fails, record why and rely on the session API result above (cookieInProjectSession, after flushStore).
+  out.cookieFile = cf || null; out.cookieFileContainsName = null;
+  if (cf) {
+    const copy = path.join(TMP, 'cookies-copy.db');
+    try { fs.copyFileSync(cf, copy); out.cookieFileContainsName = fs.readFileSync(copy).includes('seprobe'); out.cookieFileRead = 'copy'; }
+    catch (e) { out.cookieFileRead = `failed (${e.code || e.message}); persistence shown by the session API only`; }
+    finally { fs.rmSync(copy, { force: true }); }
+  }
   // gate: hostile attributes are neutralised
   const n0 = gateLog.length;
   const g2 = await newWebview(win, GUEST, { preload: 'file://' + path.join(__dirname, 'evil-preload.js'), nodeintegration: '', partition: 'persist:evil', webpreferences: 'contextIsolation=no,sandbox=no' });
@@ -758,6 +774,10 @@ checks['S'] = async (ctx) => { // native <select> popup
   await sleep(500);
   for (const c of CHECKS) {
     if (!checks[c]) continue;
+    if (!IS_MAC && MAC_ONLY_CHECKS.has(c)) {
+      const why = `skipped: check ${c} is macOS only (needs osascript / System Events); platform ${process.platform}`;
+      R.checks[c] = { SKIPPED: why }; log('check', c, why); save(); continue;
+    }
     log('check', c, 'start'); const t0 = Date.now();
     try { if (!ctx.g && c !== '10') throw new Error('no guest webview'); R.checks[c] = await checks[c](ctx); } catch (e) { R.checks[c] = { ERROR: String(e && e.stack || e).slice(0, 1200) }; }
     R.checks[c + '-ms'] = Date.now() - t0; log('check', c, 'done', Date.now() - t0, 'ms'); save();
