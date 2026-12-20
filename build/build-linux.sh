@@ -13,7 +13,16 @@ platform_preflight() {
   [ "$mmc" -ge 262144 ] || die "vm.max_map_count is $mmc; release links need >= 262144 (sudo sysctl -w vm.max_map_count=262144 – ask the owner)"
 }
 platform_gn_args() { :; }
-platform_prebuild() { :; }
+# A reused root keeps split-DWARF files and the ThinLTO cache from the earlier build; stale entries gave a
+# dwo_id mismatch in electron_app_symbols (2026-12-19). Clear both so the link writes them fresh.
+platform_prebuild() {
+  local d
+  for d in "$OUT/electron-dwo" "$OUT/thinlto-cache"; do
+    [ -e "$d" ] || continue
+    rm -rf "$d" || die "cannot clear $d"
+    log "reused root: cleared $d"
+  done
+}
 platform_toolchain_json() {
   printf '{"os":"%s","kernel":"%s","node":"%s"}' "$(. /etc/os-release; echo "$PRETTY_NAME")" "$(uname -r)" "$(node -v)"
 }
