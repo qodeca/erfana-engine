@@ -1,5 +1,7 @@
 # erfana-engine – Erfana's custom Electron build
 
+> **Not official Electron.** erfana-engine is a modified build of [Electron](https://www.electronjs.org/) made by Qodeca for the Erfana app. It is not made, endorsed or supported by the Electron project or the OpenJS Foundation. "Electron" is used here only to name the upstream project this build is based on. Builds published here are for Erfana; pre-releases marked "test build, not for use" are for Erfana's own tests only.
+
 Erfana's own Electron build: the patch series, the scripts that build and release it, and the research behind it. It also backs up everything about the custom Electron build Erfana is evaluating for its browser tab: Electron draft PR [electron/electron#54314](https://github.com/electron/electron/pull/54314) ("refactor: host `<webview>` guests through Surface Embed", head `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745`, Chromium 155.0.8046.0), the three fixes written for it, the build scripts and logs, the probe apps and their results, and the research reports.
 
 Backup taken on 2026-12-17. The originals stay where they were; this repository is a copy.
@@ -94,3 +96,9 @@ Follow [`surface-embed-pr54314/build/REBUILD.sh`](surface-embed-pr54314/build/RE
 | `source/chromium-src/` | Partial extract of the Chromium tarball (which is in the release) |
 | `run/` binaries | Unpacked copies of the `dist.zip` release assets and of stock Electron 44.9.3 |
 | `probe-tmp/`, `fixes/evidence/tmp/`, `fixes/retest/tmp/` | Throw-away Chromium profile folders (caches, cookies, session storage); no results in them |
+
+## Licence
+
+- Qodeca's own work in this repository – build scripts, tools, documentation and the Electron-side patches – is under the [MIT licence](LICENSE), the same licence as Electron.
+- Qodeca's Chromium-side patches (`series/chromium/`) are under the [BSD 3-Clause licence](LICENSE-BSD-3-Clause), the same licence as Chromium.
+- Upstream code that the build fetches or that the patches touch stays under its own licence: Electron (MIT), Chromium (BSD 3-Clause and the licences of its third-party parts). Each published build ships the Chromium licence notices made from its own build tree.
