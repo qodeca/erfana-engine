@@ -1,5 +1,5 @@
-# sha256 of the GitHub Release assets of qodeca/erfana-electron, as <release tag>/<asset name>.
-# Check after: gh release download <tag> -R qodeca/erfana-electron -D <tag>; then shasum -a 256 -c on the matching lines.
+# sha256 of the GitHub Release assets of qodeca/erfana-engine, as <release tag>/<asset name>.
+# Check after: gh release download <tag> -R qodeca/erfana-engine -D <tag>; then shasum -a 256 -c on the matching lines.
 
 ## release pr54314-ci-builds-2026-12-17
 84a8ec5a20fc3209f69e00497b897b2ae43866a36df10696a90a527de924d1a4  pr54314-ci-builds-2026-12-17/darwin_arm64__chromedriver.zip

@@ -7,7 +7,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"     # this repository
 BUILD_TOOLS_REPO=https://github.com/electron/build-tools.git
 BUILD_TOOLS_COMMIT=ed66b88160bda3f2297af1fbb610e505ee144e76     # proven on macOS 2026-12-17
 ELECTRON_GIT=https://github.com/electron/electron.git
-GH_REPO=qodeca/erfana-electron
+GH_REPO=qodeca/erfana-engine
 STEPS=(preflight tools checkout init sync build package test publish)
 MIN_FREE_GB=200
 
@@ -58,7 +58,8 @@ parse_args() {
   OUT_NAME=Release
   OUT="$SRC/out/$OUT_NAME"
   STATE="$ROOT/state"; mkdir -p "$STATE"
-  # Each build machine signs with its own key; the secret key never leaves the machine.
+  # Each build machine signs with its own key; the secret key never leaves the machine. The default file name
+  # keeps the repo's old name (erfana-electron-…): the keys already on the build machines are named so.
   MINISIGN_KEY="${ERFANA_MINISIGN_KEY:-$REPO/.local/keys/erfana-electron-$KEYPLAT.key}"
   MINISIGN_PUB="$REPO/build/keys/$KEYPLAT.pub"
   SUMS="SHASUMS256-$KEYPLAT.txt"
@@ -348,9 +349,9 @@ step_publish() {
   { [ -n "$keep_headers" ] && echo "$keep_headers"
     for f in "${mine[@]}"; do echo "$(sha256 "$f") *$(basename "$f")"; done; } | sort -k2 > "$tmp/$SUMS"
   if [ -n "${ERFANA_MINISIGN_PASSWORD_FILE:-}" ]; then
-    minisign -S -s "$MINISIGN_KEY" -m "$tmp/$SUMS" -x "$tmp/$SUMS.minisig" -t "erfana-electron $tag $KEYPLAT" < "$ERFANA_MINISIGN_PASSWORD_FILE" >/dev/null 2>>"$LOGDIR/publish.log"
+    minisign -S -s "$MINISIGN_KEY" -m "$tmp/$SUMS" -x "$tmp/$SUMS.minisig" -t "erfana-engine $tag $KEYPLAT" < "$ERFANA_MINISIGN_PASSWORD_FILE" >/dev/null 2>>"$LOGDIR/publish.log"
   else
-    minisign -S -s "$MINISIGN_KEY" -m "$tmp/$SUMS" -x "$tmp/$SUMS.minisig" -t "erfana-electron $tag $KEYPLAT" < /dev/null >/dev/null 2>>"$LOGDIR/publish.log"
+    minisign -S -s "$MINISIGN_KEY" -m "$tmp/$SUMS" -x "$tmp/$SUMS.minisig" -t "erfana-engine $tag $KEYPLAT" < /dev/null >/dev/null 2>>"$LOGDIR/publish.log"
   fi || die "minisign signing failed (key needs a password? set ERFANA_MINISIGN_PASSWORD_FILE)"
   minisign -V -p "$MINISIGN_PUB" -m "$tmp/$SUMS" -x "$tmp/$SUMS.minisig" >>"$LOGDIR/publish.log" 2>&1 \
     || die "the signature does not verify against build/keys/$KEYPLAT.pub – the secret key at $MINISIGN_KEY does not belong to that public key"
@@ -395,7 +396,7 @@ main() {
   parse_args "$@"
   LOGDIR="$ROOT/logs/$(date '+%Y%m%d-%H%M%S')-${REF//\//_}-erfana.$REV"
   mkdir -p "$LOGDIR"; ln -sfn "$LOGDIR" "$ROOT/logs/latest"
-  log "erfana-electron build: $PLAT-$ARCH ref=$REF rev=$REV root=$ROOT logs=$LOGDIR"
+  log "erfana-engine build: $PLAT-$ARCH ref=$REF rev=$REV root=$ROOT logs=$LOGDIR"
   trap write_report EXIT
   use_build_gitconfig
   local started=0 s

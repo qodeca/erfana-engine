@@ -1,4 +1,4 @@
-# erfana-electron – Erfana's custom Electron build
+# erfana-engine – Erfana's custom Electron build
 
 Erfana's own Electron build: the patch series, the scripts that build and release it, and the research behind it. It also backs up everything about the custom Electron build Erfana is evaluating for its browser tab: Electron draft PR [electron/electron#54314](https://github.com/electron/electron/pull/54314) ("refactor: host `<webview>` guests through Surface Embed", head `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745`, Chromium 155.0.8046.0), the three fixes written for it, the build scripts and logs, the probe apps and their results, and the research reports.
 
@@ -67,7 +67,7 @@ Original locations: `…/builds/<platform>/` and `…/source/`.
 GitHub caps a release asset at 2 GB, so the 4.4 GB tarball was split with `split -b 1900m`:
 
 ```bash
-gh release download pr54314-source-2026-12-17 -R qodeca/erfana-electron -p 'chromium-155.0.8046.0.tar.xz.part-*'
+gh release download pr54314-source-2026-12-17 -R qodeca/erfana-engine -p 'chromium-155.0.8046.0.tar.xz.part-*'
 cat chromium-155.0.8046.0.tar.xz.part-aa chromium-155.0.8046.0.tar.xz.part-ab chromium-155.0.8046.0.tar.xz.part-ac > chromium-155.0.8046.0.tar.xz
 shasum -a 256 chromium-155.0.8046.0.tar.xz
 # expect d8689f66f486058df14d1f6253e2f9ba4dae8889374f54c6ff69b545ae6146c0 (also in surface-embed-pr54314/source/chromium-155.0.8046.0.tar.xz.hashes)

@@ -11,7 +11,7 @@ The coordinator (the main-Mac session) owns every platform build. Agents on the 
 
 ## 2. Collect the reports
 
-Each agent prints a `=== ERFANA-ELECTRON BUILD REPORT ===` block, sends it with `SendMessage` to this session (named "restart the app when they're done") when it can, and always pushes it as `build/reports/<platform>-<tag>.md` on branch `reports/<platform>-<tag>`:
+Each agent prints a `=== ERFANA-ENGINE BUILD REPORT ===` block, sends it with `SendMessage` to this session (named "restart the app when they're done") when it can, and always pushes it as `build/reports/<platform>-<tag>.md` on branch `reports/<platform>-<tag>`:
 
 ```bash
 git fetch origin 'refs/heads/reports/*:refs/remotes/origin/reports/*'
@@ -42,8 +42,8 @@ Do this from the main Mac for each platform before promoting – it does not tru
 TAG=v46.0.0-beta.5-erfana.1
 P=linux-x64; K=linux-x64    # P (file names): darwin-arm64 | win32-x64 | linux-x64;  K (key): macos-arm64 | windows-x64 | linux-x64
 mkdir -p ~/erfana-verify/$TAG && cd ~/erfana-verify/$TAG
-gh release view "$TAG" -R qodeca/erfana-electron --json isPrerelease,assets -q '.isPrerelease, (.assets[] | "\(.size)\t\(.name)")'
-gh release download "$TAG" -R qodeca/erfana-electron -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' --clobber
+gh release view "$TAG" -R qodeca/erfana-engine --json isPrerelease,assets -q '.isPrerelease, (.assets[] | "\(.size)\t\(.name)")'
+gh release download "$TAG" -R qodeca/erfana-engine -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' --clobber
 minisign -V -p <repo>/build/keys/$K.pub -m SHASUMS256-$K.txt     # this platform's own key, from main
 shasum -a 256 -c SHASUMS256-$K.txt                               # every file that platform lists
 ```
@@ -66,4 +66,4 @@ The agent resumes in the same build root (never wiped) and pushes a new report c
 
 ## 5. Promote
 
-When all three platforms verify and Erfana's own gates pass on this build (its Linux e2e and packaging dry run), the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-electron --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+When all three platforms verify and Erfana's own gates pass on this build (its Linux e2e and packaging dry run), the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.

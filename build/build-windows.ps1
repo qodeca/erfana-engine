@@ -25,7 +25,7 @@ $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $BuildToolsRepo = 'https://github.com/electron/build-tools.git'
 $BuildToolsCommit = 'ed66b88160bda3f2297af1fbb610e505ee144e76'
 $ElectronGit = 'https://github.com/electron/electron.git'
-$GhRepo = 'qodeca/erfana-electron'
+$GhRepo = 'qodeca/erfana-engine'
 $Steps = 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish'
 $MinFreeGB = 200
 $Plat = 'win32'; $Arch = 'x64'; $ZipOs = 'win'
@@ -64,7 +64,8 @@ $BT = Join-Path $Root 'build-tools'
 $OutName = 'Release'
 $Out = Join-Path $Src "out\$OutName"
 $State = Join-Path $Root 'state'; New-Item -ItemType Directory -Force -Path $State | Out-Null
-# Each build machine signs with its own key; the secret key never leaves the machine.
+# Each build machine signs with its own key; the secret key never leaves the machine. The default file name
+# keeps the repo's old name (erfana-electron-…): the keys already on the build machines are named so.
 $MinisignKey = if ($env:ERFANA_MINISIGN_KEY) { $env:ERFANA_MINISIGN_KEY } else { Join-Path $Repo ".local\keys\erfana-electron-$KeyPlat.key" }
 $MinisignPub = Join-Path $Repo "build\keys\$KeyPlat.pub"
 $Sums = "SHASUMS256-$KeyPlat.txt"
@@ -405,7 +406,7 @@ function Step-Test {
 }
 
 function Sign-Sums([string]$dir) {
-  $argv = @('-S', '-s', $MinisignKey, '-m', "$dir\$Sums", '-x', "$dir\$Sums.minisig", '-t', "erfana-electron $(Tag-Name) $KeyPlat")
+  $argv = @('-S', '-s', $MinisignKey, '-m', "$dir\$Sums", '-x', "$dir\$Sums.minisig", '-t', "erfana-engine $(Tag-Name) $KeyPlat")
   if ($env:ERFANA_MINISIGN_PASSWORD_FILE) { Get-Content -Raw $env:ERFANA_MINISIGN_PASSWORD_FILE | & minisign @argv *> $null }
   else { '' | & minisign @argv *> $null }
   if ($LASTEXITCODE -ne 0) { Die 'minisign signing failed (key needs a password? set ERFANA_MINISIGN_PASSWORD_FILE)' }
@@ -472,7 +473,7 @@ function Write-Report {
   Set-Content "$LogDir\REPORT-draft.md" $r
 }
 
-Log "erfana-electron build: $Plat-$Arch ref=$Ref rev=$Rev root=$Root logs=$LogDir toolchain=$ToolchainMode"
+Log "erfana-engine build: $Plat-$Arch ref=$Ref rev=$Rev root=$Root logs=$LogDir toolchain=$ToolchainMode"
 # Every step, including --From/--Only runs that skip preflight, uses the build-only git config.
 if (-not (Test-Path -PathType Leaf $BuildGitConfig)) { Write-BuildGitConfig }
 $env:GIT_CONFIG_GLOBAL = $BuildGitConfig

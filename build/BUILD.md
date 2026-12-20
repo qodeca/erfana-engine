@@ -1,6 +1,6 @@
 # Building Erfana's Electron – runbook
 
-How to build Erfana's own Electron (stock Electron + the patch series in [`series/`](../series)) on one machine, test it, and publish it as a GitHub Release on `qodeca/erfana-electron`. Written so a coding agent can follow it step by step. One machine builds one platform:
+How to build Erfana's own Electron (stock Electron + the patch series in [`series/`](../series)) on one machine, test it, and publish it as a GitHub Release on `qodeca/erfana-engine`. Written so a coding agent can follow it step by step. One machine builds one platform:
 
 | Machine | Script | Release files it adds |
 |---|---|---|
@@ -67,7 +67,7 @@ The pinned build-tools requires `branch.autosetuprebase=always` in the **global*
 | Node.js | 22.18 or newer (24 LTS is fine) |
 | Python | 3.9+ (`python3`); system or Homebrew |
 | git, curl, zip | Xcode command line tools |
-| gh, minisign | `brew install gh minisign`; `gh auth login` with write access to `qodeca/erfana-electron` |
+| gh, minisign | `brew install gh minisign`; `gh auth login` with write access to `qodeca/erfana-engine` |
 
 ### Windows x64
 
@@ -144,7 +144,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | Linux x64 | `build/keys/linux-x64.pub` | `<repo>/.local/keys/erfana-electron-linux-x64.key` |
 
 - **Two key types, one verify command.** minisign 0.x makes Ed25519 keys; minisign 2.x makes SLH-DSA (post-quantum) keys by default and Ed25519 only with `-E`. The macOS key is Ed25519 (made with 0.12); the Linux key is SLH-DSA (made with 2.0.1). Both are valid, but an SLH-DSA signature needs minisign **2.0 or newer** to verify, and minisign 2 looks for `<file>.minisig2` unless told otherwise – our files are named `.minisig`, so always pass the signature file: `minisign -V -p build/keys/<platform>.pub -x SHASUMS256-<platform>.txt.minisig -m SHASUMS256-<platform>.txt`.
-- The scripts read the secret key from `ERFANA_MINISIGN_KEY`, or the default path above when it is not set. `.local/` and `*.key` are git-ignored.
+- The scripts read the secret key from `ERFANA_MINISIGN_KEY`, or the default path above when it is not set. `.local/` and `*.key` are git-ignored. The default file name keeps the repository's old name (`erfana-electron-<platform>.key`, from before the rename to `qodeca/erfana-engine`) because the keys on the build machines are stored under it; signatures made from now on carry the trusted comment `erfana-engine <tag> <platform>`.
 - The secret key is **never** committed, printed, `cat`-ed, copied to another machine, pasted into a chat or a log. The owner keeps a backup copy in 1Password; restoring it onto the same machine is the only time it moves.
 - Keys are created without a password (`-W`). If an older key has one, put the password in a file and set `ERFANA_MINISIGN_PASSWORD_FILE` (fed on stdin; chmod 600 / owner-only ACL).
 - **First build on a machine** (no `build/keys/<platform>.pub` on `main` yet): the build agent creates the pair in the clone, never showing the secret key:
@@ -184,7 +184,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 ## 6. Run it
 
 ```bash
-git clone https://github.com/qodeca/erfana-electron.git <clone folder>     # no node_modules in any parent
+git clone https://github.com/qodeca/erfana-engine.git <clone folder>     # no node_modules in any parent
 cd <clone folder>
 # ERFANA_MINISIGN_KEY defaults to .local/keys/erfana-electron-<platform>.key; set it only if the key is elsewhere
 # ERFANA_BUILD_JOBS limits parallel compile jobs (macOS/Linux), e.g. 14 on a 32 GB machine; unset = build-tools default
@@ -192,7 +192,7 @@ build/build-macos.sh --ref v46.0.0-beta.5 --rev 1          # or build/build-linu
 ```
 
 ```powershell
-git clone -c core.autocrlf=false -c core.longpaths=true https://github.com/qodeca/erfana-electron.git <clone folder>
+git clone -c core.autocrlf=false -c core.longpaths=true https://github.com/qodeca/erfana-engine.git <clone folder>
 cd <clone folder>
 # $env:ERFANA_MINISIGN_KEY defaults to .local\keys\erfana-electron-windows-x64.key; set it only if the key is elsewhere
 pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1    # builds in C:\b (§ 3 Windows, long paths)
