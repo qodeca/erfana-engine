@@ -327,7 +327,7 @@ step_publish() {
   git -C "$REPO" fetch -q origin
   git -C "$REPO" branch -r --contains "$head" | grep -q . || die "series commit $head is not on GitHub; the release tag must point at a pushed commit"
   if ! gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1; then
-    gh release create "$tag" -R "$GH_REPO" --prerelease --target "$head" --title "Electron $ver – Erfana build $REV" \
+    gh release create "$tag" -R "$GH_REPO" --prerelease --target "$head" --title "erfana-engine $ver-erfana.$REV (modified build, based on Electron $ver)" \
       --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." \
       >>"$LOGDIR/publish.log" 2>&1 || gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || die "gh release create $tag"
   fi

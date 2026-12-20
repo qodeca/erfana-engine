@@ -448,7 +448,7 @@ function Step-Publish {
   if (-not (& git -C $Repo branch -r --contains $head)) { Die "series commit $head is not on GitHub; the release tag must point at a pushed commit" }
   & gh release view $tag -R $GhRepo *> $null
   if ($LASTEXITCODE -ne 0) {
-    & gh release create $tag -R $GhRepo --prerelease --target $head --title "Electron $ver – Erfana build $Rev" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." *>> "$LogDir\publish.log"
+    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." *>> "$LogDir\publish.log"
     & gh release view $tag -R $GhRepo *> $null; if ($LASTEXITCODE -ne 0) { Die "gh release create $tag" }
   }
   $existing = @(& gh release view $tag -R $GhRepo --json assets -q '.assets[].name')
