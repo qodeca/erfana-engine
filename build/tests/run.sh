@@ -69,7 +69,10 @@ passes() { # passes <what> <command...>
   out="$( ( "$@" ) 2>&1 )"; rc=$?
   if [ "$rc" -eq 0 ]; then echo "ok   $what – accepted"; else echo "FAIL $what: exit $rc, output [$out]"; fails=$((fails + 1)); fi
 }
-g() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -c core.autocrlf=false "$@"; }
+# The fixtures must not depend on the user's git config (a Mac with tag.gpgSign=true could not create the test tag):
+# every git call below, in the scripts' functions too, sees an empty global config and no system config.
+: > "$W/gitconfig-empty"; export GIT_CONFIG_GLOBAL="$W/gitconfig-empty" GIT_CONFIG_NOSYSTEM=1
+g() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -c core.autocrlf=false -c commit.gpgSign=false -c tag.gpgSign=false "$@"; }
 
 # 1. clean checkout of a pushed commit
 g init -q --bare "$W/origin.git"; g clone -q "$W/origin.git" "$W/src" 2>/dev/null
@@ -139,10 +142,11 @@ if command -v pwsh >/dev/null; then
     foreach ($a in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq "Add-Type" -and $n.Extent.Text -match "-Name (RealPath|Power)" }, $true)) { . ([scriptblock]::Create($a.Extent.Text)) }
     foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
     function Log([string]$m) { }
+    function J([string]$n) { Join-Path $env:E3_W $n }
     function Die([string]$m) { throw "DIE: $m" }
     $W = $env:E3_W; $Root = $env:E3_ROOT; $Repo = $env:E3_REPO; $BT = $env:E3_BT; $State = $env:E3_STATE
     $Steps = "preflight", "tools", "checkout", "init", "sync", "build", "package", "test", "publish"
-    $Plat = "test"; $Arch = "x64"; $Rev = "0"; $GhRepo = "x/y"; $Out = "$Root\electron\src\out\Release"; $LicenceMinProducts = 100
+    $Plat = "test"; $Arch = "x64"; $Rev = "0"; $GhRepo = "x/y"; $Out = Join-Path $Root "electron/src/out/Release"; $LicenceMinProducts = 100
     $script:fails = 0
     function Refuses([string]$what, [string]$want, [scriptblock]$b) {
       try { & $b; "FAIL ps1 ${what}: not refused"; $script:fails++ }
@@ -152,30 +156,32 @@ if command -v pwsh >/dev/null; then
 
     # 1. src is at an unpushed commit (from the bash half)
     Refuses "1 source: unpushed commit" "is not on GitHub" { Assert-SourcePushed $env:E3_SRC }
-    Set-Content "$env:E3_SRC\untracked" "dirt"
+    Set-Content (Join-Path $env:E3_SRC "untracked") "dirt"
     Refuses "1 source: dirty tree" "local changes" { Assert-SourcePushed $env:E3_SRC }
     Refuses "1 electron: base not upstream" "not on an upstream branch or tag" { Assert-ElectronUpstream $env:E3_SRC "v9.9.9" (git -C $env:E3_SRC rev-parse HEAD) }
     # 2.
-    Set-Content "$W\bi.json" "{}"; Save-BuildInfoHash "$W\bi.json" "$W\bi.ps.sha256"
-    Passes "2 BUILD-INFO: unchanged" { Assert-BuildInfoHash "$W\bi.json" "$W\bi.ps.sha256" }
-    Set-Content "$W\bi.json" "{""edited"":true}"
-    Refuses "2 BUILD-INFO: hand-edited" "differs from the file the package step wrote" { Assert-BuildInfoHash "$W\bi.json" "$W\bi.ps.sha256" }
+    Set-Content (J "bi.json") "{}"; Save-BuildInfoHash (J "bi.json") (J "bi.ps.sha256")
+    Passes "2 BUILD-INFO: unchanged" { Assert-BuildInfoHash (J "bi.json") (J "bi.ps.sha256") }
+    Set-Content (J "bi.json") "{""edited"":true}"
+    Refuses "2 BUILD-INFO: hand-edited" "differs from the file the package step wrote" { Assert-BuildInfoHash (J "bi.json") (J "bi.ps.sha256") }
     # 3.
     function gh { $global:LASTEXITCODE = 0; "false" }
     Refuses "3 publish: promoted release" "is promoted (not a pre-release)" { Assert-PreRelease "v1.2.3-erfana.0" }
     Remove-Item Function:\gh
     # 4.
-    Refuses "4 licences: file missing" "LICENSES.chromium.html is missing" { Assert-LicenceNotices "$W\none.zip" }
-    Refuses "4 licences: stub credits" "(3 products, need >= 100)" { Assert-LicenceNotices "$W\stub.zip" }
-    Passes "4 licences: real credits" { Assert-LicenceNotices "$W\real.zip" }
+    Refuses "4 licences: file missing" "LICENSES.chromium.html is missing" { Assert-LicenceNotices (J "none.zip") }
+    Refuses "4 licences: stub credits" "(3 products, need >= 100)" { Assert-LicenceNotices (J "stub.zip") }
+    Passes "4 licences: real credits" { Assert-LicenceNotices (J "real.zip") }
     # 5.
     $CleanOut = $true; $Only = "publish"; $From = ""
     Refuses "5 -CleanOut with -Only publish" "allowed only in a run that includes the build step" { Assert-CleanOut }
     $CleanOut = $false; $Only = ""
-    Refuses "5 -Drop the current root" "current build root" { Remove-StaleRoot $Root }
-    Refuses "5 -Drop a folder that is not a build root" "does not look like a build root" { Remove-StaleRoot "$W\notaroot" }
-    Passes "5 -Drop an old build root" { Remove-StaleRoot "$W\oldroot2" }
-    if (Test-Path "$W\oldroot2") { "FAIL ps1 5 -Drop: old root still there"; $script:fails++ } else { "ok   ps1 5 -Drop: old root deleted" }
+    if ($IsWindows) {
+      Refuses "5 -Drop the current root" "current build root" { Remove-StaleRoot $Root }
+      Refuses "5 -Drop a folder that is not a build root" "does not look like a build root" { Remove-StaleRoot (J "notaroot") }
+      Passes "5 -Drop an old build root" { Remove-StaleRoot (J "oldroot2") }
+      if (Test-Path (J "oldroot2")) { "FAIL ps1 5 -Drop: old root still there"; $script:fails++ } else { "ok   ps1 5 -Drop: old root deleted" }
+    } else { "skip ps1 5 -Drop (build-windows.ps1 only runs on Windows: the guard uses kernel32 and cmd.exe)" }
     # 6.
     $script:SetExecState = { param([uint32]$f) [uint32]0 }
     Refuses "6 keep-awake: SetThreadExecutionState returns 0" "SetThreadExecutionState failed" { Set-KeepAwake }
