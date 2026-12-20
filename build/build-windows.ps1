@@ -397,7 +397,9 @@ function G1-Summary([string[]]$lines) {
   return [pscustomobject]@{ Failed = $failed; Passed = $passed; Names = @($names | Where-Object { $_.Trim() } | Select-Object -Unique) }
 }
 
+$script:TestsRan = $false   # set by Step-Test; Write-Report shows state\tests.txt only when the gates ran in this run
 function Step-Test {
+  $script:TestsRan = $true
   $res = "$State\tests.txt"; Set-Content $res ''
   $env:ELECTRON_RUN_AS_NODE = '1'
   # electron.exe is a GUI-subsystem program: without the pipe, PowerShell neither waits for it nor captures its output.
@@ -493,7 +495,10 @@ function Write-Report {
   foreach ($k in 'chromium-version', 'electron-base', 'electron-head') { $p = "$State\$k"; $r += "$($k.ToUpper()): $(if (Test-Path $p) { Get-Content $p })" }
   $r += "SERIES_COMMIT: $(& git -C $Repo rev-parse HEAD)", '', 'TIMINGS:'
   if (Test-Path "$LogDir\timings.txt") { $r += Get-Content "$LogDir\timings.txt" }
-  $r += '', 'TESTS:'; if (Test-Path "$State\tests.txt") { $r += Get-Content "$State\tests.txt" }
+  # state\tests.txt survives between runs; a run without the test step must not report an older run's gates.
+  $r += '', 'TESTS:'
+  if (-not $script:TestsRan) { $r += 'gates not run (the test step did not run in this run)' }
+  elseif (Test-Path "$State\tests.txt") { $r += Get-Content "$State\tests.txt" }
   $r += '', 'FILES (sha256  bytes  name):'; $p = "$State\published-$tag.txt"; $r += $(if (Test-Path $p) { Get-Content $p } else { '(not published)' })
   Set-Content "$LogDir\REPORT-draft.md" $r
 }

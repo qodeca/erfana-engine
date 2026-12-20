@@ -287,7 +287,9 @@ g1_summary() {
   fi
 }
 
+TESTS_RAN=0   # set by step_test; write_report shows state/tests.txt only when the gates ran in this run
 step_test() {
+  TESTS_RAN=1
   local res="$STATE/tests.txt"; : > "$res"
   if [ "$SKIP_TESTS" = 1 ]; then echo "G1 spec subset: SKIPPED (--skip-tests)" >> "$res"; log "tests skipped"; fi
   # G7 – same engine as upstream (runs as Node, so no display is needed)
@@ -387,7 +389,9 @@ write_report() { # a draft for the agent's REPORT block
     echo "ELECTRON_VERSION: $(electron_version 2>/dev/null)"; echo "CHROMIUM: $(cat "$STATE/chromium-version" 2>/dev/null)"
     echo "ELECTRON_BASE: $(cat "$STATE/electron-base" 2>/dev/null)"; echo "ELECTRON_PATCHED: $(cat "$STATE/electron-head" 2>/dev/null)"
     echo "SERIES_COMMIT: $(git -C "$REPO" rev-parse HEAD)"; echo; echo "TIMINGS:"; cat "$LOGDIR/timings.txt" 2>/dev/null
-    echo; echo "TESTS:"; cat "$STATE/tests.txt" 2>/dev/null
+    # state/tests.txt survives between runs; a run without the test step must not report an older run's gates.
+    echo; echo "TESTS:"
+    if [ "$TESTS_RAN" = 1 ]; then cat "$STATE/tests.txt" 2>/dev/null; else echo "gates not run (the test step did not run in this run)"; fi
     echo; echo "FILES (sha256  bytes  name):"; cat "$STATE/published-$tag.txt" 2>/dev/null || echo "(not published)"
   } > "$r"
 }
