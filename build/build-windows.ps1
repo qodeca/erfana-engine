@@ -166,6 +166,30 @@ function Update-EvmRoot {
   return $true
 }
 
+# After a root move, generated files whose action does not re-run keep the old absolute root: grit's
+# ui_unscaled_resources.rc (+ .d, .d.stamp) did (ninja sees the same relative command line), and the build then
+# failed on ui_unscaled_resources.res. The old roots are the build-tools config's root and the roots in its
+# backups (Update-EvmRoot). Runs in preflight and before a -From/-Only run that reaches the build step.
+function Assert-GenPaths {
+  $gen = Join-Path $Out 'gen'
+  if (-not (Test-Path $gen)) { return }
+  $here = $GclientRoot.TrimEnd('\')
+  $old = @(Get-ChildItem -Path "$BT\configs" -Filter 'evm.erfana-release.json*' -File -ErrorAction SilentlyContinue | ForEach-Object {
+      $f = $_.FullName; $c = $null
+      try { $c = Get-Content $f -Raw | ConvertFrom-Json } catch { Log "WARNING: gen check cannot read $f – $($_.Exception.Message)" }
+      if ($c -and $c.PSObject.Properties['root'] -and $c.root) { $c.root.TrimEnd('\') }
+    } | Where-Object { $_ -ne $here -and -not $here.StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) } | Select-Object -Unique)
+  if ($old.Count -eq 0) { return }
+  # .rc files escape backslashes; depfiles may use forward slashes.
+  $needles = @($old | ForEach-Object { $_; ($_ -replace '\\', '\\'); ($_ -replace '\\', '/') } | Select-Object -Unique)
+  $hits = @(Get-ChildItem -Path $gen -Recurse -File -Include '*.rc', '*.d', '*.stamp' -ErrorAction SilentlyContinue |
+      Select-String -SimpleMatch -List -Pattern $needles | ForEach-Object { $_.Path })
+  if ($hits.Count -eq 0) { Log "gen check OK: no generated .rc/.d file names an old root ($($old -join ', '))"; return }
+  $hits | Add-Content "$LogDir\main.log"
+  $shown = ($hits | Select-Object -First 10) -join '; '
+  Die "regenerate gen/ after moving a root: $($hits.Count) generated file(s) under $gen still name the old root $($old -join ', ') (their build actions do not re-run, so the build fails, e.g. on ui_unscaled_resources.res). Delete these files so the build re-creates them, then resume (full list in main.log): $shown"
+}
+
 function Step-Preflight {
   foreach ($d in @($Root, (Get-Location).Path)) {
     $hit = Find-NodeModulesAncestor $d
@@ -175,6 +199,7 @@ function Step-Preflight {
   & node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)'
   if ($LASTEXITCODE -ne 0) { Die "Node $(node -v) is too old; need 22.18 or newer" }
   Assert-RootPath
+  Assert-GenPaths
   $drive = (Get-Item $Root).PSDrive
   $free = [int]($drive.Free / 1GB)
   if ($free -lt $MinFreeGB -and -not (Test-Path "$Src\out")) { Die "only $free GB free on $($drive.Name):; need $MinFreeGB GB for a first build" }
@@ -482,6 +507,8 @@ $firstStep = if ($Only) { $Only } elseif ($From) { $From } else { 'preflight' }
 if ($firstStep -ne 'preflight') {
   Assert-RootPath
   if ($Steps.IndexOf($firstStep) -gt $Steps.IndexOf('init')) { Update-EvmRoot | Out-Null }
+  $reachesBuild = if ($Only) { $Only -eq 'build' } else { $Steps.IndexOf($firstStep) -le $Steps.IndexOf('build') }
+  if ($reachesBuild) { Assert-GenPaths }
 }
 $started = $false
 foreach ($s in $Steps) {

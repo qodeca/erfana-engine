@@ -98,6 +98,7 @@ Use **PowerShell 7** (`pwsh`) to start the script; the script runs `e` through `
 3. The build-tools config `build-tools\configs\evm.erfana-release.json` still names the old root. The script updates it itself on the next run (`init`, or any `-From`/`-Only` run after `init`): it backs the file up (`….json.bak-<time>`), changes only `root` and `env.GIT_CACHE_PATH`, runs `e use erfana-release` and does not run `e init` again, so the existing checkout is reused.
 4. Re-add the Windows Security exclusion for the new root `C:\b` (**admin**); the exclusion on the old path does not cover it.
 5. Resume: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <rev> -From build` (with `-Root <dir>` only if you did not use `C:\b`). If the build then fails on a stale path, resume `-From sync`, which regenerates the toolchain files.
+6. **Regenerate gen/ after moving a root.** Some generated files whose build action does not re-run keep the old absolute root (seen: `out\Release\gen\…\ui_unscaled_resources.rc` with its `.d` and `.d.stamp`, 1 of 445 generated `.rc`/`.d` files; the build then failed on `ui_unscaled_resources.res`). Preflight, and a `-From`/`-Only` run that reaches `build`, scan the generated `.rc`, `.d` and `.stamp` files under `out\Release\gen` for every old root named in the build-tools config or its backups, and stop with "regenerate gen/ after moving a root" and the list of files. Delete the listed files so the build re-creates them, then resume.
 
 `BUILD-INFO-win32-x64.json` records `build_root`.
 
@@ -216,6 +217,7 @@ Useful options: `--no-upload` (build and test only), `--from build` (resume afte
 | TypeScript step fails with "Undeclared dependencies to definition files" | A `node_modules` above the root | Move the root |
 | Windows: sync fails on a missing file | Defender quarantined it | Exclude the root, re-run `--from sync` |
 | Windows: compile fails with error 206 or "file name too long" (`GetFullPathNameA`) | A path passed 260 characters; an ANSI tool ignores `LongPathsEnabled` | Move the build to a short real root such as `C:\b` and resume `-From build` (§ 3 Windows, long paths – moving an existing build) |
+| Windows: preflight stops with "regenerate gen/ after moving a root" | Generated files still name the root the build was moved from | Delete the files it lists and resume (§ 3 Windows, long paths – moving an existing build, step 6) |
 | Windows: TypeScript step fails with `ValueError: path is on mount 'C:', start on mount 'B:'` (`ts_library.py` / `validate_tsconfig.py`) | The build ran from a `subst` drive (or a junction); Chromium's tools resolve real paths | Use the real folder as the root – move the build to a short real root, not an alias (§ 3 Windows, long paths) |
 | Link killed / out of memory | Too many parallel links | Re-run `--from build`; add `-j <cores/2>` in `step_build` only if it repeats |
 | `minisign signing failed` | Encrypted key without a password file | Set `ERFANA_MINISIGN_PASSWORD_FILE` |
