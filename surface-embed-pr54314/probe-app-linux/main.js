@@ -113,6 +113,20 @@ function makeWindow(cspKey = 'erfana', bounds = { x: 120, y: 90, width: 1400, he
   });
   wc.on('console-message', (e) => { const m = e.message || ''; if (/Content Security|Refused|plugin|object-src|webview/i.test(m)) R.events.push({ t: 'host-console', csp: cspKey, m: m.slice(0, 300) }); });
   wc.on('render-process-gone', (e, d) => R.events.push({ t: 'host-render-process-gone', d }));
+  // --emulate-fix3=1: app-level stand-in for fixes/3-guest-lifetime-on-embedder-reload.patch, for builds that
+  // do not carry the patch. Same rule as the patch: when the host's main document is replaced, destroy the
+  // guests that document was hosting. (The patch itself does this inside Electron's guest-view-manager.)
+  if (arg('emulate-fix3', '0') === '1') {
+    const sweep = (why) => {
+      for (const g of webContents.getAllWebContents()) {
+        if (g.getType() !== 'webview' || g.isDestroyed() || g.hostWebContents !== wc) continue;
+        R.events.push({ t: 'emulate-fix3-destroy', why, guest: g.id });
+        if (typeof g.destroy === 'function') g.destroy(); else g.close();
+      }
+    };
+    wc.on('did-frame-navigate', (e, url, code, text, isMainFrame) => { if (isMainFrame) sweep('did-frame-navigate'); });
+    wc.on('render-process-gone', () => sweep('render-process-gone'));
+  }
   return win;
 }
 app.on('child-process-gone', (e, d) => R.events.push({ t: 'child-process-gone', d }));
@@ -478,7 +492,7 @@ checks['7c'] = async (ctx) => { // recipe from electron/electron#53819: debugger
       if (contents.isDestroyed()) { clearInterval(timer); return; }
       if (!contents.debugger.isAttached()) { try { contents.debugger.attach('1.3'); } catch { return; } }
       const p = (n % 10 === 0) ? contents.debugger.sendCommand('Runtime.enable') : contents.debugger.sendCommand('Runtime.evaluate', { expression: '1+1' });
-      out.cdpSent++; p.catch(() => { out.cdpFailed++; }); n++;
+      out.cdpSent++; p.catch((e) => { out.cdpFailed++; (out.cdpErrors = out.cdpErrors || []).push(String(e && e.message).slice(0, 200)); }); // G3 Linux: record why n++;
     }, 20);
     contents.on('destroyed', () => clearInterval(timer));
   };
@@ -551,6 +565,32 @@ checks['8'] = async (ctx) => {
   return out;
 };
 
+checks['8b'] = async (ctx) => { // moving keyboard focus from the guest back to a host field: which ways work?
+  const { win, g } = ctx; const out = {};
+  await bringFront(win);
+  const fr = await osFront(); out.frontmost = (fr.how || '') + ' / ours ' + process.pid; // LINUX: osFront (xdotool) instead of osascript
+  const d = win.webContents.debugger; if (!d.isAttached()) d.attach('1.3');
+  const type = async (txt) => { for (const ch of txt) { const vk = ch.toUpperCase().charCodeAt(0); await d.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, text: ch }); await d.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }); await sleep(120); } };
+  const ways = {
+    'host-element-focus-only': async () => { await H(win, `document.getElementById('hostInput').focus(); true`); },
+    'webview-blur-then-focus': async () => { await H(win, `document.querySelector('webview').blur(); document.getElementById('hostInput').focus(); true`); },
+    'embed-blur-then-focus': async () => { await H(win, `document.querySelector('webview').shadowRoot.querySelector('embed, iframe').blur(); document.getElementById('hostInput').focus(); true`); },
+    'main-webContents-focus-then-focus': async () => { win.webContents.focus(); await sleep(100); await H(win, `document.getElementById('hostInput').focus(); true`); },
+    'mouse-click-on-host-field': async () => { const r = await H(win, `rect('#hostInput')`); await cdpClick(win, Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2)); },
+    'tab-key-out-not-applicable': null
+  };
+  for (const [name, fn] of Object.entries(ways)) {
+    if (!fn) continue;
+    await H(win, `document.getElementById('hostInput').value=''; document.activeElement && document.activeElement.blur(); true`); await G(g, `document.getElementById('gi').value=''; true`);
+    const p = await guestPoint(win, g, '#gi'); await cdpClick(win, p.x, p.y); await sleep(300);
+    const before = { guestFocus: await G(g, 'document.hasFocus()'), guestActive: await G(g, 'active()') };
+    await fn(); await sleep(300);
+    await type('ab');
+    out[name] = { before, hostActive: await H(win, 'active()'), guestStillHasFocus: await G(g, 'document.hasFocus()'), hostFieldGot: await H(win, `document.getElementById('hostInput').value`), guestFieldGot: await G(g, `document.getElementById('gi').value`), worked: (await H(win, `document.getElementById('hostInput').value`)) === 'ab' };
+  }
+  await H(win, `document.getElementById('hostInput').value=''; true`); await G(g, `document.getElementById('gi').value=''; true`);
+  return out;
+};
 checks['9'] = async (ctx) => {
   const { win } = ctx; let g = ctx.g; const out = {};
   const painted = async (name) => { await sleep(400); const img = await shot(win, `${TAG}-c9-${name}`); const m = bmp(img); return { leftStripe: cls(px(m, 3, 300)), px: px(m, 3, 300) }; };
