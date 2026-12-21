@@ -1,0 +1,87 @@
+diff --git a/shell/browser/api/electron_api_browser_window.cc b/shell/browser/api/electron_api_browser_window.cc
+index c402fcd956..a24edcce3d 100644
+--- a/shell/browser/api/electron_api_browser_window.cc
++++ b/shell/browser/api/electron_api_browser_window.cc
+@@ -249,12 +249,26 @@ void BrowserWindow::OnWindowIsKeyChanged(bool is_key) {
+ #endif
+ }
+ 
++void BrowserWindow::OnWindowEnterFullScreen() {
++#if BUILDFLAG(IS_MAC)
++  // The transition is over: re-send the fullscreen state, in case an HTML
++  // fullscreen exit was made while it ran (see ResyncHtmlFullscreen).
++  if (auto* api_web_contents = GetLiveWebContents())
++    api_web_contents->ResyncHtmlFullscreen();
++#endif
++  BaseWindow::OnWindowEnterFullScreen();
++}
++
+ void BrowserWindow::OnWindowLeaveFullScreen() {
+ #if BUILDFLAG(IS_MAC)
+   if (auto* api_web_contents = GetLiveWebContents()) {
+     content::WebContents* contents = api_web_contents->web_contents();
+     if (contents->IsFullscreen())
+       contents->ExitFullscreen(true);
++    // The transition is over, so IsFullscreenForTabOrPending() is truthful
++    // again. Re-send it: an HTML exit made during the animation was answered
++    // "granted", and nothing else tells the renderers it ended.
++    api_web_contents->ResyncHtmlFullscreen();
+   }
+ #endif
+   BaseWindow::OnWindowLeaveFullScreen();
+diff --git a/shell/browser/api/electron_api_browser_window.h b/shell/browser/api/electron_api_browser_window.h
+index 04c142c5a6..f2071a19c6 100644
+--- a/shell/browser/api/electron_api_browser_window.h
++++ b/shell/browser/api/electron_api_browser_window.h
+@@ -59,6 +59,7 @@ class BrowserWindow : public BaseWindow,
+   // BaseWindow:
+   void OnWindowBlur() override;
+   void OnWindowFocus() override;
++  void OnWindowEnterFullScreen() override;
+   void OnWindowLeaveFullScreen() override;
+   void CloseImmediately() override;
+   void Focus() override;
+diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
+index 526f99779c..f7a61b3f4b 100644
+--- a/shell/browser/api/electron_api_web_contents.cc
++++ b/shell/browser/api/electron_api_web_contents.cc
+@@ -6646,6 +6646,21 @@ void WebContents::UpdateHtmlApiFullscreen(bool fullscreen) {
+   }
+ }
+ 
++void WebContents::ResyncHtmlFullscreen() {
++  web_contents()
++      ->GetRenderViewHost()
++      ->GetWidget()
++      ->SynchronizeVisualProperties();
++  if (is_guest())
++    return;
++  if (auto* manager = WebViewManager::GetWebViewManager(web_contents())) {
++    manager->ForEachGuest(web_contents(), [](content::WebContents* guest) {
++      guest->GetRenderViewHost()->GetWidget()->SynchronizeVisualProperties();
++      return false;
++    });
++  }
++}
++
+ // static
+ void WebContents::FillObjectTemplate(v8::Isolate* isolate,
+                                      v8::Local<v8::ObjectTemplate> templ) {
+diff --git a/shell/browser/api/electron_api_web_contents.h b/shell/browser/api/electron_api_web_contents.h
+index 26fbc6f971..c49dc853ec 100644
+--- a/shell/browser/api/electron_api_web_contents.h
++++ b/shell/browser/api/electron_api_web_contents.h
+@@ -489,6 +489,13 @@ class WebContents final : public gin::Wrappable<WebContents>,
+ 
+   bool is_html_fullscreen() const { return html_fullscreen_; }
+ 
++  // Re-sends the fullscreen state to the renderer of this WebContents and of
++  // its <webview> guests. Called when a native fullscreen transition ends: an
++  // HTML fullscreen change made during the transition was answered with the
++  // transition's state, and Blink only completes an exit on a granted->not
++  // granted change, so without a re-send the documents stay fullscreen.
++  void ResyncHtmlFullscreen();
++
+   void set_fullscreen_frame(content::RenderFrameHost* rfh);
+ 
+   // mojom::ElectronWebContentsUtility
