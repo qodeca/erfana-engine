@@ -425,7 +425,8 @@ function Step-Init {
 
 function Step-Sync {
   Set-Content -Path "$State\toolchain-mode" -Value $ToolchainMode -NoNewline
-  if (-not (E 'sync' @('sync', '--', '--no-history', '-D', '--reset'))) { Die 'e sync (gclient sync / patch apply)' }
+  # No -D: on a reused root it deletes src\electron after gclient checks src out again (see build/lib/common.sh step_sync).
+  if (-not (E 'sync' @('sync', '--', '--no-history', '--reset'))) { Die 'e sync (gclient sync / patch apply)' }
   Log 'sync OK'
 }
 
