@@ -149,6 +149,27 @@ else
   die erfana-fix-6-webview-fullscreen "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix6.err" | tr '\n' ';')"
 fi
 
+# --- Erfana fix 7 (Electron side) --------------------------------------------
+fix7="$here/series/electron/erfana-fix-7-fullscreen-resync-after-transition.diff"
+if g apply --3way --index "$fix7" >/dev/null 2>"$here/scratch/fix7.err"; then
+  g commit -q --no-verify -m "fix: re-send the fullscreen state when a macOS fullscreen transition ends
+
+While the native fullscreen animation runs, IsFullscreenForTabOrPending()
+answers true, so an HTML fullscreen exit made during the animation reaches
+the renderer as 'still granted'. Blink completes an exit only on a granted ->
+not granted change, and nothing re-sent the state after the animation, so the
+window document and its <webview> guest stayed fullscreen and their
+exitFullscreen() promises never settled (Erfana G-18).
+
+When the window finishes entering or leaving fullscreen, re-send the visual
+properties of the window's WebContents and of its <webview> guests.
+
+Erfana fix 7 on top of electron/electron#54314." || die fix7 "commit failed"
+  echo "STEP|erfana-fix-7-fullscreen-resync|OK|applied"
+else
+  die erfana-fix-7-fullscreen-resync "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix7.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject; do
