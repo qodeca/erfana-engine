@@ -332,9 +332,13 @@ step_checkout() {
 }
 
 step_sync() {
-  # Shallow sync; -D --reset makes a re-run start from clean dependency trees,
-  # so Electron's patches (and ours) are applied from zero every time.
-  ( cd "$ROOT" && run_logged sync node "$BT/src/e" sync -- --no-history -D --reset ) || die "e sync (gclient sync / patch apply)"
+  # Shallow sync; --reset makes a re-run start from clean dependency trees, so
+  # Electron's patches (and ours) are applied from zero every time. No -D: on a
+  # reused root src/ carries the last build's patch commits, so gclient checks
+  # it out again, and -D then deletes every folder git does not track there,
+  # src/electron (the solution itself) and third_party/electron_node included,
+  # and the patch step fails (seen in the E13 build).
+  ( cd "$ROOT" && run_logged sync node "$BT/src/e" sync -- --no-history --reset ) || die "e sync (gclient sync / patch apply)"
   log "sync OK"
 }
 

@@ -209,4 +209,7 @@ else
   echo "skip ps1 guards (pwsh not installed)"
 fi
 
+# The sync step must not pass gclient's -D: on a reused root it deletes src/electron (build/lib/common.sh step_sync).
+check "sh sync: no -D" "$(declare -f step_sync | grep -c -- ' -D ')" 0
+check "ps1 sync: no -D" "$(grep -E "E 'sync'" "$HERE/../build-windows.ps1" | grep -c -- "'-D'")" 0
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }
