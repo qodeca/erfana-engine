@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Qodeca <noreply@qodeca.com>
+Date: Mon, 21 Dec 2026 12:00:00 +0000
+Subject: Keep the compositor device scale factor in screen info sent to
+ remote frames during device emulation
+
+"Propagate emulated screen info to remote frames" (2b6e3f35350, r1731998,
+crbug.com/565674536) sends a parent widget's effective screen infos to its
+out-of-process child frames, so under DevTools device emulation the child
+gets the emulated device_scale_factor. But the child's size travels in the
+same FrameVisualProperties as local_frame_size / rect_in_local_root, in the
+parent's physical pixels, and during emulation the parent's compositor and
+layout zoom keep the original device scale factor
+(ScreenMetricsEmulator::Apply(), WebViewImpl::ZoomFactorForViewportLayout()).
+CrossProcessFrameConnector::SetLocalFrameSize() divides that size by the
+emulated factor, so a 300x150 <iframe> at an emulated DSF of 3 on a DSF 1
+screen is laid out at 100x50 CSS px, zoomed 3x.
+
+Send the effective screen infos with the original device scale factor:
+size, orientation and the rest of the emulated screen still reach the
+child, and its sizes are converted with the factor they were measured in.
+Without emulation the effective and original infos are equal, so nothing
+changes. Also re-propagate when only the original factor changes during
+emulation, since the effective infos alone no longer show that.
+
+This should be upstreamed to Chromium.
+
+diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+index ee1b7d2..7004554 100644
+--- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
++++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+@@ -4023,6 +4023,24 @@ const display::ScreenInfos& WebFrameWidgetImpl::GetOriginalScreenInfos() {
+   return widget_base_->screen_infos();
+ }
+ 
++display::ScreenInfos WebFrameWidgetImpl::GetScreenInfosForRemoteFrames() {
++  display::ScreenInfos screen_infos = GetScreenInfos();
++  // A remote child is sized by FrameVisualProperties::local_frame_size and
++  // rect_in_local_root, which are in this widget's physical pixels: pixels at
++  // the device scale factor its compositor runs at. The browser
++  // (CrossProcessFrameConnector::SetLocalFrameSize) and the child widget turn
++  // them into DIPs with screen_infos.current().device_scale_factor. During
++  // device emulation the compositor and the layout zoom keep the original
++  // device scale factor (ScreenMetricsEmulator::Apply() and
++  // WebViewImpl::ZoomFactorForViewportLayout()), so pair the sizes with that
++  // one: with the emulated factor the child is laid out at its box size
++  // divided by the emulated factor. The rest of the emulated screen (size,
++  // orientation) still reaches the child. Without emulation this is a no-op.
++  screen_infos.mutable_current().device_scale_factor =
++      GetOriginalDeviceScaleFactor();
++  return screen_infos;
++}
++
+ gfx::Rect WebFrameWidgetImpl::WindowRect() {
+   return widget_base_->WindowRect();
+ }
+@@ -6032,12 +6050,16 @@ void WebFrameWidgetImpl::DidUpdateSurfaceAndScreen(
+         }
+       });
+ 
+-  if (previous_effective_screen_infos != effective_screen_infos) {
++  if (previous_effective_screen_infos != effective_screen_infos ||
++      previous_original_screen_infos.current().device_scale_factor !=
++          original_screen_infos.current().device_scale_factor) {
+     // Propagate changes down to child local root RenderWidgets and
+     // BrowserPlugins in other frame trees/processes.
++    const display::ScreenInfos remote_screen_infos =
++        GetScreenInfosForRemoteFrames();
+     ForEachRemoteFrameControlledByWidget(
+-        [&effective_screen_infos](RemoteFrame* remote_frame) {
+-          remote_frame->DidChangeScreenInfos(effective_screen_infos);
++        [&remote_screen_infos](RemoteFrame* remote_frame) {
++          remote_frame->DidChangeScreenInfos(remote_screen_infos);
+         });
+   }
+ }
+diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+index 081a5e3..936420a 100644
+--- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
++++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+@@ -536,6 +536,9 @@ class CORE_EXPORT WebFrameWidgetImpl
+       mojo::PendingReceiver<viz::mojom::blink::InputTargetClient> receiver)
+       override;
+   const display::ScreenInfos& GetOriginalScreenInfos() override;
++  // The screen infos sent to remote child frames: the effective (possibly
++  // emulated) ones, with the device scale factor of this widget's compositor.
++  display::ScreenInfos GetScreenInfosForRemoteFrames();
+ 
+   // mojom::blink::FrameWidget overrides:
+   void SetViewportIntersection(
+diff --git a/third_party/blink/renderer/core/frame/web_remote_frame_impl.cc b/third_party/blink/renderer/core/frame/web_remote_frame_impl.cc
+index 5c3a75c..122c043 100644
+--- a/third_party/blink/renderer/core/frame/web_remote_frame_impl.cc
++++ b/third_party/blink/renderer/core/frame/web_remote_frame_impl.cc
+@@ -353,7 +353,8 @@ void WebRemoteFrameImpl::InitializeFrameVisualProperties(
+   visual_properties.page_scale_factor = ancestor_widget->PageScaleInMainFrame();
+   visual_properties.is_pinch_gesture_active =
+       ancestor_widget->PinchGestureActiveInMainFrame();
+-  visual_properties.screen_infos = ancestor_widget->GetScreenInfos();
++  visual_properties.screen_infos =
++      ancestor_widget->GetScreenInfosForRemoteFrames();
+   visual_properties.visible_viewport_size =
+       ancestor_widget->VisibleViewportSize();
+   const std::vector<gfx::Rect>& viewport_segments =
+diff --git a/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs-expected.txt b/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs-expected.txt
+index e2cd4da..42b2379 100644
+--- a/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs-expected.txt
++++ b/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs-expected.txt
+@@ -10,6 +10,7 @@ Emulating device
+ }
+ screen.width:
+ 1402
++OOPIF laid out at its box size: true
+ Reloading
+ screen.width:
+ 1402
+diff --git a/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js b/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
+index 6a5c932..d1f4b12 100644
+--- a/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
++++ b/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
+@@ -2,7 +2,9 @@
+   var {page, session, dp} = await testRunner.startBlank('Tests emulation with OOPIFs.');
+ 
+   testRunner.log('Enabling auto-attach');
+-  await dp.Target.setAutoAttach({autoAttach: true, waitForDebuggerOnStart: false});
++  await dp.Target.setAutoAttach({autoAttach: true, waitForDebuggerOnStart: false, flatten: true});
++  const attached = dp.Target.onceAttachedToTarget(
++      e => e.params.targetInfo.url.includes('devtools.oopif.test'));
+ 
+   testRunner.log('Navigating to page with OOPIF');
+   await dp.Page.enable();
+@@ -15,6 +17,17 @@
+   testRunner.log('screen.width:');
+   testRunner.log(await session.evaluate(`screen.width`));
+ 
++  // The OOPIF must be laid out at its box size, whatever device scale factor
++  // is emulated (it used to be laid out at box size / emulated DSF).
++  const oopif = session.createChild((await attached).params.sessionId);
++  const box = await session.evaluate(`(() => {
++    const f = document.getElementById('child-2');
++    return f.clientWidth + 'x' + f.clientHeight;
++  })()`);
++  const inner = await oopif.evaluateAsync(`new Promise(r => requestAnimationFrame(
++      () => r(innerWidth + 'x' + innerHeight)))`);
++  testRunner.log('OOPIF laid out at its box size: ' + (inner === box));
++
+   testRunner.log('Reloading');
+   dp.Page.reload();
+   await dp.Page.onceLoadEventFired();
