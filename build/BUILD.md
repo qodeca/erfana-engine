@@ -158,7 +158,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
   New-Item -ItemType Directory -Force .local\keys | Out-Null
   minisign -G -W -p build\keys\windows-x64.pub -s .local\keys\erfana-electron-windows-x64.key
   ```
-  The agent commits only the `.pub` on its `reports/<platform>-<tag>` branch (never `main`) and reports the secret key's path so the owner can store it in 1Password. The owner merges the new `.pub` into `main` ([RELEASE.md](RELEASE.md) § 2). Until then the file stays untracked in that clone, which the scripts accept.
+  The agent commits only the `.pub` on its `reports/<platform>-<tag>` branch (never `main`) and reports the secret key's path so the owner can store it in 1Password. The owner merges the new `.pub` into `main` ([RELEASE.md](RELEASE.md) § 2). Merge it before the build: preflight refuses an untracked file (§ 6 Guards, guard 1).
 - A lost or leaked key is replaced the same way: a new pair on that machine, the new `.pub` through a reports branch, and the next `REV` signed with it.
 
 ## 5. Test gates
@@ -264,3 +264,4 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | `minisign signing failed`, `publish.log` shows `<key>: No such file or directory` | The key is not at the default `.local/keys/erfana-electron-<platform>.key` of this clone | Set `ERFANA_MINISIGN_KEY` to the key's real path on this machine |
 | `the signature does not verify against build/keys/<platform>.pub` | `ERFANA_MINISIGN_KEY` points at another machine's or an old key | Point it at this machine's key; never copy a key from another machine |
 | `missing public key build/keys/<platform>.pub` | First build on this machine | Create the pair as in § 4 |
+| Preflight stops with "this repository has local changes" and lists `electron/`, `scratch/`, `chromium-files/` or `electron-patches/` | Working folders that older versions of the `tools/` scripts made in the repository root. Git ignored them there until 2026-12-22; the scripts now use `.local/` | `chromium-files/` and `electron-patches/` are download caches: delete them. If `scratch/` holds a `wt-<commit>` folder, that is an old git worktree of `electron/`: leave both `scratch/` and `electron/` where they are and report it to the owner ([SDLC.md](../SDLC.md) § One folder, one branch, one pull request); preflight stays blocked until the owner decides. With no `wt-<commit>` folder, check `electron/` for local commits, then move both into `.local/` or delete them. Run preflight again |
