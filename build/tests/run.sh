@@ -202,7 +202,8 @@ if command -v pwsh >/dev/null; then
     Refuses "9 BUILD-INFO: no patched tree hash" "no patched tree hash" { Assert-PatchedTree }
     "PSFAILS=$script:fails"
   ' > "$W/ps.out" 2>&1
-  sed -i 's/\r$//' "$W/ps.out"; grep -v '^PSFAILS=' "$W/ps.out"
+  # Strip Windows line ends portably: BSD sed (macOS) needs an argument after -i, GNU sed refuses one.
+  tr -d '\r' < "$W/ps.out" > "$W/ps.out.lf" && mv "$W/ps.out.lf" "$W/ps.out"; grep -v '^PSFAILS=' "$W/ps.out"
   psf="$(grep '^PSFAILS=' "$W/ps.out" | cut -d= -f2)"
   [ "${psf:-x}" = 0 ] || { [ -n "$psf" ] || echo "FAIL ps1 guard tests did not finish"; fails=$((fails + ${psf:-1})); }
 else
