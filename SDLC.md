@@ -51,6 +51,7 @@ Run from the repository root, in the foreground, before you push:
 bash build/tests/run.sh && shasum -a 256 -c MANIFEST.sha256
 ```
 
+- Where `shasum` is not installed, use `sha256sum -c MANIFEST.sha256`, and `sha256sum` in place of `shasum -a 256` when you regenerate.
 - Regenerate `MANIFEST.sha256` first, with the command in its header, when a tracked file changed. The check does not notice a file that is missing from the list, so stage new files before you regenerate.
 - A change in `series/` or `tools/` also needs `tools/port-check.sh <ref>` for the Electron ref we ship from. Compare a failure with a run on `main` before you call it old.
 - A change that affects the built engine also needs the test gates in `build/BUILD.md` § 5, on each platform it touches.
@@ -77,7 +78,7 @@ While you build:
 - Search for existing code first; duplication is the most common agent defect. Before you design a setup (test gates, build steps, tooling), copy the pattern the project already uses.
 - Before you add a package or a downloaded tool, confirm that it exists in the intended registry, is maintained and is the one intended, and pin its version.
 - Take a test's expected value from the spec, a business rule or a cited reference, not from running the code.
-- For each new or changed behaviour test, name the regression it catches (file, line, change) and record a real failing run. Guard tests that pass both ways are fine; say which kind each test is.
+- For each new or changed behaviour test, name the regression it catches (file, line, change) and record a real failing run (how, without a build: `build/BUILD.md` § 5). Guard tests that pass both ways are fine; say which kind each test is.
 - A change that one `git revert` cannot undo states its rollback path in the pull request.
 
 ## Definition of Done

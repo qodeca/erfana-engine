@@ -175,7 +175,29 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 
 **How G1 runs, and why.** The spec run gets `CI=1` on all three platforms, so Electron's own CI skip rules apply (for example specs guarded by `hasCapturableScreen()`); without it a spec can run on a host it was never meant for and fail for reasons unrelated to our build. On Linux the run is wrapped in `env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`: this keeps Electron off the live desktop (a run from a GNOME Wayland session drew on the real desktop instead of Xvfb; unsetting `WAYLAND_DISPLAY` alone is not enough, because with `XDG_SESSION_TYPE=wayland` Chromium still finds the default `wayland-0` socket – check that `test.log` has no `--ozone-platform=wayland` line), and the screen matches Electron CI (`pipeline-segment-electron-test.yml`) – Fedora's `xvfb-run` otherwise starts a 640x480x24 screen. The G1 summary parser has a self-test: `bash build/tests/run.sh` (it also checks the PowerShell copy when `pwsh` is installed).
 
-**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutlineTest.*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build: after `e sync`, apply `series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch` in `src` with `git apply`, set `out/Testing/args.gn` to `import("//electron/build/args/testing.gn")`, build `electron content_browsertests content_unittests blink_unittests` with `e d autoninja -C out/Testing`, and run each binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree.
+**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutlineTest.*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build: after `e sync`, apply `series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch` in `src` with `git apply`, set `out/Testing/args.gn` to `import("//electron/build/args/testing.gn")`, build `electron content_browsertests content_unittests blink_unittests` with `e d autoninja -C out/Testing`, and run each binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
+
+### Showing that a new spec can fail
+
+[SDLC.md](../SDLC.md) asks for a recorded failing run of each new test. For a spec of our Chromium fixes 1, 2, 4 or 5 you do not need to compile: release `pr54314-ci-builds-2026-12-17` holds CI builds of PR #54314 without our fixes (Electron 46 nightly, Chromium 155.0.8046.0).
+
+You need a build root that has finished `sync`, with the new spec in its `electron/src/electron/spec/`. `checkout` puts our specs there from `series/electron/`. For a spec that is not in the series yet, copy the file in for the test only and remove it after; its lasting place is a diff in `series/electron/`. These commands were run on Linux x64; the release has the same files for other platforms (`darwin_arm64__`, `win_x64__`), not tried.
+
+```bash
+# from the root of the clone; <root> is the build root, by default .local/build (use its full path)
+T=pr54314-ci-builds-2026-12-17
+gh release download $T -R qodeca/erfana-engine -D .local/$T -p linux_x64__dist.zip -p linux_x64__node_headers.tar.gz
+(cd .local && grep -E 'linux_x64__(dist.zip|node_headers.tar.gz)$' ../RELEASE-ASSETS.sha256 | sha256sum -c)
+mkdir -p .local/pr-only/gen && unzip -q .local/$T/linux_x64__dist.zip -d .local/pr-only
+tar xzf .local/$T/linux_x64__node_headers.tar.gz -C .local/pr-only/gen
+ln -s "$PWD/.local/pr-only" <root>/electron/src/out/PrOnly
+cd <root>/electron/src/electron
+CI=1 ELECTRON_OUT_DIR=PrOnly env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 \
+  xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" node script/yarn.js test --runners=main --files spec/<name>.spec.ts
+rm ../out/PrOnly    # the link only
+```
+
+The run counts when each test fails on its own check, not at start-up. The spec runner needs `gen/node_headers` in the output folder to build native test add-ons.
 
 **Known host-dependent G1 failures** – explained, not caused by our series:
 
@@ -186,12 +208,12 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | `chromium.spec.ts:2151` `File System Access permission scope > applies Chrome's local UNC path rules` | Windows hosts where the spec run cannot create a network share (`net share` needs an administrator; the build runs as a normal user) | Host rights: the spec shares a local folder to get a UNC path. Our series has no UNC code |
 | `api-web-contents.spec.ts` `unresponsive event > is not followed by responsive just because the window is hidden` | Intermittently on macOS in the full subset run (seen once: 90 s timeout, v46.0.0-beta.6-erfana.0, macOS arm64, display on) | Timing-sensitive upstream spec (#53529, since 46 alpha.1): it waits for a second hang report after hide/show of a real window. Our series does not touch the hang monitor or window visibility (only `CancelTouch` → `CancelTouchForView` in `render_widget_host_impl.cc`). Re-run alone it passed 5/5, with its group 3/3 and in the full `api-web-contents.spec.ts` file 1/1 (about 34 s each) |
 
-**Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22; causes not found yet:
+**Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22:
 
 | Test | Result |
 |---|---|
-| `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s waiting for the guest to attach. Fix 9 does not change these tests |
-| `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Fails 2 of 2 runs: the stream is not released. Fix 9 does not change this test |
+| `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s; the log does not show which step hangs. Cause not known ([issue #18](https://github.com/qodeca/erfana-engine/issues/18)). Fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) does not change these tests |
+| `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Failed in 4 of 4 runs: the stream is not released. Cause not known ([issue #19](https://github.com/qodeca/erfana-engine/issues/19)). Fix 9 does not change this test |
 | `InspectorPersistentOutlineTest.*` (`blink_unittests`) | Crash in `fragment_data.cc` (`NOTREACHED`): an open bug in the fix 4 patch, item 1 of `docs/plans/2026-12-22-erfana-engine-remaining-work.md` |
 
 ## 6. Run it
