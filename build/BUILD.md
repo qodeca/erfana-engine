@@ -186,6 +186,14 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | `chromium.spec.ts:2151` `File System Access permission scope > applies Chrome's local UNC path rules` | Windows hosts where the spec run cannot create a network share (`net share` needs an administrator; the build runs as a normal user) | Host rights: the spec shares a local folder to get a UNC path. Our series has no UNC code |
 | `api-web-contents.spec.ts` `unresponsive event > is not followed by responsive just because the window is hidden` | Intermittently on macOS in the full subset run (seen once: 90 s timeout, v46.0.0-beta.6-erfana.0, macOS arm64, display on) | Timing-sensitive upstream spec (#53529, since 46 alpha.1): it waits for a second hang report after hide/show of a real window. Our series does not touch the hang monitor or window visibility (only `CancelTouch` → `CancelTouchForView` in `render_widget_host_impl.cc`). Re-run alone it passed 5/5, with its group 3/3 and in the full `api-web-contents.spec.ts` file 1/1 (about 34 s each) |
 
+**Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22; causes not found yet:
+
+| Test | Result |
+|---|---|
+| `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s waiting for the guest to attach. Fix 9 does not change these tests |
+| `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Fails 2 of 2 runs: the stream is not released. Fix 9 does not change this test |
+| `InspectorPersistentOutlineTest.*` (`blink_unittests`) | Crash in `fragment_data.cc` (`NOTREACHED`): an open bug in the fix 4 patch, item 1 of `docs/plans/2026-12-22-erfana-engine-remaining-work.md` |
+
 ## 6. Run it
 
 ```bash
