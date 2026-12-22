@@ -8,6 +8,9 @@ BUILD_TOOLS_REPO=https://github.com/electron/build-tools.git
 BUILD_TOOLS_COMMIT=ed66b88160bda3f2297af1fbb610e505ee144e76     # proven on macOS 2026-12-17
 ELECTRON_GIT=https://github.com/electron/electron.git
 GH_REPO=qodeca/erfana-engine
+# Source fork that receives the source tag v<electron-version>-erfana.<n> at publish (PLAN E8). Empty until the owner
+# names the fork: the tag is then made and checked locally but not pushed.
+SOURCE_GIT="${ERFANA_SOURCE_GIT:-}"
 STEPS=(preflight tools checkout init sync build package test publish)
 MIN_FREE_GB=200
 
@@ -30,6 +33,7 @@ Env:
   ERFANA_MINISIGN_KEY            path to THIS machine's minisign SECRET key
                                  (default <repo>/.local/keys/erfana-electron-<platform>.key)
   ERFANA_MINISIGN_PASSWORD_FILE  optional file holding the key password (fed on stdin)
+  ERFANA_SOURCE_GIT              source fork URL that receives the source tag at publish (PLAN E8); unset = tag kept locally
   ALLOW_TEST_FAILURES=1          publish even if the spec subset fails (report lists it)
   ERFANA_ALLOW_DIRTY_SOURCE=1    only for build/tests: skip the clean-and-pushed check of this repo
 EOF
@@ -226,6 +230,35 @@ guard_remote_cache() {
 #    the tree must not.
 require_patched_tree() {
   [ -s "$STATE/electron-head-tree" ] || die "no patched tree hash in $STATE/electron-head-tree – run --from checkout"
+}
+
+# 10. Source tag (PLAN E8): the patched Electron commit carries the release tag, and the tag's tree must equal
+#     BUILD-INFO's electron_patched_tree. The commit differs per machine (commit dates), the tree must not, so a tag
+#     another platform pushed first is checked by its tree, not by its commit.
+guard_source_tag_tree() { # <git dir> <ref> <BUILD-INFO json>
+  local want got
+  want="$(node -p 'require(process.argv[1]).electron_patched_tree || ""' "$3" 2>/dev/null)"
+  [ -n "$want" ] || die "$3 has no electron_patched_tree – cannot check the source tag"
+  got="$(git -C "$1" rev-parse --verify -q "$2^{tree}")" || die "source tag $2 does not exist in $1"
+  [ "$got" = "$want" ] || die "source tag $2 has tree $got but BUILD-INFO says $want – the tag does not hold the source that was built"
+}
+publish_source_tag() { # <tag> <BUILD-INFO json>
+  local tag="$1" bi="$2"
+  if ! git -C "$EDIR" rev-parse --verify -q "refs/tags/$tag" >/dev/null; then
+    git -C "$EDIR" -c tag.gpgSign=false tag "$tag" "$(cat "$STATE/electron-head")" || die "cannot make the source tag $tag in $EDIR"
+  fi
+  guard_source_tag_tree "$EDIR" "refs/tags/$tag" "$bi"
+  if [ -z "$SOURCE_GIT" ]; then
+    log "source tag $tag: made and checked locally, not pushed (no source fork set: ERFANA_SOURCE_GIT, PLAN E8)"; return 0
+  fi
+  if git -C "$EDIR" ls-remote --exit-code --tags "$SOURCE_GIT" "refs/tags/$tag" >/dev/null 2>&1; then
+    git -C "$EDIR" fetch -q "$SOURCE_GIT" "+refs/tags/$tag:refs/erfana/source-tag" || die "cannot fetch the source tag $tag from $SOURCE_GIT"
+    guard_source_tag_tree "$EDIR" refs/erfana/source-tag "$bi"
+    log "source tag $tag: already on $SOURCE_GIT with the same tree"
+  else
+    run_logged publish git -C "$EDIR" push "$SOURCE_GIT" "refs/tags/$tag:refs/tags/$tag" || die "cannot push the source tag $tag to $SOURCE_GIT"
+    log "source tag $tag: pushed to $SOURCE_GIT"
+  fi
 }
 
 # ---- build-only git config -------------------------------------------------
@@ -480,10 +513,11 @@ step_publish() {
   git -C "$REPO" branch -r --contains "$head" | grep -q . || die "series commit $head is not on GitHub; the release tag must point at a pushed commit"
   check_build_info_hash "$st/BUILD-INFO-$PLAT-$ARCH.json" "$(build_info_hash_file)"
   guard_every_zip_licensed "$st"
+  publish_source_tag "$tag" "$st/BUILD-INFO-$PLAT-$ARCH.json"
   guard_prerelease "$tag"
   if ! gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1; then
     gh release create "$tag" -R "$GH_REPO" --prerelease --target "$head" --title "erfana-engine $ver-erfana.$REV (modified build, based on Electron $ver)" \
-      --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." \
+      --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub.${SOURCE_GIT:+ Source: ${SOURCE_GIT%.git}/tree/$tag}" \
       >>"$LOGDIR/publish.log" 2>&1 || gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || die "gh release create $tag"
   fi
   guard_prerelease "$tag"   # again: the release may have existed already
