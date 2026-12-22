@@ -5,15 +5,15 @@
 # Prints one "RESULT|<patch>|<status>|<detail>" line per patch; exit 1 on any failure.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-repo="${ELECTRON_CLONE:-$here/electron}"
+repo="${ELECTRON_CLONE:-$here/.local/electron}"
 commit="$(git -C "$repo" rev-parse "$1^{commit}")"
-scratch="${2:-$here/scratch/cr-check-$(echo "$commit" | cut -c1-10)}"
+scratch="${2:-$here/.local/scratch/cr-check-$(echo "$commit" | cut -c1-10)}"
 ver="$(git -C "$repo" show "$commit:DEPS" | awk "/'chromium_version':/{getline; gsub(/[ ',]/,\"\"); print; exit}")"
 [ -n "$ver" ] || { echo "RESULT|-|FAILED|could not read chromium_version from DEPS"; exit 1; }
 echo "INFO|chromium_version|$ver"
 "$here/tools/fetch-chromium.sh" "$ver" "$here/tools/chromium-patch-files.txt" "$here/tools/chromium-api-files.txt" \
   || { echo "RESULT|-|FAILED|could not fetch Chromium files for $ver"; exit 1; }
-src="$here/chromium-files/$ver"
+src="$here/.local/chromium-files/$ver"
 rc=0
 
 # 1. Scratch tree holding only the Chromium files our patches touch.
@@ -33,7 +33,7 @@ g init -q . ; g add -A ; g commit -qm "Chromium $ver (files under test)"
 
 # 2. Electron's own patches come first in a real build: apply the parts of
 #    them that touch the same files (upstream entries only, ours are skipped).
-pdir="$here/electron-patches/$commit"
+pdir="$here/.local/electron-patches/$commit"
 if [ ! -d "$pdir/patches/chromium" ]; then
   mkdir -p "$pdir"; git -C "$repo" archive "$commit" patches/chromium | tar -x -C "$pdir"
 fi

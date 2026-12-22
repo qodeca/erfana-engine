@@ -41,7 +41,7 @@ Do this from the main Mac for each platform before promoting – it does not tru
 ```bash
 TAG=v46.0.0-beta.5-erfana.1
 P=linux-x64; K=linux-x64    # P (file names): darwin-arm64 | win32-x64 | linux-x64;  K (key): macos-arm64 | windows-x64 | linux-x64
-mkdir -p ~/erfana-verify/$TAG && cd ~/erfana-verify/$TAG
+mkdir -p .local/verify/$TAG && cd .local/verify/$TAG    # from the repo root
 gh release view "$TAG" -R qodeca/erfana-engine --json isPrerelease,assets -q '.isPrerelease, (.assets[] | "\(.size)\t\(.name)")'
 gh release download "$TAG" -R qodeca/erfana-engine -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' --clobber
 minisign -V -p <repo>/build/keys/$K.pub -m SHASUMS256-$K.txt     # this platform's own key, from main

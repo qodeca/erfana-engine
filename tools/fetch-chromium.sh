@@ -1,12 +1,12 @@
 #!/bin/bash
 # Fetch single Chromium files at an exact version tag through the Gitiles API
 # (no Chromium checkout). Usage: fetch-chromium.sh <chromium-version> <list-file>...
-# Files land in chromium-files/<version>/<path>; a cached file is not refetched.
+# Files land in .local/chromium-files/<version>/<path>; a cached file is not refetched.
 # A list line starting with "?" is optional: a 404 is recorded in MISSING.txt.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 ver="$1"; shift
-out="$here/chromium-files/$ver"
+out="$here/.local/chromium-files/$ver"
 mkdir -p "$out"
 fail=0
 for list in "$@"; do
