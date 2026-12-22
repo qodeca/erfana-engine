@@ -24,7 +24,7 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | A patch is no longer needed (upstream fixed it) | Remove it from `series/chromium/order.txt` and say why in the commit message, as was done for `tolerate_a_stale_content_id…` |
 | Chromium removed or reshaped Surface Embed / GuestContents | Not a refresh – stop and tell the owner (stock-Electron fallback) |
 
-A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes, then commit (`fix:` / `chore:`) and push this repo – the build uses the pushed commit.
+A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes, then commit (`fix:` / `chore:`) and open a pull request. The build uses the commit that is merged into `main`.
 
 ## 3. Build, test, release
 
@@ -34,7 +34,7 @@ On each machine, with the new ref and a revision number (`1` for a new Electron 
 build/build-macos.sh --ref v46.0.3 --rev 1      # build/build-linux.sh, build\build-windows.ps1 -Ref v46.0.3 -Rev 1
 ```
 
-Then follow [BUILD.md](BUILD.md) § Test gates and [COORDINATOR.md](COORDINATOR.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
+Then follow [BUILD.md](BUILD.md) § Test gates and [RELEASE.md](RELEASE.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
 
 ## 4. Moving to a new major line
 

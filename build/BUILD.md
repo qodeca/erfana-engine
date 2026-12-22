@@ -158,7 +158,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
   New-Item -ItemType Directory -Force .local\keys | Out-Null
   minisign -G -W -p build\keys\windows-x64.pub -s .local\keys\erfana-electron-windows-x64.key
   ```
-  The agent commits only the `.pub` on its `reports/<platform>-<tag>` branch (never `main`) and reports the secret key's path so the owner can store it in 1Password. The coordinator merges the new `.pub` into `main` ([COORDINATOR.md](COORDINATOR.md) § 2). Until then the file stays untracked in that clone, which the scripts accept.
+  The agent commits only the `.pub` on its `reports/<platform>-<tag>` branch (never `main`) and reports the secret key's path so the owner can store it in 1Password. The owner merges the new `.pub` into `main` ([RELEASE.md](RELEASE.md) § 2). Until then the file stays untracked in that clone, which the scripts accept.
 - A lost or leaked key is replaced the same way: a new pair on that machine, the new `.pub` through a reports branch, and the next `REV` signed with it.
 
 ## 5. Test gates
@@ -235,7 +235,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 - The release is created as a **pre-release**, tagged at the commit of this repository the build used – so that commit must be pushed first (the script checks).
 - A machine uploads only its own platform's files (`--clobber` replaces only its own earlier upload of the same name). It never deletes assets and never replaces another platform's file; `node-v<ver>-headers.tar.gz` is uploaded only if missing.
 - Each machine uploads only `SHASUMS256-<platform>.txt` and its `.minisig` for its own files (format `<sha256> *<file>`, as Electron's `SHASUMS256.txt`). There is no shared, merged checksum file, so machines finishing at the same moment cannot overwrite each other. A re-publish from the same machine replaces only its own checksum file.
-- Clearing the pre-release flag is the owner's call after Erfana's own gates pass ([COORDINATOR.md](COORDINATOR.md)).
+- Clearing the pre-release flag is the owner's call after Erfana's own gates pass ([RELEASE.md](RELEASE.md)).
 
 ## 7. When something fails
 
