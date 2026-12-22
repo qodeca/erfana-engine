@@ -486,7 +486,7 @@ step_test() {
   echo "G0 patches apply + zip manifests: PASS" >> "$res"
   if [ "$SKIP_TESTS" = 0 ]; then
     ( cd "$EDIR" && run_logged test node script/yarn.js install --immutable ) || die "yarn install in electron/"
-    local files="spec/webview.spec.ts spec/api-web-contents.spec.ts spec/api-debugger.spec.ts spec/chromium.spec.ts spec/api-session.spec.ts spec/erfana-surface-embed-fixes.spec.ts"
+    local files="spec/webview.spec.ts spec/api-web-contents.spec.ts spec/api-debugger.spec.ts spec/chromium.spec.ts spec/api-session.spec.ts spec/erfana-surface-embed-fixes.spec.ts spec/erfana-fullscreen-activation.spec.ts"
     # CI=1 so Electron's own CI skip rules apply (e.g. hasCapturableScreen()); BUILD.md § Test gates
     local start=0 rc=0
     [ -f "$LOGDIR/test.log" ] && start="$(wc -l < "$LOGDIR/test.log")"
