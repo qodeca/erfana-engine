@@ -184,7 +184,15 @@ keep_twice() {
 passes "11 crash files: kept, then kept again" keep_twice
 check "11 crash files: files in the folder of the tag" "$(ls "$W/crash/v1.2.3-erfana.0-test-x64" | tr '\n' ' ')" "BUILD-INFO.json minidump_stackwalk symbols.zip "
 check "11 crash files: the earlier set is kept" "$(ls -d "$W/crash/v1.2.3-erfana.0-test-x64.old-"* | wc -l | tr -d ' ')" 1
-check "11 crash files: the package step keeps them" "$(declare -f step_package | grep -c 'keep_crash_files')" 1
+keep_fails() { # keep_fails <module id of the built binary> <exit code of zip-symbols.py>
+  local id="$1" rc="$2"; SRC="$W"; CRASH_ROOT="$W/crash-fail"; CRASH_MODULE="My App"
+  platform_module_id() { echo "$id"; }; run_logged() { return "$rc"; }
+  keep_crash_files "$W/BUILD-INFO.json"
+}
+refuses "11 crash files: the step refuses symbols of another build" "has no symbols for the built My App" keep_fails BBBB0 0
+refuses "11 crash files: zip-symbols.py fails" "zip-symbols.py failed" keep_fails AAAA0 1
+check "11 crash files: nothing kept after a refusal" "$(ls -A "$W/crash-fail" 2>/dev/null)" ""
+check "11 crash files: kept before the hash that publish needs" "$(declare -f step_package | grep -oE '^ *(rm -f -- "\$\(build_info_hash_file\)|keep_crash_files|record_build_info_hash)' | awk '{print $1}' | tr '\n' ' ')" "rm keep_crash_files record_build_info_hash "
 # The id rule for Linux: Breakpad reads the first 16 bytes as a GUID, so its first three fields are byte-swapped
 # (breakpad common/linux/file_id_unittest.cc).
 check "11 crash files: ELF build id to module id" "$(bash -c "$(sed -n '/^module_id_from_build_id()/,/^}/p' "$HERE/../build-linux.sh"); module_id_from_build_id 000102030405060708090a0b0c0d0e0f10111213")" 030201000504070608090A0B0C0D0E0F0

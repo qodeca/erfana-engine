@@ -457,8 +457,10 @@ step_package() {
   "built_at": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 }
 EOF
-  record_build_info_hash "$st/BUILD-INFO-$PLAT-$ARCH.json" "$(build_info_hash_file)"
+  # The hash comes last: publish needs it, so a build whose crash files were not kept cannot be published.
+  rm -f -- "$(build_info_hash_file)"
   keep_crash_files "$st/BUILD-INFO-$PLAT-$ARCH.json"
+  record_build_info_hash "$st/BUILD-INFO-$PLAT-$ARCH.json" "$(build_info_hash_file)"
   log "package OK: $st"; ls -l "$st" | tee -a "$LOGDIR/main.log" >/dev/null
 }
 
