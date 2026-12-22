@@ -31,6 +31,7 @@ cbf42a3be6061dbb266ffc6ff4f4f28fafd726bd7e211689f66fb790fd5ef504  build/reports/
 491d83668b1f7696e99ecc00d043d366cdbb0cee3287af9fa7fed0ffe75edf5b  build/tests/g1-vitest-fail.log
 1c1d06a0e17b0ff817ef0d90c3728d7c6b6d02fada19414045371774a08f7db3  build/tests/g1-vitest-pass.log
 80badd3b5a96b3b032d0544e1107f60fd3aa90c7a1392e6825cce14351562a83  build/tests/run.sh
+30978734ea0fbcaf0648e2dccd70a44f346f4aee7384ff4a290c0f816e79b2e3  docs/plans/2026-12-22-erfana-engine-remaining-work.md
 0c199470b689862124e5440b8f80d55ba345fac4af16965777fd258fe9f097e9  docs/sdlc-details.md
 f1dc926166f45abb33085334a9f47d3d73de1e5f2b4cd0862adbc070d1c63d3a  research/browser-tab-direction/own-build-plan-work/build-electron.diff
 5477d595a061280f9fc86753e8b84b1496c873c1f76b47fb86149d54149dde8b  research/browser-tab-direction/own-build-plan-work/cr-152.0.7977.169/components/surface_embed/browser/surface_embed_host.cc
