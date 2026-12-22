@@ -12,7 +12,7 @@ Full text: SDLC.md § One folder, one branch, one pull request.
 - **All temporary files go in `.local/`** of this folder, never in `/tmp` or a tool's temp folder.
 
 ## Project overview
-Erfana's own Electron build: the patch series, the build and release scripts, and the research behind them. Start with [README.md](README.md), then [build/BUILD.md](build/BUILD.md), [build/UPDATE.md](build/UPDATE.md) and [build/COORDINATOR.md](build/COORDINATOR.md).
+Erfana's own Electron build: the patch series, the build and release scripts, and the research behind them. Start with [README.md](README.md), then [build/BUILD.md](build/BUILD.md), [build/UPDATE.md](build/UPDATE.md) and [build/RELEASE.md](build/RELEASE.md).
 
 - **Repository**: `qodeca/erfana-engine` (GitHub, public). One long-lived branch, `main`; work goes on `feature/<name>`.
 - **Licences**: Qodeca's own work is MIT, the Chromium patches in `series/chromium/` are BSD 3-Clause (README.md § Licence).

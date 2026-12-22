@@ -4,9 +4,9 @@ Paste everything below the line into a fresh Claude Code session on the Linux x6
 
 ---
 
-You are building one platform (linux-x64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. A coordinator session on another machine verifies your result; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
+You are building one platform (linux-x64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. The owner coordinates the work and has your result verified on another machine; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
 
-**Parameters** (the coordinator may change these before sending):
+**Parameters** (the owner may change these before sending):
 - `REF=v46.0.0-beta.5` – Electron tag to build on
 - `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.5-erfana.1`
 - `PLATFORM=linux-x64`
@@ -59,12 +59,12 @@ echo $! > .local/run-$REV.pid
 ```
 If the build stops for missing system libraries after the sync, ask the owner to run `install-build-deps.sh` (above), then resume with `--from build`.
 It runs preflight → tools → checkout → init → sync → build → package → test → publish (BUILD.md § 1), stops at the first failure, and writes `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `--from <step>` – never wipe the root.
-- Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the coordinator decides.
+- Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
 - The publish step uploads only this platform's files plus `SHASUMS256-linux-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/linux-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
 - G1 runs under `xvfb-run` (virtual screen); no desktop needed.
 
 ## 6. Report
-Write the report below, print it as your final message, and also commit it as `build/reports/linux-x64-<TAG>.md` on a branch `reports/linux-x64-<TAG>` based on `origin/main` (if the branch already exists, fetch it and add a commit). Never create a git worktree (CLAUDE.md): do it in this clone, after the build has stopped. Write the report to `.local/report.md` first. If you created a key pair in § 4, also copy `build/keys/linux-x64.pub` (the `.pub` only) to `.local/linux-x64.pub`. Run `git fetch origin`, then `git switch -C reports/linux-x64-<TAG> origin/main` (or the existing `origin/reports/linux-x64-<TAG>`). Copy the report to `build/reports/linux-x64-<TAG>.md` and stage it with `git add build/reports/linux-x64-<TAG>.md` (plus `build/keys/linux-x64.pub` if new). Before committing, run `git status --short` and check that only the report and, if new, `build/keys/linux-x64.pub` are staged – never a `.key` file. Commit as `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report linux-x64 <TAG>"` and push with `git push origin reports/linux-x64-<TAG>` (plain push, no `-f`). Then run `git switch main`; if the key is new, copy `.local/linux-x64.pub` back to `build/keys/linux-x64.pub`, because the switch removes it and the build scripts need it. Never push `main`. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+Write the report below, print it as your final message, and also commit it as `build/reports/linux-x64-<TAG>.md` on a branch `reports/linux-x64-<TAG>` based on `origin/main` (if the branch already exists, fetch it and add a commit). Never create a git worktree (CLAUDE.md): do it in this clone, after the build has stopped. Write the report to `.local/report.md` first. If you created a key pair in § 4, also copy `build/keys/linux-x64.pub` (the `.pub` only) to `.local/linux-x64.pub`. Run `git fetch origin`, then `git switch -C reports/linux-x64-<TAG> origin/main` (or the existing `origin/reports/linux-x64-<TAG>`). Copy the report to `build/reports/linux-x64-<TAG>.md`, regenerate `MANIFEST.sha256` (command in its header, after `git add` of the new files), and stage it all with `git add MANIFEST.sha256 build/reports/linux-x64-<TAG>.md` (plus `build/keys/linux-x64.pub` if new). Before committing, run `git status --short` and check that only the report, `MANIFEST.sha256` and, if new, `build/keys/linux-x64.pub` are staged – never a `.key` file. Commit as `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report linux-x64 <TAG>"` and push with `git push origin reports/linux-x64-<TAG>` (plain push, no `-f`). Open a pull request into `main` with `gh pr create --base main`; the owner merges it. Then run `git switch main`; if the key is new, copy `.local/linux-x64.pub` back to `build/keys/linux-x64.pub`, because the switch removes it and the build scripts need it. Never push `main`. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
 
 ```
 === ERFANA-ENGINE BUILD REPORT ===
@@ -89,8 +89,8 @@ SIGNATURE: SHASUMS256-linux-x64.txt verified with build/keys/linux-x64.pub | NOT
 NEW_KEY: <full path of the secret key created in § 4 – path only, never its content> | none (existing key used)
 WARNINGS: <anything odd, or none>
 ERROR: <BLOCKED only: the exact error, the step, the log path, the last 40 lines of that log>
-QUESTIONS: <for the owner/coordinator, or none; if NEW_KEY is set: "Please store the secret key at NEW_KEY in 1Password">
+QUESTIONS: <for the owner, or none; if NEW_KEY is set: "Please store the secret key at NEW_KEY in 1Password">
 === END REPORT ===
 ```
 On a blocking problem: write this same report with `STATUS: BLOCKED`, push it the same way, print it, and stop.
-If you have a `SendMessage` tool, also send the report block to the coordinator session named "restart the app when they're done"; if you do not, the pushed report is enough.
+The printed block is for the owner. Do not send it to another session.

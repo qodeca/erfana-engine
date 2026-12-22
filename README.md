@@ -12,7 +12,7 @@ Backup taken on 2026-12-17. The originals stay where they were; this repository 
 |---|---|
 | [`build/BUILD.md`](build/BUILD.md) | Runbook: prerequisites per OS, build, test gates, per-machine signing keys, publishing a GitHub Release `v<electron-version>-erfana.<n>` |
 | [`build/UPDATE.md`](build/UPDATE.md) | Moving to a newer official Electron |
-| [`build/COORDINATOR.md`](build/COORDINATOR.md) | How the coordinating session hands out, verifies and promotes the three platform builds |
+| [`build/RELEASE.md`](build/RELEASE.md) | How the owner starts, verifies and promotes the three platform builds |
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
 | `build/keys/<platform>.pub` | Each build machine's own minisign public key (`macos-arm64`, `windows-x64`, `linux-x64`). A platform's release files are verified with `SHASUMS256-<platform>.txt`, its `.minisig` and that key. Secret keys stay on their machine (`.local/keys/`, git-ignored) and in 1Password – never in git ([BUILD.md § 4](build/BUILD.md#4-signing-keys)) |

@@ -47,10 +47,10 @@ There are none today. A new one follows these rules:
 
 ## Release and hotfix
 
-- The release steps are in [BUILD.md](../build/BUILD.md) § 6 and [COORDINATOR.md](../build/COORDINATOR.md). The owner gives the go and clears the pre-release flag.
+- The release steps are in [BUILD.md](../build/BUILD.md) § 6 and [RELEASE.md](../build/RELEASE.md). The owner gives the go and clears the pre-release flag.
 - Build a release only from a commit that is already on `main`. Never tag unmerged work.
 - Release notes are written for users and credit the real authors.
-- **After release:** the coordinator verifies what was published (COORDINATOR.md § 3), and closes the issues the released pull requests fixed (only through `fixes`, `closes` or `resolves` links).
+- **After release:** an agent that did not build the platform verifies what was published (RELEASE.md § 3), and closes the issues the released pull requests fixed (only through `fixes`, `closes` or `resolves` links).
 - **When a release is bad:** never unpublish, never delete an asset and never rewrite a released tag. Ship a new `REV`, tell the owner, and write a short incident note in `build/reports/`.
 - **A hotfix** still goes through a pull request and every check: first a failing test that reproduces the
   break, then the smallest fix. A follow-up issue for the root cause is mandatory. Releasing it is the
@@ -69,7 +69,7 @@ There are none today. A new one follows these rules:
 - **Learning from near-misses.** Any destructive or out-of-scope agent action, even one where nothing was
   lost, gets an incident note: the commands, the guard that should have caught it and why it did not, and
   the mechanism added. The fix is a mechanism or an explicit "accepted risk", never only a new instruction.
-- **Two copies of the shared rules.** The Erfana repository has its own `SDLC.md`. When you change a shared rule here, change it there too, and tell the owner.
+- **Two copies of the shared rules.** The Erfana repository has its own `SDLC.md`. When you change a shared rule here, tell the owner that it must change there too.
 
 ## Roles
 
@@ -88,5 +88,6 @@ There are none today. A new one follows these rules:
 | Branch rules block force push and deleting `main` | No: `main` has no protection |
 | Required checks before a merge | No: there is no CI |
 | Worktree ban | Partly: `.claude/settings.json` blocks `git worktree add`, `EnterWorktree`, worktree isolation and `claude --worktree` in Claude Code. Other agents and a command inside a script have only the written rule |
+| Signing key, downloaded code and upload rights never meet in one session | No, for build agents: a risk the owner accepted (SDLC.md § Untrusted input) |
 | Release guards | Yes: `build/BUILD.md` § Guards, tested by `build/tests/run.sh` |
 | Hook or permission rule blocks recursive deletes outside the project folder | To check |
