@@ -36,14 +36,22 @@ The script does **not** change the global git config: every step runs with `GIT_
 ## 4. Signing key (this machine's own)
 This machine signs its own `SHASUMS256-macos-arm64.txt` with its **own** minisign key; no key is ever copied from or to another machine (BUILD.md § 4). Run these from the clone folder, after `git pull`:
 - If `build/keys/macos-arm64.pub` exists **and** this machine has the matching secret key – check with `test -f "${ERFANA_MINISIGN_KEY:-.local/keys/erfana-electron-macos-arm64.key}" && echo present`, never read the file – use it. If the owner gave another path, set `ERFANA_MINISIGN_KEY` to it.
-- If `build/keys/macos-arm64.pub` does **not** exist, create this machine's key pair now, without a password (`-W`), and do not show, read or copy the secret key:
+- If `build/keys/macos-arm64.pub` does **not** exist but this machine already has the secret key, its pull request (`reports/macos-arm64-key`) is not merged yet: tell the owner and stop. Do not create a second pair.
+- If neither exists, create this machine's key pair now, without a password (`-W`), and do not show, read or copy the secret key:
   ```
   mkdir -p .local/keys && chmod 700 .local/keys
   minisign -G -W -p build/keys/macos-arm64.pub -s .local/keys/erfana-electron-macos-arm64.key
   chmod 600 .local/keys/erfana-electron-macos-arm64.key
   ```
-  Do not set `ERFANA_MINISIGN_KEY` (the script uses this default path). Leave `build/keys/macos-arm64.pub` untracked on `main` – the build accepts that – and commit it only with your report (§ 6). In the report, set `NEW_KEY` to the secret key's full path (`<clone>/.local/keys/erfana-electron-macos-arm64.key`, resolved) so the owner can store it in 1Password.
-- If `build/keys/macos-arm64.pub` exists but this machine has no secret key (for example a new or re-installed machine), do **not** create a new pair over it: ask the owner "build/keys/macos-arm64.pub exists but this machine has no matching secret key – restore it from 1Password to <path>, or approve a replacement key pair?" and wait. A replacement is created as above, overwriting `build/keys/macos-arm64.pub`, and reported with `NEW_KEY`.
+  Do not set `ERFANA_MINISIGN_KEY` (the script uses this default path). The build refuses a clone with an untracked or changed file, so the new `.pub` must be on `main` before you build. Commit it on its own branch:
+  1. `git fetch origin && git switch --no-track -C reports/macos-arm64-key origin/main`
+  2. `git add build/keys/macos-arm64.pub`, then regenerate the manifest with the command in § 6 step 5.
+  3. `git status --short` must list only `build/keys/macos-arm64.pub` and `MANIFEST.sha256` – never a `.key` file.
+  4. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "chore: public signing key for macos-arm64"`
+  5. `git push origin reports/macos-arm64-key` (plain push, no `-f`).
+  6. `gh pr create --base main --head reports/macos-arm64-key --title "chore: public signing key for macos-arm64" --body "Public minisign key of the macos-arm64 build machine. The secret key stays on that machine."`
+  7. `git switch main`. Print the report of § 6 with `STATUS: BLOCKED`, `ERROR: the public key waits for its merge` and `NEW_KEY` set to the secret key's full path (`<clone>/.local/keys/erfana-electron-macos-arm64.key`, resolved), so the owner can store it in 1Password. Do not commit this report. Then stop: the owner merges the pull request and sends you this prompt again in a new session.
+- If `build/keys/macos-arm64.pub` exists but this machine has no secret key (for example a new or re-installed machine), do **not** create a new pair over it: ask the owner "build/keys/macos-arm64.pub exists but this machine has no matching secret key – restore it from 1Password to <path>, or approve a replacement key pair?" and wait. A replacement is created as above, overwriting `build/keys/macos-arm64.pub`, and goes through the same steps 1–7.
 If an older key is password-protected, the owner must also give a password file path for `ERFANA_MINISIGN_PASSWORD_FILE`.
 Check `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
 
@@ -67,18 +75,18 @@ Write the report below and print it as your final message. Fill every field from
 
 Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
 
-1. Save the report as `.local/report.md`. If you created a key pair in § 4, run `mv build/keys/macos-arm64.pub .local/macos-arm64.pub` (the `.pub` only). It must not stay untracked in the tree, or the branch switch can fail.
+1. Save the report as `.local/report.md`.
 2. Switch to the report branch:
    - First report for this tag: `git fetch origin && git switch --no-track -C reports/macos-arm64-<TAG> origin/main`
    - `origin/reports/macos-arm64-<TAG>` exists and its pull request is open: `git fetch origin && git switch -C reports/macos-arm64-<TAG> origin/reports/macos-arm64-<TAG>`
-3. `cp .local/report.md build/reports/macos-arm64-<TAG>.md`, and if the key is new `cp .local/macos-arm64.pub build/keys/macos-arm64.pub`.
-4. `git add build/reports/macos-arm64-<TAG>.md` (plus `build/keys/macos-arm64.pub` if new).
+3. `cp .local/report.md build/reports/macos-arm64-<TAG>.md`.
+4. `git add build/reports/macos-arm64-<TAG>.md`.
 5. Regenerate the manifest, with its three header lines kept: `{ head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256; } > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256`
-6. `git status --short` must list only the report, `MANIFEST.sha256` and, if new, `build/keys/macos-arm64.pub` – never a `.key` file.
+6. `git status --short` must list only the report and `MANIFEST.sha256` – never a `.key` file.
 7. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report macos-arm64 <TAG>"`
 8. `git push origin reports/macos-arm64-<TAG>` (plain push, no `-f`).
 9. If no pull request is open for the branch (`gh pr list --head reports/macos-arm64-<TAG>` prints nothing): `gh pr create --base main --head reports/macos-arm64-<TAG> --title "docs: build report macos-arm64 <TAG>" --body-file .local/report.md`. The owner merges it.
-10. `git switch main`. If the key is new and its pull request is not merged yet, run `cp .local/macos-arm64.pub build/keys/macos-arm64.pub`, because the build scripts need it. After the merge, delete that untracked copy before `git pull`.
+10. `git switch main`.
 
 ```
 === ERFANA-ENGINE BUILD REPORT ===
@@ -106,5 +114,5 @@ ERROR: <BLOCKED only: the exact error, the step, the log path, the last 40 lines
 QUESTIONS: <for the owner, or none; if NEW_KEY is set: "Please store the secret key at NEW_KEY in 1Password">
 === END REPORT ===
 ```
-On a blocking problem: write this same report with `STATUS: BLOCKED`, push it the same way, print it, and stop.
+On a blocking problem: write this same report with `STATUS: BLOCKED`, push it the same way, print it, and stop. Exception: the stop after a new key (§ 4 step 7) only prints the report.
 The printed block is for the owner. Do not send it to another session.
