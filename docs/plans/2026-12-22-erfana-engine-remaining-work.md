@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status: no work has started. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status: item 4 is partly done (pull request #17); the other items have not started. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -8,7 +8,7 @@ erfana-engine is our own build of Electron. It lets a web page sit inside Erfana
 
 The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can start to integrate it now**, on the beta.6 test builds: Erfana's Linux tests already run on them. **The 6 items below are needed before we ship it to users.**
 
-**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, run on Linux).
+**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
 
 **When it is done:** all 6 items are finished, and one signed beta.7 build from the main branch is the normal release for all 3 systems.
 
@@ -19,7 +19,7 @@ The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana c
 | 1 | Fix the Select outline | Select mode: the outline stays on the element when the page scrolls | Must |
 | 2 | Full screen only after a click | A site's full-screen button works, but a page cannot go full screen by itself | Must |
 | 3 | Find the cause of the "race20" failure | Not known yet. It belongs to the phone and tablet touch fix | Must |
-| 4 | Finish the engine tests: upload the ones we have, repair a few, write one new | Proof that our fixes work, for this build and every later one | Must |
+| 4 | Finish the engine tests: repair one outline test and write one new test (the others are on the main branch) | Proof that our fixes work, for this build and every later one | Must |
 | 5 | Keep the crash files of the final build, and prove once that they work | We can find the place in the code when Erfana crashes for a user | Must |
 | 6 | Make and publish one final build | Erfana can ship with our engine | Must |
 
@@ -34,7 +34,7 @@ Shared work:
 - [ ] Write the patch for full screen only after a click (2).
 - [ ] Write the test that checks that the outline moves when the page scrolls, together with the outline fix (1, 4).
 - [ ] Write the test for full screen only after a click, together with its patch (2).
-- [ ] Merge the engine tests from Linux into the main branch (4).
+- [x] Merge the engine tests from Linux into the main branch (4).
 - [ ] Add one step to the macOS and Linux build scripts: pack the crash files and copy them out of the build folder (5).
 - [ ] Write in `build/BUILD.md` where the files are and how to read a crash report (5).
 - [ ] Choose the `erfana.<n>` number of the final build and freeze the code (6).
@@ -66,7 +66,7 @@ Linux only:
 
 ### Who waits for whom
 
-1. Linux uploads the tests and the helper repairs. At the same time, the Mac starts item 2, and Windows adds its step for the crash files (5).
+1. Linux uploads the tests and the helper repairs (done). At the same time, the Mac starts item 2, and Windows adds its step for the crash files (5).
 2. The Mac finishes the shared fixes. Linux finds the cause of "race20" and runs all engine tests.
 3. The Mac freezes the code. All 3 machines build, and each one checks full screen and the crash files on its finished build.
 4. The Mac publishes the test build. Erfana runs its own checks on it.
@@ -93,18 +93,18 @@ Linux only:
 
 ### 4. Finish the engine tests
 
-Most tests are already written. This item uploads them, repairs a few and adds one new test.
+Most tests are written and on the main branch. What is left: repair one outline test and write one new test.
 
 | Our fix | Test today |
 |---|---|
-| Page size, keyboard focus | Written, only on the Linux machine |
-| Select outline | 13 tests in the repo, and 11 of them crash (see item 1). One more test is only on Linux; it checks place and size, not scrolling |
-| Touch in phone mode | One test in the repo, and its repair is only on Linux. One more test is only on Linux |
+| Page size, keyboard focus | In the repo; they pass on Linux |
+| Select outline | 13 tests in the repo, and 11 of them crash (see item 1). One more test is in the repo and passes on Linux; it checks setting, replacing and clearing outlines, not scrolling |
+| Touch in phone mode | Two tests in the repo; they pass on Linux |
 | Page closes when Erfana reloads | In the repo |
 | Embedded pages in phone mode | In the repo |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** done with the pull request of branch `test/e4-series-tests`. It also holds the helper repairs. The table above shows the state before it.
+- **Upload:** done in pull request #17, with the helper repairs. The new tests have not run on macOS or Windows yet; they first run there in the build checks of the final build (item 6).
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`.
   - The outline test `NodeInASameProcessIframe` crashes because of a mistake in the test.

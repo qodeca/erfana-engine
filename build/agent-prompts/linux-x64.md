@@ -82,7 +82,7 @@ Then commit it in this clone, after the build has stopped. Never create a git wo
    - `origin/reports/linux-x64-<TAG>` exists and its pull request is open: `git fetch origin && git switch -C reports/linux-x64-<TAG> origin/reports/linux-x64-<TAG>`
 3. `cp .local/report.md build/reports/linux-x64-<TAG>.md`.
 4. `git add build/reports/linux-x64-<TAG>.md`.
-5. Regenerate the manifest, with its three header lines kept: `{ head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256; } > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256`
+5. Regenerate the manifest, with its three header lines kept: `{ head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 sha256sum; } > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256`
 6. `git status --short` must list only the report and `MANIFEST.sha256` – never a `.key` file.
 7. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report linux-x64 <TAG>"`
 8. `git push origin reports/linux-x64-<TAG>` (plain push, no `-f`).
