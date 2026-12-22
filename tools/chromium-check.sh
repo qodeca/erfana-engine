@@ -97,5 +97,6 @@ api components/surface_embed/browser/BUILD.gn 'static_library("browser")' "gn ta
 api components/surface_embed/common/BUILD.gn '("common")' "gn target //components/surface_embed/common"
 api components/surface_embed/renderer/BUILD.gn '("renderer")' "gn target //components/surface_embed/renderer"
 api components/guest_contents/browser/BUILD.gn '("browser")' "gn target //components/guest_contents/browser"
+api third_party/blink/renderer/platform/runtime_enabled_features.json5 'name: "SuppressFullscreenFromUnfocusedView"' "blink::features::kSuppressFullscreenFromUnfocusedView (fix 10)"
 echo "INFO|scratch|$scratch"
 exit $rc
