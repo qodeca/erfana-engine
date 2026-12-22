@@ -193,6 +193,28 @@ fi
 stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '\n' ' ')"
 [ -z "$stale" ] || die stale-specs "tests still call the removed attachToIframe after fix 9: $stale"
 
+# --- Erfana fix tests (Electron specs for Chromium fixes 1, 2, 4, 5) ----------
+fixtests="$here/series/electron/erfana-tests-surface-embed-fixes.diff"
+if g apply --3way --index "$fixtests" >/dev/null 2>"$here/scratch/fixtests.err"; then
+  g commit -q --no-verify -m "test: add Electron specs for Erfana's Chromium Surface Embed fixes
+
+spec/erfana-surface-embed-fixes.spec.ts checks, through <webview>, each
+Chromium patch Erfana carries on top of electron/electron#54314:
+
+- fix 1: a scaled <webview> guest is laid out at the untransformed size;
+- fix 2: script moving focus off the <webview> returns focus to the
+  embedder;
+- fix 4: Overlay.setPersistentOutline paints, replaces by id and clears
+  outlines without touching the page;
+- fix 5: touch emulation of a guest does not convert the embedder's
+  mouse input.
+
+Erfana test commit on top of electron/electron#54314." || die fixtests "commit failed"
+  echo "STEP|erfana-tests-surface-embed-fixes|OK|applied"
+else
+  die erfana-tests-surface-embed-fixes "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fixtests.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject; do

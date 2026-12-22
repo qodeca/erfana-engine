@@ -597,7 +597,7 @@ function Step-Test {
     Copy-Item "$Out\electron.lib" "$Out\gen\node_headers\Release\node.lib" -Force
     if (-not (Run 'test' 'node' @('script/yarn.js', 'install', '--immutable') $EDir)) { Die 'yarn install in electron/' }
     $env:ELECTRON_OUT_DIR = $OutName
-    $files = 'spec/webview.spec.ts', 'spec/api-web-contents.spec.ts', 'spec/api-debugger.spec.ts', 'spec/chromium.spec.ts', 'spec/api-session.spec.ts'
+    $files = 'spec/webview.spec.ts', 'spec/api-web-contents.spec.ts', 'spec/api-debugger.spec.ts', 'spec/chromium.spec.ts', 'spec/api-session.spec.ts', 'spec/erfana-surface-embed-fixes.spec.ts'
     # CI=1 so Electron's own CI skip rules apply (e.g. hasCapturableScreen()); BUILD.md § Test gates
     $start = 0; if (Test-Path "$LogDir\test.log") { $start = @(Get-Content "$LogDir\test.log").Count }
     $env:CI = '1'
