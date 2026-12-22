@@ -39,11 +39,11 @@
  "argv": [
   "--no-sandbox",
   "--ozone-platform=wayland",
-  "/home/marcinobel/Projects/erfana-engine/probes/a0",
-  "--out=/home/marcinobel/Projects/erfana-engine/probes/a0/out/linux-x64-real-wayland",
+  "<repo>/probes/a0",
+  "--out=<repo>/probes/a0/out/linux-x64-real-wayland",
   "--screen=real-wayland-gnome",
   "--m=1,2,3",
-  "--build-info=/home/marcinobel/Projects/erfana-engine/.local/build/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-linux-x64.json"
+  "--build-info=<repo>/.local/build/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-linux-x64.json"
  ],
  "xdotool": null,
  "buildInfo": {

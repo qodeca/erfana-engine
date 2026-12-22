@@ -18,5 +18,5 @@
 [a0 m5] {"run":8,"returnedBy500":false,"result":null,"msToReturnMeasuredInGuest":null,"msToReturnSeenByMain":null,"dismissedWith":"webview-removed","screenshot":"m5-run8.png","windowsAt500":["Electron||0|410x246@485,293","Electron|A0 probe host|0|1300x752@40,40"],"guestAlive":false}
 [a0 m5] {"run":9,"step":"after-webview-removed","guestId":11,"guestDestroyed":true,"returnedAfterRemove":false,"windowsAfterRemove":["Electron||0|410x246@485,293","Electron|A0 probe host|0|1300x752@40,40"],"hostResponsive":2}
 [a0 m5] {"run":9,"returnedBy500":false,"result":null,"msToReturnMeasuredInGuest":null,"msToReturnSeenByMain":null,"dismissedWith":"webview-removed","screenshot":"m5-run9.png","windowsAt500":["Electron||0|410x246@485,293","Electron|A0 probe host|0|1300x752@40,40"],"guestAlive":false}
-[a0] done /Users/marcinobel/Projects/erfana-engine/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64/m5
+[a0] done <repo>/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64/m5
 exit=0

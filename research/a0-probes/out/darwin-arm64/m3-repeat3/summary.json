@@ -1,8 +1,8 @@
 {
- "started": "2026-12-20T08:23:35.427Z",
- "screen": "real-wayland-gnome",
- "platform": "linux",
- "arch": "x64",
+ "started": "2026-12-20T08:40:25.331Z",
+ "screen": "real",
+ "platform": "darwin",
+ "arch": "arm64",
  "versions": {
   "node": "26.15.1",
   "acorn": "8.19.0",
@@ -37,20 +37,45 @@
   "chrome": "160.0.8195.45"
  },
  "argv": [
-  "--no-sandbox",
-  "--ozone-platform=wayland",
-  "/home/marcinobel/Projects/erfana-engine/probes/a0",
-  "--out=/home/marcinobel/Projects/erfana-engine/probes/a0/out/linux-x64-real-wayland/m3-repeat2",
-  "--screen=real-wayland-gnome",
+  "<repo>/.local/worktrees/a0-mac/probes/a0",
+  "--out=<repo>/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64/m3-repeat3",
+  "--screen=real",
+  "--build-info=<repo>/.local/build-46/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-darwin-arm64.json",
   "--m=3"
  ],
- "xdotool": null,
- "buildInfo": null,
+ "realInput": {
+  "tool": "osascript",
+  "available": false,
+  "version": "System Events; Accessibility trusted: false",
+  "ifUnavailable": "not measured – needs Accessibility permission"
+ },
+ "buildInfo": {
+  "tag": "v46.0.0-beta.6-erfana.0",
+  "electron_version": "46.0.0-beta.6",
+  "electron_ref": "9001cc02c6bb1618f34099b8c405e4a75597ead0",
+  "electron_base_commit": "9001cc02c6bb1618f34099b8c405e4a75597ead0",
+  "electron_patched_commit": "522d5ffd934a4718db2e790f2d023bc41d991033",
+  "chromium_version": "160.0.8195.45",
+  "series_repo_commit": "f150360ba9c3e814062c1a750835fa9b74b28eb8",
+  "build_tools_commit": "ed66b88160bda3f2297af1fbb610e505ee144e76",
+  "platform": "darwin-arm64",
+  "gn_args": [
+   "import(\"//electron/build/args/release.gn\")",
+   "override_electron_version = \"46.0.0-beta.6\"",
+   "v8_snapshot_toolchain = \"//electron/build/toolchain/mac:clang_arm64_snapshot\""
+  ],
+  "toolchain": {
+   "macos": "27.2",
+   "xcode": "Xcode 27.3 Build version 27C47",
+   "node": "v24.22.2"
+  },
+  "built_at": "2026-12-19T16:57:26Z"
+ },
  "results": {
   "m3": {
-   "xdotool": {
-    "method": "xdotool",
-    "sendResult": "not supported on linux",
+   "osascript": {
+    "method": "osascript",
+    "sendResult": "not measured – needs Accessibility permission",
     "focus": {
      "how": "element-focus",
      "guestHasFocus": true,
@@ -64,7 +89,7 @@
       "hostKeys": 0
      },
      "guest": {
-      "count": 2,
+      "count": 3,
       "mark": null,
       "val": "",
       "active": "gi",
@@ -100,7 +125,7 @@
       "hostKeys": 0
      },
      "guest": {
-      "count": 10,
+      "count": 13,
       "mark": null,
       "val": "",
       "active": "gi",
@@ -136,7 +161,7 @@
       "hostKeys": 0
      },
      "guest": {
-      "count": 24,
+      "count": 29,
       "mark": null,
       "val": "",
       "active": "gi",
@@ -158,5 +183,5 @@
    }
   }
  },
- "finished": "2026-12-20T08:23:39.149Z"
+ "finished": "2026-12-20T08:40:29.602Z"
 }

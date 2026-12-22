@@ -1,5 +1,5 @@
 {
- "started": "2026-12-20T08:23:39.905Z",
+ "started": "2026-12-20T08:23:35.427Z",
  "screen": "real-wayland-gnome",
  "platform": "linux",
  "arch": "x64",
@@ -39,8 +39,8 @@
  "argv": [
   "--no-sandbox",
   "--ozone-platform=wayland",
-  "/home/marcinobel/Projects/erfana-engine/probes/a0",
-  "--out=/home/marcinobel/Projects/erfana-engine/probes/a0/out/linux-x64-real-wayland/m3-repeat3",
+  "<repo>/probes/a0",
+  "--out=<repo>/probes/a0/out/linux-x64-real-wayland/m3-repeat2",
   "--screen=real-wayland-gnome",
   "--m=3"
  ],
@@ -158,5 +158,5 @@
    }
   }
  },
- "finished": "2026-12-20T08:23:43.616Z"
+ "finished": "2026-12-20T08:23:39.149Z"
 }

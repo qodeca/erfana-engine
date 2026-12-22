@@ -1,6 +1,6 @@
 #!/bin/bash
 # Inside the container: Xvfb :99 + openbox, then the probe. Args go to the probe (--m=..., etc.).
-# Mounts: /electron (unpacked Electron, read-only), /app (probes/a0, read-only), /out (results).
+# Mounts: /electron (unpacked Electron, read-only), /app (research/a0-probes, read-only), /out (results).
 set -u
 export HOME=/tmp/home DISPLAY=:99
 Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp >/out/xvfb.log 2>&1 &

@@ -2,7 +2,7 @@
 
 Build: `v46.0.0-beta.6-erfana.0` win32-x64, the local build that is published on that release (`electron-v46.0.0-beta.6-win32-x64.zip`). `process.versions.electron` = `46.0.0-beta.6`, `process.versions.chrome` = `160.0.8195.45`. Full `process.versions` and BUILD-INFO (`electron_patched_commit` `3fc7600357b1555c6544991fc418b23c30d1bee3`, `series_repo_commit` `952ad9bf90b81739c9aeb004752d3ce1db57fc6f`) are in `summary.json`. The series commit is the same as on linux-x64; the patched Electron commit differs because each machine applies the series itself.
 
-Probe: the same `probes/a0/main.js`, `host.html` and `host.js`, plus a `win32` entry in its `PLATFORM` table. Every `<webview>` takes the Surface Embed path: its shadow root holds `STYLE` + `EMBED`, and the `<embed>`'s `data-content-id` equals the guest's `_getSurfaceEmbedToken()` (20 of 20, measurement 1).
+Probe: the same `research/a0-probes/main.js`, `host.html` and `host.js`, plus a `win32` entry in its `PLATFORM` table. Every `<webview>` takes the Surface Embed path: its shadow root holds `STYLE` + `EMBED`, and the `<embed>`'s `data-content-id` equals the guest's `_getSurfaceEmbedToken()` (20 of 20, measurement 1).
 
 ## Where it ran
 
@@ -16,7 +16,7 @@ Probe: the same `probes/a0/main.js`, `host.html` and `host.js`, plus a `win32` e
 - The screenshot holds only the probe window's visible frame (DWM frame bounds). A native dialog over the window is inside that frame. The window list holds only the probe process's visible top-level windows.
 - In the logs the method name `xdotool` stays as the key of measurement 3's real-input row. On Windows that row is `SendInput`. The summary field `xdotool` is empty on Windows.
 
-How to run (from `probes/a0`, on an unlocked desktop, without touching the mouse or keyboard for about 5 minutes): `<unpacked Electron dir>\electron.exe . --out=out/win32-x64 --screen=real --build-info=<BUILD-INFO json> [--m=1,2,3,4,5]`.
+How to run (from `research/a0-probes`, on an unlocked desktop, without touching the mouse or keyboard for about 5 minutes): `<unpacked Electron dir>\electron.exe . --out=out/win32-x64 --screen=real --build-info=<BUILD-INFO json> [--m=1,2,3,4,5]`.
 
 ## 1. O-3 shadow root timing (20 runs)
 

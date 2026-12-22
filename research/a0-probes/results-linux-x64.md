@@ -2,7 +2,7 @@
 
 Build: `v46.0.0-beta.6-erfana.0` linux-x64, the local build that is published on that release (`electron-v46.0.0-beta.6-linux-x64.zip`). `process.versions.electron` = `46.0.0-beta.6`, `process.versions.chrome` = `160.0.8195.45`. Full `process.versions` and BUILD-INFO (`electron_patched_commit` `eb7b8ecce542ce6563272a41b2eafef782620de8`, `series_repo_commit` `952ad9bf90b81739c9aeb004752d3ce1db57fc6f`) are in each `summary.json`.
 
-Probe: `probes/a0/main.js` (plain Electron main process), `host.html` + `host.js` (host page, `webviewTag: true`, sandboxed), guest page served from `http://127.0.0.1:<port>`. Every `<webview>` takes the Surface Embed path: its shadow root holds `STYLE` + `EMBED`, and the `<embed>`'s `data-content-id` equals the guest's `_getSurfaceEmbedToken()` (20 of 20, measurement 1).
+Probe: `research/a0-probes/main.js` (plain Electron main process), `host.html` + `host.js` (host page, `webviewTag: true`, sandboxed), guest page served from `http://127.0.0.1:<port>`. Every `<webview>` takes the Surface Embed path: its shadow root holds `STYLE` + `EMBED`, and the `<embed>`'s `data-content-id` equals the guest's `_getSurfaceEmbedToken()` (20 of 20, measurement 1).
 
 ## Where it ran
 

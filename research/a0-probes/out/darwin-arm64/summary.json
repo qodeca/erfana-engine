@@ -1,5 +1,5 @@
 {
- "started": "2026-12-20T08:40:25.331Z",
+ "started": "2026-12-20T08:34:15.356Z",
  "screen": "real",
  "platform": "darwin",
  "arch": "arm64",
@@ -37,11 +37,11 @@
   "chrome": "160.0.8195.45"
  },
  "argv": [
-  "/Users/marcinobel/Projects/erfana-engine/.local/worktrees/a0-mac/probes/a0",
-  "--out=/Users/marcinobel/Projects/erfana-engine/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64/m3-repeat3",
+  "<repo>/.local/worktrees/a0-mac/probes/a0",
+  "--out=<repo>/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64",
   "--screen=real",
-  "--build-info=/Users/marcinobel/Projects/erfana-engine/.local/build-46/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-darwin-arm64.json",
-  "--m=3"
+  "--build-info=<repo>/.local/build-46/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-darwin-arm64.json",
+  "--m=1,2,3,4"
  ],
  "realInput": {
   "tool": "osascript",
@@ -72,6 +72,107 @@
   "built_at": "2026-12-19T16:57:26Z"
  },
  "results": {
+  "m1": {
+   "runs": 20,
+   "embedAtCreate": 20,
+   "embedAtAppend": 20,
+   "didStartLoadingSeen": 20,
+   "embedAtDidStartLoading": 20,
+   "embedAtMainAttach": 20,
+   "tokenMatchesEmbed": 20,
+   "firstEmbedAt": [
+    "createElement"
+   ],
+   "contentIdAtCreate": 0,
+   "contentIdAtAppend": 0,
+   "contentIdAtDidStartLoading": 20,
+   "contentIdAtMainAttach": 20,
+   "firstContentIdAt": [
+    "shadow-mutation"
+   ],
+   "msAppendToContentId": [
+    1.2,
+    0.9,
+    2.1,
+    2.1,
+    1.8,
+    1.7,
+    1.8,
+    1.3,
+    2,
+    2,
+    1.6,
+    1.8,
+    1.9,
+    1.9,
+    2.2,
+    1.9,
+    1.8,
+    2,
+    1.8,
+    1.7
+   ],
+   "msContentIdToDidStartLoading": [
+    1.4,
+    0.8,
+    2.3,
+    2,
+    1.9,
+    2.1,
+    2,
+    1.7,
+    1.9,
+    2.1,
+    1.9,
+    1.9,
+    1.9,
+    2,
+    2,
+    1.9,
+    1.6,
+    1.9,
+    1.6,
+    2
+   ]
+  },
+  "m2": {
+   "display": {
+    "runs": 20,
+    "attachesPerAction": {
+     "0": 20
+    },
+    "sameGuest": 20,
+    "stateSurvived": 20,
+    "pass": 20
+   },
+   "visibility": {
+    "runs": 20,
+    "attachesPerAction": {
+     "0": 20
+    },
+    "sameGuest": 20,
+    "stateSurvived": 20,
+    "pass": 20
+   },
+   "move": {
+    "runs": 20,
+    "attachesPerAction": {
+     "1": 20
+    },
+    "sameGuest": 0,
+    "stateSurvived": 0,
+    "pass": 0
+   },
+   "readd": {
+    "runs": 20,
+    "attachesPerAction": {
+     "1": 20
+    },
+    "sameGuest": 0,
+    "stateSurvived": 0,
+    "pass": 0
+   }
+  },
   "m3": {
    "osascript": {
     "method": "osascript",
@@ -181,7 +282,10 @@
     "hostInput": "",
     "textLanded": true
    }
+  },
+  "m4": {
+   "err": "not measured – needs Accessibility permission"
   }
  },
- "finished": "2026-12-20T08:40:29.602Z"
+ "finished": "2026-12-20T08:37:53.061Z"
 }

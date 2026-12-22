@@ -4,7 +4,7 @@
 # Ops: ping, front, activate <hwnd>, key <name> [ctrl|shift], shot <file> <hwnd>, region <file> <x> <y> <w> <h>, uia <hwnd>.
 # Real input goes through SendInput (no admin); it works only on an unlocked, interactive desktop. Every key first
 # checks that the foreground window belongs to the probe's main process (the pid given at start), so no key ever
-# lands in another program. Adapted from the A0 probe's win/a0-input.ps1 (test/a0-probes branch).
+# lands in another program. Adapted from the A0 probe's win/a0-input.ps1 (research/a0-probes).
 param([Parameter(Mandatory = $true)][uint32]$TargetPid)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes

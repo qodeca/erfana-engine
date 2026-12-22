@@ -37,10 +37,10 @@
   "chrome": "160.0.8195.45"
  },
  "argv": [
-  "/Users/marcinobel/Projects/erfana-engine/.local/worktrees/a0-mac/probes/a0",
-  "--out=/Users/marcinobel/Projects/erfana-engine/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64/m5",
+  "<repo>/.local/worktrees/a0-mac/probes/a0",
+  "--out=<repo>/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64/m5",
   "--screen=real",
-  "--build-info=/Users/marcinobel/Projects/erfana-engine/.local/build-46/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-darwin-arm64.json",
+  "--build-info=<repo>/.local/build-46/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-darwin-arm64.json",
   "--m=5"
  ],
  "realInput": {
