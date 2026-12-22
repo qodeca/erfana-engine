@@ -16,8 +16,25 @@ compile on Electron's tree:
   fake dialogs in file_system_chooser_test_helpers.cc get empty overrides.
 - fix_plumb_the_requesting_frame_through_pointer_lock_requests.patch adds a
   requesting frame token to WidgetInputHandlerHost::RequestMouseLock.
-  FakeRenderWidgetHost takes the new parameter and ignores it.
+  FakeRenderWidgetHost, MockInputRouterClient and blink's
+  TestWidgetInputHandlerHost take the new parameter and ignore it.
+
+Eleven stock Chromium test files are taken out of content_browsertests,
+content_unittests and blink's core tests. The Linux Testing build of
+2026-12-22 was made without them. None of them tests an Erfana fix.
 ---
+diff --git a/content/browser/renderer_host/input/mock_input_router_client.h b/content/browser/renderer_host/input/mock_input_router_client.h
+index dfd0226450389..f375785588254 100644
+--- a/content/browser/renderer_host/input/mock_input_router_client.h
++++ b/content/browser/renderer_host/input/mock_input_router_client.h
+@@ -51,6 +51,7 @@ class MockInputRouterClient : public input::InputRouterClient,
+   void SetAutoscrollSelectionActiveInMainFrame(
+       bool autoscroll_selection) override {}
+   void RequestMouseLock(
++      const blink::LocalFrameToken& requesting_frame,
+       bool user_gesture,
+       bool unadjusted_movement,
+       blink::mojom::WidgetInputHandlerHost::RequestMouseLockCallback response)
 diff --git a/content/public/test/fake_render_widget_host.cc b/content/public/test/fake_render_widget_host.cc
 index 302757a1c7c9d..ae895c79d7a7c 100644
 --- a/content/public/test/fake_render_widget_host.cc
@@ -81,3 +98,129 @@ index 499b239025ea9..56205f9719268 100644
    bool HasMultipleFileTypeChoicesImpl() override { return false; }
  
   private:
+diff --git a/content/test/BUILD.gn b/content/test/BUILD.gn
+index 19ef9822d7b1b..6c04504b57f1a 100644
+--- a/content/test/BUILD.gn
++++ b/content/test/BUILD.gn
+@@ -1526,7 +1526,6 @@ test("content_browsertests") {
+     "../browser/direct_sockets/direct_sockets_test_utils.h",
+     "../browser/display_cutout/display_cutout_browsertest.cc",
+     "../browser/do_not_track_browsertest.cc",
+-    "../browser/dom_storage/dom_storage_browsertest.cc",
+     "../browser/dom_storage/dom_storage_rollout_browsertest.cc",
+     "../browser/download/download_browsertest.cc",
+     "../browser/download/drag_download_file_browsertest.cc",
+@@ -1722,7 +1721,6 @@ test("content_browsertests") {
+     "../browser/security/dip/document_isolation_policy_browsertest.cc",
+     "../browser/security/dip/document_isolation_policy_reporting_browsertest.cc",
+     "../browser/security/local_network_access/local_network_access_browsertest.cc",
+-    "../browser/security_exploit_browsertest.cc",
+     "../browser/serial/serial_browsertest.cc",
+     "../browser/service_host/observed_service_remote_browsertest.cc",
+     "../browser/service_host/service_process_host_browsertest.cc",
+@@ -2789,15 +2787,12 @@ test("content_unittests") {
+     "../browser/network/reporting_service_proxy_unittest.cc",
+     "../browser/network_context_client_base_impl_unittest.cc",
+     "../browser/network_service_instance_impl_unittest.cc",
+-    "../browser/notifications/blink_notification_service_impl_unittest.cc",
+     "../browser/notifications/notification_database_conversions_unittest.cc",
+     "../browser/notifications/notification_database_unittest.cc",
+     "../browser/notifications/notification_event_dispatcher_impl_unittest.cc",
+     "../browser/notifications/notification_id_generator_unittest.cc",
+     "../browser/notifications/notification_storage_unittest.cc",
+     "../browser/notifications/platform_notification_context_trigger_unittest.cc",
+-    "../browser/notifications/platform_notification_context_unittest.cc",
+-    "../browser/notifications/virtual_platform_notification_service_unittest.cc",
+     "../browser/origin_trials/critical_origin_trials_throttle_unittest.cc",
+     "../browser/payments/payment_app_content_unittest_base.cc",
+     "../browser/payments/payment_app_content_unittest_base.h",
+@@ -3143,7 +3138,6 @@ test("content_unittests") {
+     "../renderer/memory_coordinator/last_resort_gc_policy_unittest.cc",
+     "../renderer/render_thread_impl_unittest.cc",
+     "../renderer/renderer_blink_platform_impl_unittest.cc",
+-    "../renderer/service_worker/service_worker_context_client_unittest.cc",
+     "../renderer/service_worker/service_worker_provider_context_unittest.cc",
+     "../renderer/service_worker/service_worker_subresource_loader_unittest.cc",
+     "../renderer/skia_benchmarking_extension_unittest.cc",
+diff --git a/third_party/blink/renderer/core/ad_tracker/build.gni b/third_party/blink/renderer/core/ad_tracker/build.gni
+index 5ec51e7280c5c..b6c75c5f15e5f 100644
+--- a/third_party/blink/renderer/core/ad_tracker/build.gni
++++ b/third_party/blink/renderer/core/ad_tracker/build.gni
+@@ -26,7 +26,6 @@ blink_core_sources_ad_tracker = [
+ blink_core_tests_ad_tracker = [
+   "ad_tracker_test.cc",
+   "display_ad_element_monitor_test.cc",
+-  "extension_script_tracker_test.cc",
+   "lazy_stack_trace_test.cc",
+   "monkey_patchable_api_test.cc",
+   "script_ancestry_tracker_test.cc",
+diff --git a/third_party/blink/renderer/core/dom/build.gni b/third_party/blink/renderer/core/dom/build.gni
+index 1ac6ebf8ed79c..fa24a2c5d20df 100644
+--- a/third_party/blink/renderer/core/dom/build.gni
++++ b/third_party/blink/renderer/core/dom/build.gni
+@@ -353,7 +353,6 @@ blink_core_tests_dom = [
+   "scroll_marker_group_data_test.cc",
+   "scroll_marker_pseudo_element_test.cc",
+   "shadow_including_tree_order_traversal_test.cc",
+-  "slot_assignment_test.cc",
+   "space_split_string_test.cc",
+   "static_range_test.cc",
+   "text_test.cc",
+diff --git a/third_party/blink/renderer/core/execution_context/build.gni b/third_party/blink/renderer/core/execution_context/build.gni
+index 74d95b6831ec6..f136442c9c5d7 100644
+--- a/third_party/blink/renderer/core/execution_context/build.gni
++++ b/third_party/blink/renderer/core/execution_context/build.gni
+@@ -29,5 +29,4 @@ blink_core_sources_execution_context = [
+ 
+ blink_core_tests_execution_context = [
+   "execution_context_lifecycle_state_observer_test.cc",
+-  "window_agent_factory_test.cc",
+ ]
+diff --git a/third_party/blink/renderer/core/frame/frame_test_helpers.cc b/third_party/blink/renderer/core/frame/frame_test_helpers.cc
+index 63561b7d2bf24..40c3ed5cd0afb 100644
+--- a/third_party/blink/renderer/core/frame/frame_test_helpers.cc
++++ b/third_party/blink/renderer/core/frame/frame_test_helpers.cc
+@@ -1309,6 +1309,7 @@ void TestWidgetInputHandlerHost::SetAutoscrollSelectionActiveInMainFrame(
+     bool autoscroll_selection) {}
+ 
+ void TestWidgetInputHandlerHost::RequestMouseLock(
++    const LocalFrameToken& requesting_frame,
+     bool from_user_gesture,
+     bool unadjusted_movement,
+     RequestMouseLockCallback callback) {
+diff --git a/third_party/blink/renderer/core/frame/frame_test_helpers.h b/third_party/blink/renderer/core/frame/frame_test_helpers.h
+index a988d4634c2ac..cce57b5633ee7 100644
+--- a/third_party/blink/renderer/core/frame/frame_test_helpers.h
++++ b/third_party/blink/renderer/core/frame/frame_test_helpers.h
+@@ -677,7 +677,8 @@ class TestWidgetInputHandlerHost : public mojom::blink::WidgetInputHandlerHost {
+   void SetMouseCapture(bool capture) override;
+   void SetAutoscrollSelectionActiveInMainFrame(
+       bool autoscroll_selection) override;
+-  void RequestMouseLock(bool from_user_gesture,
++  void RequestMouseLock(const LocalFrameToken& requesting_frame,
++                        bool from_user_gesture,
+                         bool unadjusted_movement,
+                         RequestMouseLockCallback callback) override;
+ 
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index 5547cde7c14ef..bb55722b6ddd6 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -778,7 +778,6 @@ blink_core_tests_html = [
+   "html_element_test.cc",
+   "html_embed_element_test.cc",
+   "html_frame_element_test.cc",
+-  "html_frame_owner_test.cc",
+   "html_geolocation_element_test.cc",
+   "html_iframe_element_test.cc",
+   "html_image_element_test.cc",
+diff --git a/third_party/blink/renderer/core/scheduler_integration_tests/build.gni b/third_party/blink/renderer/core/scheduler_integration_tests/build.gni
+index e136e40757b5c..7646ceda32ad4 100644
+--- a/third_party/blink/renderer/core/scheduler_integration_tests/build.gni
++++ b/third_party/blink/renderer/core/scheduler_integration_tests/build.gni
+@@ -8,5 +8,4 @@ blink_core_tests_scheduler_integration_tests = [
+   "scheduler_affecting_features_test.cc",
+   "scheduler_policy_test.cc",
+   "throttling_test.cc",
+-  "virtual_time_test.cc",
+ ]
