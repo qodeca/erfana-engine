@@ -172,7 +172,7 @@ fi
 
 # --- Erfana fix 9 (Electron specs) --------------------------------------------
 fix9="$here/series/electron/erfana-fix-9-webview-attach-specs.diff"
-if g apply --3way --index "$fix9" >/dev/null 2>"$here/scratch/fix9.err"; then
+if g apply --3way --index "$fix9" >/dev/null 2>"$here/.local/scratch/fix9.err"; then
   g commit -q --no-verify -m "test: attach <webview> guests through the element, not attachToIframe
 
 electron/electron#54314 removes webContents.attachToIframe(); three specs
@@ -183,19 +183,20 @@ guest cannot also sit in a WebContentsView.
 - api-web-contents-view: the externally owned contents is a plain
   webContents the test creates and destroys.
 - cpp-heap: both attached-guest tests get their guest from a <webview> in a
-  hidden BrowserWindow and destroy the window instead of the embedder.
+  hidden BrowserWindow and destroy the window. The first of them now checks
+  release after that, not release by garbage collection alone.
 
 Erfana fix 9 on top of electron/electron#54314." || die fix9 "commit failed"
   echo "STEP|erfana-fix-9-webview-attach-specs|OK|applied"
 else
-  die erfana-fix-9-webview-attach-specs "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix9.err" | tr '\n' ';')"
+  die erfana-fix-9-webview-attach-specs "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix9.err" | tr '\n' ';')"
 fi
 stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '\n' ' ')"
 [ -z "$stale" ] || die stale-specs "tests still call the removed attachToIframe after fix 9: $stale"
 
 # --- Erfana fix tests (Electron specs for Chromium fixes 1, 2, 4, 5) ----------
 fixtests="$here/series/electron/erfana-tests-surface-embed-fixes.diff"
-if g apply --3way --index "$fixtests" >/dev/null 2>"$here/scratch/fixtests.err"; then
+if g apply --3way --index "$fixtests" >/dev/null 2>"$here/.local/scratch/fixtests.err"; then
   g commit -q --no-verify -m "test: add Electron specs for Erfana's Chromium Surface Embed fixes
 
 spec/erfana-surface-embed-fixes.spec.ts checks, through <webview>, each
@@ -204,7 +205,7 @@ Chromium patch Erfana carries on top of electron/electron#54314:
 - fix 1: a scaled <webview> guest is laid out at the untransformed size;
 - fix 2: script moving focus off the <webview> returns focus to the
   embedder;
-- fix 4: Overlay.setPersistentOutline paints, replaces by id and clears
+- fix 4: Overlay.setPersistentOutline tracks, replaces by id and clears
   outlines without touching the page;
 - fix 5: touch emulation of a guest does not convert the embedder's
   mouse input.
@@ -212,7 +213,7 @@ Chromium patch Erfana carries on top of electron/electron#54314:
 Erfana test commit on top of electron/electron#54314." || die fixtests "commit failed"
   echo "STEP|erfana-tests-surface-embed-fixes|OK|applied"
 else
-  die erfana-tests-surface-embed-fixes "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fixtests.err" | tr '\n' ';')"
+  die erfana-tests-surface-embed-fixes "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fixtests.err" | tr '\n' ';')"
 fi
 
 # --- Chromium patches into patches/chromium ----------------------------------
@@ -221,6 +222,7 @@ while IFS='|' read -r name subject; do
   case "$name" in ''|'#'*) continue;; esac
   # series/chromium/testing/ holds Testing-build-only patches; a release build must never carry one.
   case "$name" in */*) die "chromium-$name" "order.txt may list only top-level patches; series/chromium/testing/ is for Testing builds only";; esac
+  ! grep -q '^Testing builds only' "$here/series/chromium/$name" || die "chromium-$name" "is marked 'Testing builds only'; a release build must never carry it"
   cp "$here/series/chromium/$name" "patches/chromium/$name"
   grep -qxF "$name" patches/chromium/.patches || echo "$name" >> patches/chromium/.patches
   g add "patches/chromium/$name" patches/chromium/.patches

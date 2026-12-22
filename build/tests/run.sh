@@ -271,4 +271,9 @@ check "ps1 package writes licence_products" "$(grep -c 'licence_products = \$lic
 check "ps1 package+publish check every zip" "$(grep -c '^  Assert-EveryZipLicensed \$st' "$HERE/../build-windows.ps1")" 2
 # The Windows publish step makes and checks the source tag before the release exists (E8).
 check "ps1 publish checks the source tag" "$(grep -c '^  Publish-SourceTag \$tag' "$HERE/../build-windows.ps1")" 1
+# port.sh writes its logs only to .local/scratch, the one folder it creates (a fresh clone has no scratch/ at the root).
+check "port.sh: no log outside .local/scratch" "$(grep -c '"$here/scratch/' "$HERE/../../tools/port.sh")" 0
+# A release series never lists a Testing-build patch.
+S="$HERE/../../series/chromium"
+check "order.txt: no Testing-build patch" "$(grep -v '^#' "$S/order.txt" | cut -d'|' -f1 | while read -r n; do case "$n" in '') ;; */*) echo "$n";; *) grep -l '^Testing builds only' "$S/$n";; esac; done)" ""
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }

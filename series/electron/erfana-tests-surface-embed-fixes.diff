@@ -1,9 +1,9 @@
 diff --git a/spec/erfana-surface-embed-fixes.spec.ts b/spec/erfana-surface-embed-fixes.spec.ts
 new file mode 100644
-index 0000000000..028a71e772
+index 0000000000..b5b18b6dbe
 --- /dev/null
 +++ b/spec/erfana-surface-embed-fixes.spec.ts
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,118 @@
 +import { BrowserWindow } from 'electron/main';
 +import type { WebContents } from 'electron/main';
 +
@@ -28,7 +28,8 @@ index 0000000000..028a71e772
 +  return { w, guest };
 +}
 +
-+describe('Erfana Surface Embed fixes', () => {
++// Serial: the fix 2 test needs the window focus.
++describe('Erfana Surface Embed fixes', { tags: ['serial'] }, () => {
 +  afterEach(closeAllWindows);
 +
 +  // Fix 1: surface_embed_size_the_child_to_the_untransformed_embed_box.patch
@@ -62,7 +63,7 @@ index 0000000000..028a71e772
 +  });
 +
 +  // Fix 4: feat_overlay_persistent_outline.patch
-+  it('paints persistent outlines through Overlay.setPersistentOutline without touching the page', async () => {
++  it('tracks persistent outlines through Overlay.setPersistentOutline without touching the page', async () => {
 +    const { guest } = await openWebview(
 +      '<webview style="width:400px;height:300px" src="GUEST"></webview>',
 +      '<div id="t" style="width:100px;height:50px">a</div><div id="u" style="width:60px;height:20px">b</div>'
@@ -79,11 +80,15 @@ index 0000000000..028a71e772
 +    await dbg.sendCommand('Overlay.setPersistentOutline', { outlineId: 'hover', nodeId: await node('#t'), style: red });
 +    await dbg.sendCommand('Overlay.setPersistentOutline', { outlineId: 'selected', nodeId: await node('#u'), style: red });
 +    expect((await outlines()).map(o => o.outlineId)).toEqual(['hover', 'selected']);
-+    expect((await outlines()).every(o => o.rects.length > 0)).toBe(true);
++    const rects = async (id: string) => (await outlines()).find(o => o.outlineId === id)!.rects;
++    expect((await rects('hover')).length).toBeGreaterThan(0);
++    expect((await rects('selected')).length).toBeGreaterThan(0);
++    expect(await rects('hover')).not.toEqual(await rects('selected'));
 +
 +    // Setting an id again replaces that outline.
 +    await dbg.sendCommand('Overlay.setPersistentOutline', { outlineId: 'hover', nodeId: await node('#u'), style: red });
 +    expect((await outlines()).length).toBe(2);
++    expect(await rects('hover')).toEqual(await rects('selected'));
 +
 +    expect(await guest.executeJavaScript('document.querySelectorAll("*").length')).toBe(before);
 +    await dbg.sendCommand('Overlay.clearPersistentOutlines', {});

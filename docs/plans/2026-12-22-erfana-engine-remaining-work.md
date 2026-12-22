@@ -53,8 +53,8 @@ macOS only:
 ### Set 3 – Linux
 
 Shared work that only this machine can do:
-- [ ] Upload the existing engine tests: 3 commits and 2 changed patch files (4).
-- [ ] Put the repairs of Electron's old test helpers into the repo (4). **These two come first, because the Mac needs them for item 1.**
+- [x] Upload the existing engine tests: 3 commits and 2 changed patch files (4).
+- [x] Put the repairs of Electron's old test helpers into the repo (4). **These two come first, because the Mac needs them for item 1.**
 - [ ] Repair the 1 outline test that has a mistake of its own (4).
 - [ ] Find the cause of the "race20" failure (3).
 - [ ] Run all tests of our own fixes on the finished code (1, 2, 4).
@@ -104,9 +104,9 @@ Most tests are already written. This item uploads them, repairs a few and adds o
 | Embedded pages in phone mode | In the repo |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** branch `test/e4-series-tests` on Linux holds 3 commits that are not uploaded and 2 changed patch files.
+- **Upload:** done with the pull request of branch `test/e4-series-tests`. It also holds the helper repairs. The table above shows the state before it.
 - **Repair:**
-  - Linux repaired some of Electron's old test helpers. The last repairs exist only in its build folder. Without them, no other machine can build the tests.
+  - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`.
   - The outline test `NodeInASameProcessIframe` crashes because of a mistake in the test.
 - **Write new:** one test that checks that the outline moves with its element when the page scrolls. The test for full screen after a click belongs to item 2.
 - **Not needed:** new engine tests for the 2 older full screen fixes.
