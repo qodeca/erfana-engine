@@ -64,7 +64,7 @@ It runs preflight → tools → checkout → init → sync → build → package
 - Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
 - The publish step uploads only this platform's files plus `SHASUMS256-windows-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/windows-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
 - Windows G1 needs a logged-in desktop session; stop the machine from sleeping during the build (`powercfg /change standby-timeout-ac 0` needs the owner's OK).
-- Everything on Windows is a first: no Surface Embed run has happened on Windows yet, so report every warning you see.
+- Report every warning you see. Surface Embed probes have run on Windows before, and the test step runs one by itself (G3, BUILD.md § 5).
 
 ## 6. Report
 Write the report below and print it as your final message. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
@@ -100,7 +100,7 @@ TESTS:
   G0 patches + manifests: PASS/FAIL
   G7 versions: PASS/FAIL (<process.versions>)
   G1 spec subset: PASS/FAIL/SKIPPED (<failing test names>)
-  G3 probe: not run (manual)
+  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from `<root>/logs/<run>/g3/g3-summary.txt`; <checks with ERROR>)
 FILES (sha256  bytes  name):
   <one line per uploaded file, from the verify step>
 SIGNATURE: SHASUMS256-windows-x64.txt verified with build/keys/windows-x64.pub | NOT verified (<why>)

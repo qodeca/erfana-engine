@@ -8,7 +8,7 @@ erfana-engine is our own build of Electron. It lets a web page sit inside Erfana
 
 The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can start to integrate it now**, on the beta.6 test builds: Erfana's Linux tests already run on them. **The 6 items below are needed before we ship it to users.**
 
-**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, run on Linux).
+**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. `tools/port-check.sh v46.0.0-beta.7` shows that all our fixes apply to it without changes, except one that the check cannot test yet: `erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` ([issue #13](https://github.com/qodeca/erfana-engine/issues/13)), so the check ends with FAIL. beta.7 uses the same Chromium version as beta.6 (160.0.8195.45), and our builds since `v46.0.0-beta.6-erfana.1` contain that patch, so we expect it to apply.
 
 **When it is done:** all 6 items are finished, and one signed beta.7 build from the main branch is the normal release for all 3 systems.
 
@@ -144,3 +144,4 @@ Most tests are already written. This item uploads them, repairs a few and adds o
 ## Small cleanup
 
 - Engine issue #2 (embedded pages shrink in phone and tablet mode) can be closed. The fix is in the engine, and its tests passed on all 3 systems.
+- Engine issue #13: add the missing file names to `tools/chromium-patch-files.txt`, so that `tools/port-check.sh v46.0.0-beta.7` can test all our patches.
