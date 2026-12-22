@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>A0 probe host</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#101830;color:#fff;font:13px sans-serif}
+#bar{height:40px;display:flex;align-items:center;gap:8px;padding:0 8px;background:#303030}
+#row{display:flex;gap:8px;padding:8px}
+.slot{width:600px;height:600px;background:#204020;position:relative}
+#wrap{width:100%;height:100%}
+webview{width:100%;height:100%;display:flex}
+</style></head>
+<body>
+<div id="bar"><input id="hostInput" placeholder="host input"><span>A0 probe host</span></div>
+<div id="row"><div id="A" class="slot"><div id="wrap"></div></div><div id="B" class="slot"></div></div>
+<script src="host.js"></script>
+</body></html>

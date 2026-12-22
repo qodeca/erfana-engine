@@ -1,0 +1,284 @@
+{
+ "started": "2026-12-20T08:19:29.741Z",
+ "screen": "real-wayland-gnome",
+ "platform": "linux",
+ "arch": "x64",
+ "versions": {
+  "node": "26.15.1",
+  "acorn": "8.19.0",
+  "ada": "4.1.1",
+  "amaro": "1.3.0",
+  "ares": "1.34.9",
+  "brotli": "1.2.0",
+  "cldr": "48.0",
+  "icu": "78.2",
+  "llhttp": "9.5.0",
+  "merve": "1.2.2",
+  "modules": "154",
+  "napi": "10",
+  "nbytes": "0.1.5",
+  "ncrypto": "0.0.1",
+  "nghttp2": "1.71.0",
+  "nghttp3": "",
+  "ngtcp2": "",
+  "openssl": "0.0.0",
+  "simdjson": "5.3.0",
+  "simdutf": "7.7.0",
+  "sqlite": "3.54.1",
+  "tz": "2026f",
+  "undici": "8.14.1",
+  "unicode": "17.0",
+  "uv": "1.52.1",
+  "uvwasi": "0.0.23",
+  "v8": "16.0.141.27-electron.27ffcd7390799f67",
+  "zlib": "1.4",
+  "zstd": "1.6.0",
+  "electron": "46.0.0-beta.6",
+  "chrome": "160.0.8195.45"
+ },
+ "argv": [
+  "--no-sandbox",
+  "--ozone-platform=wayland",
+  "/home/marcinobel/Projects/erfana-engine/probes/a0",
+  "--out=/home/marcinobel/Projects/erfana-engine/probes/a0/out/linux-x64-real-wayland",
+  "--screen=real-wayland-gnome",
+  "--m=1,2,3",
+  "--build-info=/home/marcinobel/Projects/erfana-engine/.local/build/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-linux-x64.json"
+ ],
+ "xdotool": null,
+ "buildInfo": {
+  "tag": "v46.0.0-beta.6-erfana.0",
+  "electron_version": "46.0.0-beta.6",
+  "electron_ref": "9001cc02c6bb1618f34099b8c405e4a75597ead0",
+  "electron_base_commit": "9001cc02c6bb1618f34099b8c405e4a75597ead0",
+  "electron_patched_commit": "eb7b8ecce542ce6563272a41b2eafef782620de8",
+  "chromium_version": "160.0.8195.45",
+  "series_repo_commit": "952ad9bf90b81739c9aeb004752d3ce1db57fc6f",
+  "build_tools_commit": "ed66b88160bda3f2297af1fbb610e505ee144e76",
+  "platform": "linux-x64",
+  "gn_args": [
+   "import(\"//electron/build/args/release.gn\")",
+   "override_electron_version = \"46.0.0-beta.6\""
+  ],
+  "toolchain": {
+   "os": "Fedora Linux 45 (Workstation Edition)",
+   "kernel": "7.3.9-300.fc45.x86_64",
+   "node": "v26.15.1"
+  },
+  "built_at": "2026-12-19T19:44:52Z"
+ },
+ "results": {
+  "m1": {
+   "runs": 20,
+   "embedAtCreate": 20,
+   "embedAtAppend": 20,
+   "didStartLoadingSeen": 20,
+   "embedAtDidStartLoading": 20,
+   "embedAtMainAttach": 20,
+   "tokenMatchesEmbed": 20,
+   "firstEmbedAt": [
+    "createElement"
+   ],
+   "contentIdAtCreate": 0,
+   "contentIdAtAppend": 0,
+   "contentIdAtDidStartLoading": 20,
+   "contentIdAtMainAttach": 20,
+   "firstContentIdAt": [
+    "shadow-mutation"
+   ],
+   "msAppendToContentId": [
+    1,
+    1,
+    1,
+    1.3,
+    1.4,
+    1,
+    1.5,
+    1.3,
+    1.4,
+    1,
+    0.9,
+    1,
+    1,
+    1.5,
+    1.1,
+    1,
+    0.9,
+    1.3,
+    1.2,
+    1.2
+   ],
+   "msContentIdToDidStartLoading": [
+    2.6,
+    1.4,
+    1.1,
+    0.9,
+    1,
+    1.1,
+    1,
+    1.1,
+    1.1,
+    1.4,
+    1.5,
+    1.4,
+    1,
+    1.4,
+    1,
+    1,
+    0.9,
+    1.3,
+    1.2,
+    1.6
+   ]
+  },
+  "m2": {
+   "display": {
+    "runs": 20,
+    "attachesPerAction": {
+     "0": 20
+    },
+    "sameGuest": 20,
+    "stateSurvived": 20,
+    "pass": 20
+   },
+   "visibility": {
+    "runs": 20,
+    "attachesPerAction": {
+     "0": 20
+    },
+    "sameGuest": 20,
+    "stateSurvived": 20,
+    "pass": 20
+   },
+   "move": {
+    "runs": 20,
+    "attachesPerAction": {
+     "1": 20
+    },
+    "sameGuest": 0,
+    "stateSurvived": 0,
+    "pass": 0
+   },
+   "readd": {
+    "runs": 20,
+    "attachesPerAction": {
+     "1": 20
+    },
+    "sameGuest": 0,
+    "stateSurvived": 0,
+    "pass": 0
+   }
+  },
+  "m3": {
+   "xdotool": {
+    "method": "xdotool",
+    "sendResult": "not supported on linux",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 0,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 0,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "none": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 0,
+    "hostInput": "",
+    "textLanded": false
+   },
+   "host-sendInputEvent": {
+    "method": "host-sendInputEvent",
+    "sendResult": "sent",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 1,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 20,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "host": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 20,
+    "hostInput": "",
+    "textLanded": false
+   },
+   "guest-CDP": {
+    "method": "guest-CDP",
+    "sendResult": "sent",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 2,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 0,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "none": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 0,
+    "hostInput": "",
+    "textLanded": false
+   }
+  }
+ },
+ "finished": "2026-12-20T08:23:21.154Z"
+}
