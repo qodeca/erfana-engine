@@ -46,13 +46,13 @@ Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` 
 
 **Smoke-run on the platform** – the owner gives the agent on that platform this short task (it already knows the safety rules from its prompt):
 
-> Verify-only task for `<TAG>`, platform `<platform>`. In a new empty folder under `.local/verify/` of your clone, outside any `node_modules` tree: download `SHASUMS256-<key platform>.txt`, its `.minisig` and `electron-v<ver>-<platform>.zip` from the release with `gh release download`; verify the signature with `minisign -V -p build/keys/<key platform>.pub -m SHASUMS256-<key platform>.txt` (from your clone, after `git pull`) and the zip's sha256 against that file; unzip; run the binary with `ELECTRON_RUN_AS_NODE=1 <binary> -p "JSON.stringify(process.versions)"`; then start it once without that variable (macOS/Windows: on the desktop; Linux: under `xvfb-run -a`) with `--version`, and once with a tiny main script that opens a `BrowserWindow` with a `<webview>` loading `about:blank` and quits after 5 s, and report the exit codes and any crash output. Report as a REPORT block with STATUS OK/BLOCKED, push it as `build/reports/<platform>-<TAG>-verify.md` on the same `reports/…` branch.
+> Verify-only task for `<TAG>`, platform `<platform>`. In a new empty folder under `.local/verify/` of your clone, outside any `node_modules` tree: download `SHASUMS256-<key platform>.txt`, its `.minisig` and `electron-v<ver>-<platform>.zip` from the release with `gh release download`; verify the signature with `minisign -V -p build/keys/<key platform>.pub -m SHASUMS256-<key platform>.txt` (from your clone, after `git pull`) and the zip's sha256 against that file; unzip; run the binary with `ELECTRON_RUN_AS_NODE=1 <binary> -p "JSON.stringify(process.versions)"`; then start it once without that variable (macOS/Windows: on the desktop; Linux: under `xvfb-run -a`) with `--version`, and once with a tiny main script that opens a `BrowserWindow` with a `<webview>` loading `about:blank` and quits after 5 s, and report the exit codes and any crash output. Report as a REPORT block with STATUS OK/BLOCKED, commit it as `build/reports/<platform>-<TAG>-verify.md` with the steps in § 6 of your build prompt: on the `reports/…` branch if its pull request is still open, otherwise on a new branch `reports/<platform>-<TAG>-verify` from `origin/main` with its own pull request.
 
 ## 4. Re-run
 
 The owner sends the same prompt with one extra line at the top of the parameters, for example:
 
-- `RESUME: run the script with --from test (Windows -From test); ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>` 
+- `RESUME: run the script with --from test (Windows -From test); ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
 - `RESUME: series fixed in <commit>; git pull, then run with --from checkout`
 - `RESUME: re-publish only: --only publish`
 

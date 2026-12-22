@@ -67,7 +67,22 @@ It runs preflight → tools → checkout → init → sync → build → package
 - Everything on Windows is a first: no Surface Embed run has happened on Windows yet, so report every warning you see.
 
 ## 6. Report
-Write the report below, print it as your final message, and also commit it as `build/reports/windows-x64-<TAG>.md` on a branch `reports/windows-x64-<TAG>` based on `origin/main` (if the branch already exists, fetch it and add a commit). Never create a git worktree (CLAUDE.md): do it in this clone, after the build has stopped. Write the report to `.local/report.md` first. If you created a key pair in § 4, also copy `build/keys/windows-x64.pub` (the `.pub` only) to `.local/windows-x64.pub`. Run `git fetch origin`, then `git switch -C reports/windows-x64-<TAG> origin/main` (or the existing `origin/reports/windows-x64-<TAG>`). Copy the report to `build/reports/windows-x64-<TAG>.md`, regenerate `MANIFEST.sha256` (command in its header, after `git add` of the new files), and stage it all with `git add MANIFEST.sha256 build/reports/windows-x64-<TAG>.md` (plus `build/keys/windows-x64.pub` if new). Before committing, run `git status --short` and check that only the report, `MANIFEST.sha256` and, if new, `build/keys/windows-x64.pub` are staged – never a `.key` file. Commit as `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report windows-x64 <TAG>"` and push with `git push origin reports/windows-x64-<TAG>` (plain push, no `-f`). Open a pull request into `main` with `gh pr create --base main`; the owner merges it. Then run `git switch main`; if the key is new, copy `.local/windows-x64.pub` back to `build/keys/windows-x64.pub`, because the switch removes it and the build scripts need it. Never push `main`. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+Write the report below and print it as your final message. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+
+Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
+
+1. Save the report as `.local/report.md`. If you created a key pair in § 4, run `mv build/keys/windows-x64.pub .local/windows-x64.pub` (the `.pub` only). It must not stay untracked in the tree, or the branch switch can fail.
+2. Switch to the report branch:
+   - First report for this tag: `git fetch origin && git switch --no-track -C reports/windows-x64-<TAG> origin/main`
+   - `origin/reports/windows-x64-<TAG>` exists and its pull request is open: `git fetch origin && git switch -C reports/windows-x64-<TAG> origin/reports/windows-x64-<TAG>`
+3. `cp .local/report.md build/reports/windows-x64-<TAG>.md`, and if the key is new `cp .local/windows-x64.pub build/keys/windows-x64.pub`.
+4. `git add build/reports/windows-x64-<TAG>.md` (plus `build/keys/windows-x64.pub` if new).
+5. Regenerate the manifest, with its three header lines kept: `{ head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256; } > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256`
+6. `git status --short` must list only the report, `MANIFEST.sha256` and, if new, `build/keys/windows-x64.pub` – never a `.key` file.
+7. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report windows-x64 <TAG>"`
+8. `git push origin reports/windows-x64-<TAG>` (plain push, no `-f`).
+9. If no pull request is open for the branch (`gh pr list --head reports/windows-x64-<TAG>` prints nothing): `gh pr create --base main --head reports/windows-x64-<TAG> --title "docs: build report windows-x64 <TAG>" --body-file .local/report.md`. The owner merges it.
+10. `git switch main`. If the key is new and its pull request is not merged yet, run `cp .local/windows-x64.pub build/keys/windows-x64.pub`, because the build scripts need it. After the merge, delete that untracked copy before `git pull`.
 
 ```
 === ERFANA-ENGINE BUILD REPORT ===
