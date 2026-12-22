@@ -15,6 +15,7 @@ param(
   [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish')][string]$From = '',
   [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish')][string]$Only = '',
   [switch]$SkipTests,
+  [switch]$SkipG3,
   [switch]$NoUpload,
   # Build with the installed Visual Studio 2026 instead of Electron's packaged Windows toolchain (the default).
   [switch]$UseLocalVs,
@@ -610,7 +611,14 @@ function Step-Test {
       if ($env:ALLOW_TEST_FAILURES -ne '1') { Die 'spec subset failed (known failures: BUILD.md § Test gates)' }
     }
   }
-  Add-Content $res 'G3 Surface Embed probe: MANUAL (BUILD.md § Test gates)'
+  # G3: the Surface Embed probe, unattended (build\g3-windows.ps1). Recorded, not a stop yet (BUILD.md § Test gates).
+  if ($SkipTests -or $SkipG3) { Add-Content $res "G3 Surface Embed probe: SKIPPED ($(if ($SkipTests) { '-SkipTests' } else { '-SkipG3' }))" }
+  else {
+    $g3Out = "$LogDir\g3"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\g3-windows.ps1" -Electron "$Out\electron.exe" -Out $g3Out *>> "$LogDir\g3.log"
+    if (Test-Path "$g3Out\g3-summary.txt") { Get-Content "$g3Out\g3-summary.txt" | Add-Content $res }
+    else { Add-Content $res "G3 Surface Embed probe: FAIL - no summary, see $LogDir\g3.log" }
+  }
   Get-Content $res | Add-Content "$LogDir\main.log"
 }
 
