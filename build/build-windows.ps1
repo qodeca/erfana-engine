@@ -322,6 +322,38 @@ function Assert-RemoteCache {
 }
 # 9. The patched Electron tree hash, recorded next to the commit: the commit differs per machine (commit dates), the tree must not.
 function Assert-PatchedTree { if (-not (Test-Path "$State\electron-head-tree") -or -not (Get-Content "$State\electron-head-tree" -Raw)) { Die "no patched tree hash in $State\electron-head-tree – run -From checkout" } }
+# 10. Source tag (PLAN E8): the patched Electron commit carries the release tag, and the tag's tree must equal BUILD-INFO's
+#     electron_patched_tree. A tag another platform pushed first is checked by its tree, not by its commit.
+#     $SourceGit is empty until the owner names the source fork: the tag is then made and checked locally but not pushed.
+$SourceGit = $env:ERFANA_SOURCE_GIT
+function Assert-SourceTagTree([string]$dir, [string]$ref, [string]$bi) {
+  $want = ''
+  try { $want = [string](Get-Content $bi -Raw | ConvertFrom-Json).electron_patched_tree } catch { }
+  if (-not $want) { Die "$bi has no electron_patched_tree – cannot check the source tag" }
+  $got = (& git -C $dir rev-parse --verify -q "$ref^{tree}" 2>$null)
+  if ($LASTEXITCODE -ne 0 -or -not $got) { Die "source tag $ref does not exist in $dir" }
+  if ($got -ne $want) { Die "source tag $ref has tree $got but BUILD-INFO says $want – the tag does not hold the source that was built" }
+}
+function Publish-SourceTag([string]$tag, [string]$bi) {
+  & git -C $EDir rev-parse --verify -q "refs/tags/$tag" *> $null
+  if ($LASTEXITCODE -ne 0) {
+    & git -C $EDir -c tag.gpgSign=false tag $tag (Get-Content "$State\electron-head" -Raw).Trim()
+    if ($LASTEXITCODE -ne 0) { Die "cannot make the source tag $tag in $EDir" }
+  }
+  Assert-SourceTagTree $EDir "refs/tags/$tag" $bi
+  if (-not $SourceGit) { Log "source tag ${tag}: made and checked locally, not pushed (no source fork set: ERFANA_SOURCE_GIT, PLAN E8)"; return }
+  & git -C $EDir ls-remote --exit-code --tags $SourceGit "refs/tags/$tag" *> $null
+  if ($LASTEXITCODE -eq 0) {
+    & git -C $EDir fetch -q $SourceGit "+refs/tags/${tag}:refs/erfana/source-tag"
+    if ($LASTEXITCODE -ne 0) { Die "cannot fetch the source tag $tag from $SourceGit" }
+    Assert-SourceTagTree $EDir 'refs/erfana/source-tag' $bi
+    Log "source tag ${tag}: already on $SourceGit with the same tree"
+  } else {
+    & git -C $EDir push $SourceGit "refs/tags/${tag}:refs/tags/$tag" *>> "$LogDir\publish.log"
+    if ($LASTEXITCODE -ne 0) { Die "cannot push the source tag $tag to $SourceGit" }
+    Log "source tag ${tag}: pushed to $SourceGit"
+  }
+}
 
 function Step-Preflight {
   foreach ($d in @($Root, (Get-Location).Path)) {
@@ -598,10 +630,11 @@ function Step-Publish {
   if (-not (& git -C $Repo branch -r --contains $head)) { Die "series commit $head is not on GitHub; the release tag must point at a pushed commit" }
   Assert-BuildInfoHash "$st\BUILD-INFO-$Plat-$Arch.json" (BuildInfo-HashFile)
   Assert-EveryZipLicensed $st
+  Publish-SourceTag $tag "$st\BUILD-INFO-$Plat-$Arch.json"
   Assert-PreRelease $tag
   & gh release view $tag -R $GhRepo *> $null
   if ($LASTEXITCODE -ne 0) {
-    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub." *>> "$LogDir\publish.log"
+    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub.$(if ($SourceGit) { " Source: $($SourceGit -replace '\.git$', '')/tree/$tag" })" *>> "$LogDir\publish.log"
     & gh release view $tag -R $GhRepo *> $null; if ($LASTEXITCODE -ne 0) { Die "gh release create $tag" }
   }
   Assert-PreRelease $tag   # again: the release may have existed already

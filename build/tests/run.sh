@@ -142,6 +142,30 @@ refuses "8 version: ref past a tag" "is not exactly an upstream v* tag" bash -c 
 # 9. patched tree hash missing at package time
 refuses "9 BUILD-INFO: no patched tree hash" "no patched tree hash" require_patched_tree
 
+# 10. source tag (PLAN E8): the tag's tree must equal BUILD-INFO's electron_patched_tree. Three "platforms": a and b
+#     built the same tree as different commits (commit dates differ per machine), c built another tree.
+g init -q --bare "$W/srcfork.git"
+for r in ea eb ec; do g init -q "$W/$r"; mkdir -p "$W/st-$r"; done
+echo same > "$W/ea/f"; g -C "$W/ea" add f; g -C "$W/ea" commit -qm "platform a"
+echo same > "$W/eb/f"; g -C "$W/eb" add f; GIT_COMMITTER_DATE="2001-01-01T00:00:00" g -C "$W/eb" commit -qm "platform b" --date "2001-01-01T00:00:00"
+echo other > "$W/ec/f"; g -C "$W/ec" add f; g -C "$W/ec" commit -qm "platform c"
+for r in ea eb ec; do g -C "$W/$r" rev-parse HEAD > "$W/st-$r/electron-head"; done
+t1="$(g -C "$W/ea" rev-parse 'HEAD^{tree}')"; t2="$(g -C "$W/ec" rev-parse 'HEAD^{tree}')"
+printf '{"electron_patched_tree":"%s"}\n' "$t1" > "$W/bi-t1.json"; printf '{"electron_patched_tree":"%s"}\n' "$t2" > "$W/bi-t2.json"; printf '{}\n' > "$W/bi-none.json"
+check "10 source tag: fixture a and b differ by commit, not by tree" "$( [ "$(cat "$W/st-ea/electron-head")" != "$(cat "$W/st-eb/electron-head")" ] && g -C "$W/eb" rev-parse 'HEAD^{tree}')" "$t1"
+passes "10 source tag: tree equals BUILD-INFO" guard_source_tag_tree "$W/ea" HEAD "$W/bi-t1.json"
+refuses "10 source tag: tree differs from BUILD-INFO" "the tag does not hold the source that was built" guard_source_tag_tree "$W/ea" HEAD "$W/bi-t2.json"
+refuses "10 source tag: tag missing" "does not exist" guard_source_tag_tree "$W/ea" refs/tags/nope "$W/bi-t1.json"
+refuses "10 source tag: BUILD-INFO without the tree" "has no electron_patched_tree" guard_source_tag_tree "$W/ea" HEAD "$W/bi-none.json"
+pst() { EDIR="$W/$1"; STATE="$W/st-$1"; SOURCE_GIT="$2"; publish_source_tag v1.2.3-erfana.0 "$3"; }
+passes "10 source tag: no fork set – made and checked locally" pst ea "" "$W/bi-t1.json"
+check "10 source tag: made locally, nothing pushed" "$(g -C "$W/ea" rev-parse -q --verify 'refs/tags/v1.2.3-erfana.0^{tree}')|$(g -C "$W/srcfork.git" tag)" "$t1|"
+passes "10 source tag: first platform pushes" pst ea "$W/srcfork.git" "$W/bi-t1.json"
+check "10 source tag: on the fork with the built tree" "$(g -C "$W/srcfork.git" rev-parse -q --verify 'refs/tags/v1.2.3-erfana.0^{tree}')" "$t1"
+passes "10 source tag: second platform, same tree, other commit" pst eb "$W/srcfork.git" "$W/bi-t1.json"
+refuses "10 source tag: fork's tag holds another tree" "the tag does not hold the source that was built" pst ec "$W/srcfork.git" "$W/bi-t2.json"
+check "10 source tag: publish checks the tag before the release exists" "$(declare -f step_publish | grep -A1 'guard_every_zip_licensed' | grep -c 'publish_source_tag')" 1
+
 if command -v pwsh >/dev/null; then
   # The same guards in build-windows.ps1: its functions are loaded from the syntax tree (the script is not run);
   # Die throws and Log is quiet; gh, E and SetThreadExecutionState are stubs.
@@ -215,6 +239,19 @@ if command -v pwsh >/dev/null; then
     Refuses "8 version: ref past a tag" "is not exactly an upstream v* tag" { Resolve-Version $env:E3_EL (git -C $env:E3_EL rev-parse HEAD) }
     # 9.
     Refuses "9 BUILD-INFO: no patched tree hash" "no patched tree hash" { Assert-PatchedTree }
+    # 10. (fixtures from the bash half: ea and eb share a tree as different commits, ec has another; tag v1.2.3-erfana.ps)
+    Passes "10 source tag: tree equals BUILD-INFO" { Assert-SourceTagTree (J "ea") "HEAD" (J "bi-t1.json") }
+    Refuses "10 source tag: tree differs from BUILD-INFO" "the tag does not hold the source that was built" { Assert-SourceTagTree (J "ea") "HEAD" (J "bi-t2.json") }
+    Refuses "10 source tag: tag missing" "does not exist" { Assert-SourceTagTree (J "ea") "refs/tags/nope" (J "bi-t1.json") }
+    Refuses "10 source tag: BUILD-INFO without the tree" "has no electron_patched_tree" { Assert-SourceTagTree (J "ea") "HEAD" (J "bi-none.json") }
+    function Pst([string]$r, [string]$fork, [string]$bi) { $script:EDir = J $r; $script:State = J "st-$r"; $script:SourceGit = $fork; Publish-SourceTag "v1.2.3-erfana.ps" (J $bi) }
+    $LogDir = J "logs"
+    Passes "10 source tag: no fork set – made and checked locally" { Pst "ea" "" "bi-t1.json" }
+    if (-not (git -C (J "srcfork.git") tag -l "v1.2.3-erfana.ps")) { "ok   ps1 10 source tag: nothing pushed without a fork" } else { "FAIL ps1 10 source tag: pushed without a fork"; $script:fails++ }
+    Passes "10 source tag: first platform pushes" { Pst "ea" (J "srcfork.git") "bi-t1.json" }
+    if ((git -C (J "srcfork.git") rev-parse "refs/tags/v1.2.3-erfana.ps^{tree}") -eq (git -C (J "ea") rev-parse "HEAD^{tree}")) { "ok   ps1 10 source tag: on the fork with the built tree" } else { "FAIL ps1 10 source tag: fork tree"; $script:fails++ }
+    Passes "10 source tag: second platform, same tree, other commit" { Pst "eb" (J "srcfork.git") "bi-t1.json" }
+    Refuses "10 source tag: the fork tag holds another tree" "the tag does not hold the source that was built" { Pst "ec" (J "srcfork.git") "bi-t2.json" }
     "PSFAILS=$script:fails"
   ' > "$W/ps.out" 2>&1
   # Strip Windows line ends portably: BSD sed (macOS) needs an argument after -i, GNU sed refuses one.
@@ -231,4 +268,6 @@ check "ps1 sync: no -D" "$(grep -E "E 'sync'" "$HERE/../build-windows.ps1" | gre
 # The Windows package and publish steps check every zip and record the licence count (E7).
 check "ps1 package writes licence_products" "$(grep -c 'licence_products = \$licences' "$HERE/../build-windows.ps1")" 1
 check "ps1 package+publish check every zip" "$(grep -c '^  Assert-EveryZipLicensed \$st' "$HERE/../build-windows.ps1")" 2
+# The Windows publish step makes and checks the source tag before the release exists (E8).
+check "ps1 publish checks the source tag" "$(grep -c '^  Publish-SourceTag \$tag' "$HERE/../build-windows.ps1")" 1
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }
