@@ -1,0 +1,124 @@
+diff --git a/spec/erfana-surface-embed-fixes.spec.ts b/spec/erfana-surface-embed-fixes.spec.ts
+new file mode 100644
+index 0000000000..b5b18b6dbe
+--- /dev/null
++++ b/spec/erfana-surface-embed-fixes.spec.ts
+@@ -0,0 +1,118 @@
++import { BrowserWindow } from 'electron/main';
++import type { WebContents } from 'electron/main';
++
++import { afterEach, describe, expect, it } from 'vitest';
++
++import { once } from 'node:events';
++
++import { waitUntil } from './lib/spec-helpers.ts';
++import { closeAllWindows } from './lib/window-helpers.ts';
++
++// Electron-level checks for the Chromium patches Erfana carries on top of electron/electron#54314
++// (series/chromium in the erfana-engine repo). Each test fails on a build without its patch.
++
++const dataURL = (html: string) => `data:text/html,${encodeURIComponent(html)}`;
++
++async function openWebview (hostBody: string, guestHtml: string, show = false) {
++  const w = new BrowserWindow({ show, width: 800, height: 600, webPreferences: { webviewTag: true } });
++  const attached = once(w.webContents, 'did-attach-webview') as Promise<[unknown, WebContents]>;
++  await w.loadURL(dataURL(`<body style="margin:0">${hostBody.replace('GUEST', dataURL(guestHtml))}</body>`));
++  const [, guest] = await attached;
++  if (guest.isLoading()) await once(guest, 'did-finish-load');
++  return { w, guest };
++}
++
++// Serial: the fix 2 test needs the window focus.
++describe('Erfana Surface Embed fixes', { tags: ['serial'] }, () => {
++  afterEach(closeAllWindows);
++
++  // Fix 1: surface_embed_size_the_child_to_the_untransformed_embed_box.patch
++  it('lays out a scaled <webview> guest at the untransformed element size', async () => {
++    const { guest } = await openWebview(
++      '<webview style="width:400px;height:300px;transform:scale(0.5);transform-origin:0 0" src="GUEST"></webview>',
++      '<body>guest</body>'
++    );
++    const size = () => guest.executeJavaScript('[innerWidth, innerHeight]') as Promise<number[]>;
++    await waitUntil(async () => (await size()).join() === '400,300', { timeout: 5000 }).catch(() => {});
++    // Without the patch the guest is laid out at the transformed box, 200 x 150.
++    expect(await size()).toEqual([400, 300]);
++  });
++
++  // Fix 2: surface_embed_return_focus_to_the_parent_when_the_embed_element_blurs.patch
++  it('returns focus to the embedder when script moves focus off the <webview>', async () => {
++    const { w, guest } = await openWebview(
++      '<input id="a"><webview id="wv" style="width:300px;height:200px" src="GUEST"></webview>',
++      '<input id="g">',
++      true
++    );
++    w.focus();
++    await w.webContents.executeJavaScript("document.getElementById('wv').focus()");
++    await waitUntil(() => guest.executeJavaScript('document.hasFocus()'));
++    // No click and no Tab: Blink sends no FrameFocused for the embedder's main frame.
++    await w.webContents.executeJavaScript("document.getElementById('a').focus()");
++    // Without the patch the guest stays the focused WebContents.
++    await waitUntil(async () => !(await guest.executeJavaScript('document.hasFocus()')), { timeout: 5000 }).catch(() => {});
++    expect(await guest.executeJavaScript('document.hasFocus()')).toBe(false);
++    expect(await w.webContents.executeJavaScript('[document.hasFocus(), document.activeElement.id]')).toEqual([true, 'a']);
++  });
++
++  // Fix 4: feat_overlay_persistent_outline.patch
++  it('tracks persistent outlines through Overlay.setPersistentOutline without touching the page', async () => {
++    const { guest } = await openWebview(
++      '<webview style="width:400px;height:300px" src="GUEST"></webview>',
++      '<div id="t" style="width:100px;height:50px">a</div><div id="u" style="width:60px;height:20px">b</div>'
++    );
++    const dbg = guest.debugger;
++    dbg.attach();
++    const before = await guest.executeJavaScript('document.querySelectorAll("*").length');
++    const { root } = await dbg.sendCommand('DOM.getDocument');
++    const node = async (selector: string) => (await dbg.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector })).nodeId;
++    const outlines = async () => (await dbg.sendCommand('Overlay.getPersistentOutlinesForTest')).outlines as { outlineId: string, rects: unknown[] }[];
++    const red = { color: { r: 255, g: 0, b: 0, a: 1 } };
++
++    // Without the patch Overlay has no such command and sendCommand rejects.
++    await dbg.sendCommand('Overlay.setPersistentOutline', { outlineId: 'hover', nodeId: await node('#t'), style: red });
++    await dbg.sendCommand('Overlay.setPersistentOutline', { outlineId: 'selected', nodeId: await node('#u'), style: red });
++    expect((await outlines()).map(o => o.outlineId)).toEqual(['hover', 'selected']);
++    const rects = async (id: string) => (await outlines()).find(o => o.outlineId === id)!.rects;
++    expect((await rects('hover')).length).toBeGreaterThan(0);
++    expect((await rects('selected')).length).toBeGreaterThan(0);
++    expect(await rects('hover')).not.toEqual(await rects('selected'));
++
++    // Setting an id again replaces that outline.
++    await dbg.sendCommand('Overlay.setPersistentOutline', { outlineId: 'hover', nodeId: await node('#u'), style: red });
++    expect((await outlines()).length).toBe(2);
++    expect(await rects('hover')).toEqual(await rects('selected'));
++
++    expect(await guest.executeJavaScript('document.querySelectorAll("*").length')).toBe(before);
++    await dbg.sendCommand('Overlay.clearPersistentOutlines', {});
++    expect(await outlines()).toEqual([]);
++    dbg.detach();
++  });
++
++  // Fix 5: surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch
++  it('keeps touch emulation of a <webview> guest out of the embedder', async () => {
++    const log = "<script>window.ev=[];for(const t of ['mousedown','touchstart'])addEventListener(t,()=>ev.push(t),true)</script>";
++    const { w, guest } = await openWebview(
++      `${log}<div style="width:200px;height:100px">host</div><webview style="width:300px;height:200px" src="GUEST"></webview>`,
++      `<body style="margin:0;height:100vh">${log}</body>`
++    );
++    const dbg = guest.debugger;
++    dbg.attach();
++    await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
++    await dbg.sendCommand('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
++
++    // A mouse press on the embedder's own content stays a mouse press there.
++    w.webContents.sendInputEvent({ type: 'mouseDown', x: 50, y: 50, button: 'left', clickCount: 1 });
++    w.webContents.sendInputEvent({ type: 'mouseUp', x: 50, y: 50, button: 'left', clickCount: 1 });
++    await waitUntil(async () => (await w.webContents.executeJavaScript('ev.length')) > 0);
++    // Without the patch the embedder's mouse goes through the guest's touch emulator.
++    expect(await w.webContents.executeJavaScript('ev')).toEqual(['mousedown']);
++
++    // A press on the guest is still turned into touch.
++    guest.sendInputEvent({ type: 'mouseDown', x: 20, y: 20, button: 'left', clickCount: 1 });
++    guest.sendInputEvent({ type: 'mouseUp', x: 20, y: 20, button: 'left', clickCount: 1 });
++    await waitUntil(async () => (await guest.executeJavaScript('ev')).includes('touchstart'));
++    dbg.detach();
++  });
++});

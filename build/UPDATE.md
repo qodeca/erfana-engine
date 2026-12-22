@@ -20,7 +20,10 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | `STEP\|erfana-fix-3…\|FAILED` | Re-make `series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` against the new code |
 | `STEP\|erfana-fix-6…\|FAILED` | Re-make `series/electron/erfana-fix-6-webview-fullscreen-mirror.diff` against the new code (drop it if upstream's `<webview>` mirrors guest fullscreen itself and `spec/webview.spec.ts` "should make parent frame element fullscreen too" passes without it) |
 | `STEP\|erfana-fix-7…\|FAILED` | Re-make `series/electron/erfana-fix-7-fullscreen-resync-after-transition.diff` against the new code |
-| `RESULT\|<patch>\|FAILED` with `No such file or directory` | First look for a `Chromium <ver> has no <file>` line in the output: then upstream moved or deleted the file, see that row. Without such a line, `tools/chromium-patch-files.txt` does not list a file the patch changes, so the check did not download it: compare the patch's files with the list (the output names at most 4), add the missing ones and run the check again. **Known failure:** `erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` fails this way on every ref until [issue #13](https://github.com/qodeca/erfana-engine/issues/13) is fixed, so the check says nothing about that patch |
+| `STEP\|erfana-fix-9…\|FAILED` | Re-make `series/electron/erfana-fix-9-webview-attach-specs.diff` against the new specs |
+| `STEP\|stale-specs\|FAILED` | An upstream spec still calls the removed `attachToIframe`: rewrite it in the fix 9 diff |
+| `STEP\|erfana-tests-surface-embed-fixes\|FAILED` | Re-make `series/electron/erfana-tests-surface-embed-fixes.diff` (it adds one new spec file) |
+| `RESULT\|<patch>\|FAILED` with `No such file or directory` | First look for a `Chromium <ver> has no <file>` line in the output: then upstream moved or deleted the file, see that row. Without such a line, `tools/chromium-patch-files.txt` does not list a file the patch changes, so the check did not download it: compare the patch's files with the list (the output names at most 4), add the missing ones and run the check again. |
 | `RESULT\|<patch>\|FAILED` with any other error (Chromium side) | Refresh that file in `series/chromium/` against the new Chromium: fix the hunk, keep **minimal context** (1 line each side) in sorted lists such as `build.gni` – Electron's "minimizing patch shear" advice. Keep the `From: Qodeca <noreply@qodeca.com>` header |
 | `upstream now has <file>, which our patch creates` / `Chromium <ver> has no <file>` | Upstream moved or added the file: re-target the patch; update `tools/chromium-patch-files.txt` |
 | `RESULT\|tolerate_a_stale_content_id…\|FAILED` | This patch is not in `series/chromium/`, because Chromium has the fix itself. The check no longer finds that fix: re-add the patch from `series/orig-155/`, or check the Chromium code by hand |
@@ -29,7 +32,7 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | A patch is no longer needed (upstream fixed it) | Remove it from `series/chromium/order.txt` and say why in the commit message, as was done for `tolerate_a_stale_content_id…` |
 | Chromium removed or reshaped Surface Embed / GuestContents | Not a refresh – stop and tell the owner (stock-Electron fallback) |
 
-A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes (until issue #13 is fixed: until the known failure above is the only one), then commit (`fix:` / `chore:`) and open a pull request. The build uses the commit that is merged into `main`.
+A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes, then commit (`fix:` / `chore:`) and open a pull request. The build uses the commit that is merged into `main`.
 
 ## 3. Build, test, release
 

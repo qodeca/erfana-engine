@@ -16,6 +16,11 @@ content/browser/renderer_host/input/touch_emulator_impl.cc
 content/browser/renderer_host/input/touch_emulator_impl.h
 content/browser/renderer_host/render_widget_host_impl.cc
 content/browser/surface_embed/surface_embed_connector_impl_browsertest.cc
+third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+third_party/blink/renderer/core/frame/web_remote_frame_impl.cc
+third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs-expected.txt
+third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
 # Files our patches create; they must NOT exist upstream (a 404 is the pass).
 ?third_party/blink/renderer/core/inspector/inspector_persistent_outline.cc
 ?third_party/blink/renderer/core/inspector/inspector_persistent_outline.h

@@ -8,7 +8,7 @@ erfana-engine is our own build of Electron. It lets a web page sit inside Erfana
 
 The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can start to integrate it now**, on the beta.6 test builds: Erfana's Linux tests already run on them. **The 6 items below are needed before we ship it to users.**
 
-**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. `tools/port-check.sh v46.0.0-beta.7` shows that all our fixes apply to it without changes, except one that the check cannot test yet: `erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` ([issue #13](https://github.com/qodeca/erfana-engine/issues/13)), so the check ends with FAIL. beta.7 uses the same Chromium version as beta.6 (160.0.8195.45), and our builds since `v46.0.0-beta.6-erfana.1` contain that patch, so we expect it to apply.
+**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
 
 **When it is done:** all 6 items are finished, and one signed beta.7 build from the main branch is the normal release for all 3 systems.
 
@@ -53,8 +53,8 @@ macOS only:
 ### Set 3 – Linux
 
 Shared work that only this machine can do:
-- [ ] Upload the existing engine tests: 3 commits and 2 changed patch files (4).
-- [ ] Put the repairs of Electron's old test helpers into the repo (4). **These two come first, because the Mac needs them for item 1.**
+- [x] Upload the existing engine tests: 3 commits and 2 changed patch files (4).
+- [x] Put the repairs of Electron's old test helpers into the repo (4). **These two come first, because the Mac needs them for item 1.**
 - [ ] Repair the 1 outline test that has a mistake of its own (4).
 - [ ] Find the cause of the "race20" failure (3).
 - [ ] Run all tests of our own fixes on the finished code (1, 2, 4).
@@ -104,9 +104,9 @@ Most tests are already written. This item uploads them, repairs a few and adds o
 | Embedded pages in phone mode | In the repo |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** branch `test/e4-series-tests` on Linux holds 3 commits that are not uploaded and 2 changed patch files.
+- **Upload:** done with the pull request of branch `test/e4-series-tests`. It also holds the helper repairs. The table above shows the state before it.
 - **Repair:**
-  - Linux repaired some of Electron's old test helpers. The last repairs exist only in its build folder. Without them, no other machine can build the tests.
+  - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`.
   - The outline test `NodeInASameProcessIframe` crashes because of a mistake in the test.
 - **Write new:** one test that checks that the outline moves with its element when the page scrolls. The test for full screen after a click belongs to item 2.
 - **Not needed:** new engine tests for the 2 older full screen fixes.
@@ -144,4 +144,3 @@ Most tests are already written. This item uploads them, repairs a few and adds o
 ## Small cleanup
 
 - Engine issue #2 (embedded pages shrink in phone and tablet mode) can be closed. The fix is in the engine, and its tests passed on all 3 systems.
-- Engine issue #13: add the missing file names to `tools/chromium-patch-files.txt`, so that `tools/port-check.sh v46.0.0-beta.7` can test all our patches.

@@ -125,7 +125,7 @@ Not checkable without a build:
 
 Known gaps, not fixed here:
 
-- **Two test files still call the removed `attachToIframe`**: `spec/api-web-contents-view.spec.ts` and `spec/cpp-heap.spec.ts`. The PR itself leaves them that way. The app builds; those tests (and the test type-check) will fail until they are rewritten or removed.
+- **Two test files still call the removed `attachToIframe`**: `spec/api-web-contents-view.spec.ts` and `spec/cpp-heap.spec.ts`. The PR itself leaves them that way. Erfana fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) rewrites the three tests to attach the guest through a `<webview>` element, and `tools/port.sh` stops when a spec still calls `attachToIframe` after it.
 - **Version text and the tag.** Electron takes its version from the nearest git tag unless told otherwise. With the tag `v46.0.0-beta.5-erfana.1` on the branch, a build would call itself `46.0.0-beta.5-erfana.1`. To keep upstream's exact text, set `override_electron_version = "46.0.0-beta.5"` in the build's `args.gn` (Electron's own switch for this). No file in the repo was changed for versioning.
 - **Electron 46 is still in beta** (`v46.0.0-beta.5`, 2026-12-16; no stable tag yet). When `v46.0.0` ships, run `./port-check.sh v46.0.0` and rebuild the branch from that tag; the tag pattern then becomes `v46.0.x-erfana.N`.
 
@@ -292,9 +292,9 @@ Not verified: Linux and Windows runs of the fullscreen specs (the non-macOS vari
 
 **Fix.** `port.sh` always unpacks the bundle (`git bundle unbundle`; `git fetch <bundle>` skips objects whose tip is already known), stops on any cherry-pick error other than a conflict, runs git with rerere off and a fixed conflict style, passes commit messages on stdin (the git-dir path broke `commit -F` under MSYS on Windows), and its sanity grep also rejects `OuterFrame`, `attached_guest` and `GetOuterDelegateFrameTreeNodeId`. The resolvers read and write UTF-8 with no newline translation, and `resolve_56291.py` fails if #56291 is present without a conflict block. Two more fresh clones passed on the first run; resulting trees: 46-x-y `ecc4ddd701` (same as the earlier passing runs), main `c2fa0af34a` → `64aa58c58f`, `v46.0.0-beta.6` → `c183e90c11` (same as before the fix).
 
-## Update 2026-12-22 – two later additions to the series
+## Update 2026-12-22 – later additions to the series
 
-Both were added on 2026-12-21, after the updates above.
+The first two were added on 2026-12-21, after the updates above.
 
 | Addition | What it fixes | First release with it |
 |---|---|---|
@@ -312,8 +312,10 @@ Both were added on 2026-12-21, after the updates above.
 | 5 | `chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch` | Keeps touch emulation inside the embedded page |
 | 6 | `electron/erfana-fix-6-webview-fullscreen-mirror.diff` | Makes the `<webview>` element fullscreen with its guest |
 | 7 | `electron/erfana-fix-7-fullscreen-resync-after-transition.diff` | See above |
+| 9 | `electron/erfana-fix-9-webview-attach-specs.diff` | Tests only: rewrites the specs that called the removed `attachToIframe` |
+| No number | `electron/erfana-tests-surface-embed-fixes.diff` | Tests only: specs for Chromium fixes 1, 2, 4 and 5 |
 | No number | `chromium/erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` | See above |
 
-`tools/port.sh` applies fix 7 right after fix 6 (`STEP|erfana-fix-7-fullscreen-resync`). The series is now 10 commits.
+`tools/port.sh` applies fix 7 right after fix 6 (`STEP|erfana-fix-7-fullscreen-resync`). Fix 9 and our own specs come after it. The series is now 12 commits. `chromium/testing/` holds a patch for Testing builds only; it is not part of the series ([BUILD.md § 5](../build/BUILD.md#5-test-gates)).
 
-**Port check.** `tools/port-check.sh v46.0.0-beta.7` (Chromium 160.0.8195.45, 2026-12-22): the Electron side and the other four Chromium patches apply. The new Chromium patch reports `FAILED … No such file or directory`, because `tools/chromium-patch-files.txt` does not list its five files. This is a gap in the check, not a conflict ([issue #13](https://github.com/qodeca/erfana-engine/issues/13)).
+**Port check.** `tools/port-check.sh v46.0.0-beta.7` (Chromium 160.0.8195.45, 2026-12-22): PASS. All five Chromium patches apply.
