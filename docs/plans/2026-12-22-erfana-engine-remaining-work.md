@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status: item 4 is partly done (pull request #17); the other items have not started. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the freeze and the publishing. Open: the Linux work, the Windows step for the crash files, and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -19,7 +19,7 @@ The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana c
 | 1 | Fix the Select outline | Select mode: the outline stays on the element when the page scrolls | Must |
 | 2 | Full screen only after a click | A site's full-screen button works, but a page cannot go full screen by itself | Must |
 | 3 | Find the cause of the "race20" failure | Not known yet. It belongs to the phone and tablet touch fix | Must |
-| 4 | Finish the engine tests: repair one outline test and write one new test (the others are on the main branch) | Proof that our fixes work, for this build and every later one | Must |
+| 4 | Finish the engine tests: repair one outline test | Proof that our fixes work, for this build and every later one | Must |
 | 5 | Keep the crash files of the final build, and prove once that they work | We can find the place in the code when Erfana crashes for a user | Must |
 | 6 | Make and publish one final build | Erfana can ship with our engine | Must |
 
@@ -30,14 +30,14 @@ There are 3 sets. The Mac takes the shared work, except the part that only the L
 ### Set 1 – Mac: shared work and macOS
 
 Shared work:
-- [ ] Fix the Select outline (1).
-- [ ] Write the patch for full screen only after a click (2).
-- [ ] Write the test that checks that the outline moves when the page scrolls, together with the outline fix (1, 4).
-- [ ] Write the test for full screen only after a click, together with its patch (2).
+- [x] Fix the Select outline (1).
+- [x] Write the patch for full screen only after a click (2).
+- [x] Write the test that checks that the outline moves when the page scrolls, together with the outline fix (1, 4).
+- [x] Write the test for full screen only after a click, together with its patch (2).
 - [x] Merge the engine tests from Linux into the main branch (4).
-- [ ] Add one step to the macOS and Linux build scripts: pack the crash files and copy them out of the build folder (5).
-- [ ] Write in `build/BUILD.md` where the files are and how to read a crash report (5).
-- [ ] Choose the `erfana.<n>` number of the final build and freeze the code (6).
+- [x] Add one step to the macOS and Linux build scripts: pack the crash files and copy them out of the build folder (5).
+- [x] Write in `build/BUILD.md` where the files are and how to read a crash report (5).
+- [ ] Choose the `erfana.<n>` number of the final build and freeze the code (6). Suggested: `v46.0.0-beta.7-erfana.1`, the first number for a new Electron version (`erfana.0` was a Linux test build).
 - [ ] Publish the test build with its source code. After Erfana's checks and the owner's yes, make it the normal release (6).
 
 macOS only:
@@ -78,12 +78,15 @@ Linux only:
 - **Problem:** for an ordinary page element, the outline can be drawn relative to the whole page, not to the area that scrolls. Then it does not move with the element, and it is not cut off at the edge of that area.
 - **Evidence:** 11 of 13 tests of this patch crash in the test build. 10 crash because of this bug and 1 because of a mistake in the test. Nobody has seen the wrong outline in Erfana itself yet.
 - **Where:** `series/chromium/feat_overlay_persistent_outline.patch`.
-- **Fix that Linux proposed:** make Chromium keep the paint position of every outlined element, as it already does for the tap highlight.
+- **Confirmed on the Mac (2026-12-23):** 11 of 13 tests crash before the fix, 10 because of this bug. An ordinary element has no paint position of its own.
+- **Fix, as Linux proposed (done):** Chromium keeps the paint position of every outlined element, as it already does for the tap highlight. 12 of the 13 tests and 3 new ones pass on macOS. The 13th is `NodeInASameProcessIframe` (item 4, Linux).
+- **Shown in a test app, not in Erfana:** `surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/` has pictures from before and after.
 - **Done when:** all 13 tests and the new scroll test (item 4) pass, and the outline follows an element in a scrolling area in Erfana.
 
 ### 2. Full screen only after a click
 - **Problem:** Electron 46 blocks a site's full-screen button unless Erfana also lets pages go full screen with no click. Erfana allows that today, and the owner accepted it for now.
-- **Where:** engine issue #1. No patch exists yet.
+- **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too.
+- **Where:** engine issue #1. The patch is `series/electron/erfana-fix-10-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
 ### 3. Find the cause of the "race20" failure
@@ -93,28 +96,29 @@ Linux only:
 
 ### 4. Finish the engine tests
 
-Most tests are written and on the main branch. What is left: repair one outline test and write one new test.
+Most tests are written and on the main branch. What is left: repair one outline test.
 
 | Our fix | Test today |
 |---|---|
 | Page size, keyboard focus | In the repo; they pass on Linux |
-| Select outline | 13 tests in the repo, and 11 of them crash (see item 1). One more test is in the repo and passes on Linux; it checks setting, replacing and clearing outlines, not scrolling |
+| Select outline | 16 tests in the repo; 15 pass on macOS and 1 crashes because of its own mistake. 3 of them check scrolling and the paint position. One more test is in the repo and passes on Linux; it checks setting, replacing and clearing outlines, not scrolling |
 | Touch in phone mode | Two tests in the repo; they pass on Linux |
 | Page closes when Erfana reloads | In the repo |
 | Embedded pages in phone mode | In the repo |
+| Full screen after a click | One spec file in the repo, with 2 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
 - **Upload:** done in pull request #17, with the helper repairs. The new tests have not run on macOS or Windows yet; they first run there in the build checks of the final build (item 6).
 - **Repair:**
-  - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`.
+  - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - The outline test `NodeInASameProcessIframe` crashes because of a mistake in the test.
-- **Write new:** one test that checks that the outline moves with its element when the page scrolls. The test for full screen after a click belongs to item 2.
+- **Write new:** done, `inspector_persistent_outline_scroll_test.cc` and `spec/erfana-fullscreen-activation.spec.ts`.
 - **Not needed:** new engine tests for the 2 older full screen fixes.
 - **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux.
 
 ### 5. Keep the crash files of the final build
 - **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them, and no step in our build scripts keeps them.
-- **What we have:** the macOS build already makes these files (`out/Release/breakpad_symbols`, 2.1 GB before packing). Electron has a script that packs them, `script/zip-symbols.py`. We have not run it. Nobody has checked the Windows and Linux build folders for the files yet.
+- **What we have:** the macOS and Linux scripts pack and keep the files (`build/BUILD.md` § 8). On macOS a crash on purpose of the beta.6 build was read with them and names the function. The Linux step has not run yet. Nobody has checked the Windows and Linux build folders for the files yet.
 - **Work, and nothing more:**
   1. **Keep:** after the build, the build script packs the files and copies them to a folder for that version, outside the build folder. Each machine keeps the files of its own system.
   2. **Prove:** each machine crashes its finished build once on purpose and reads the report with the kept files.
@@ -136,10 +140,9 @@ Most tests are written and on the main branch. What is left: repair one outline 
 ## Risks
 
 - **"race20" has no known cause.** The work can grow.
-- **The Mac has no engine test build yet.** The outline fix (1) needs one, or Linux must run its tests after each change.
 - **We ship a beta.** Bugs and security holes that Electron fixes later stay with users until we make a new build. After the first release, compare our version with the newest Electron 46 before each Erfana release.
 - **The main part of the engine is an unfinished Electron change** (electron/electron #54314, a draft with no update since 24 September 2026). We must fix its bugs and move it to new versions ourselves.
-- **Items 1, 3 and 4 rest on reports from the Linux machine.** Nobody has repeated those tests.
+- **Item 3 rests on reports from the Linux machine.** Nobody has repeated that test. The outline and touch tests ran on the Mac too.
 
 ## Small cleanup
 
