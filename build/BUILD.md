@@ -158,7 +158,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
   New-Item -ItemType Directory -Force .local\keys | Out-Null
   minisign -G -W -p build\keys\windows-x64.pub -s .local\keys\erfana-electron-windows-x64.key
   ```
-  The agent commits only the `.pub` on its `reports/<platform>-<tag>` branch (never `main`) and reports the secret key's path so the owner can store it in 1Password. The coordinator merges the new `.pub` into `main` ([COORDINATOR.md](COORDINATOR.md) § 2). Until then the file stays untracked in that clone, which the scripts accept.
+  The agent commits only the `.pub` on its `reports/<platform>-<tag>` branch (never `main`) and reports the secret key's path so the owner can store it in 1Password. The owner merges the new `.pub` into `main` ([RELEASE.md](RELEASE.md) § 2). Until then the file stays untracked in that clone, which the scripts accept.
 - A lost or leaked key is replaced the same way: a new pair on that machine, the new `.pub` through a reports branch, and the next `REV` signed with it.
 
 ## 5. Test gates
@@ -168,8 +168,10 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
 | G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed | M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
-| G3 | Surface Embed probe | Manual, macOS: `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header) | Report it; no automatic gate yet |
+| G3 | Surface Embed probe | macOS: manual, `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header). Windows: automatic in the test step, `build\g3-windows.ps1` (below) | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | Erfana's CI, after the release exists | Not part of this runbook |
+
+**G3 on Windows.** `build-windows.ps1`'s test step runs `build\g3-windows.ps1 -Electron out\Release\electron.exe -Out <logs>\g3` (skip it with `-SkipG3`; `-SkipTests` skips it too). It runs the macOS steps of `fixes/retest/run.sh` plus checks 11 (accessibility tree) and S (native `<select>` popup), each in a fresh probe process, and writes `g3-summary.txt` and `g3-summary.json` (one line per check: ok, ERROR or SKIPPED) into `tests.txt`. PASS means every step finished and no check reported ERROR; it does not compare values – read the result files for that, as on macOS. Real keys, the foreground window, screen grabs and the UI Automation tree come from one helper process, `probe-app-fixed\win\probe-input.ps1`, which sends keys only while the probe owns the foreground. **It needs a visible, unlocked desktop:** a disconnected Remote Desktop session occludes every window, Chromium then draws no frames, and the own engine's `<webview>` never attaches (stock Electron attaches anyway; it attaches within ~30 ms once the window is shown – probe check H). The script refuses such a session with `NOT RUN`. A build over Remote Desktop that is left disconnected therefore records `NOT RUN`; run `g3-windows.ps1` again from a connected session, or on a VM's console desktop.
 
 **How G1 runs, and why.** The spec run gets `CI=1` on all three platforms, so Electron's own CI skip rules apply (for example specs guarded by `hasCapturableScreen()`); without it a spec can run on a host it was never meant for and fail for reasons unrelated to our build. On Linux the run is wrapped in `env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`: this keeps Electron off the live desktop (a run from a GNOME Wayland session drew on the real desktop instead of Xvfb; unsetting `WAYLAND_DISPLAY` alone is not enough, because with `XDG_SESSION_TYPE=wayland` Chromium still finds the default `wayland-0` socket – check that `test.log` has no `--ozone-platform=wayland` line), and the screen matches Electron CI (`pipeline-segment-electron-test.yml`) – Fedora's `xvfb-run` otherwise starts a 640x480x24 screen. The G1 summary parser has a self-test: `bash build/tests/run.sh` (it also checks the PowerShell copy when `pwsh` is installed).
 
@@ -201,7 +203,7 @@ cd <clone folder>
 pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1    # builds in C:\b (§ 3 Windows, long paths)
 ```
 
-Useful options: `--no-upload` (build and test only), `--from build` (resume after a fix), `--only publish` (re-publish an existing build), `--skip-tests`. A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it.
+Useful options: `--no-upload` (build and test only), `--from build` (resume after a fix), `--only publish` (re-publish an existing build), `--skip-tests` (`-SkipG3` on Windows skips only G3). A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it.
 
 | Option (Windows) | What it does |
 |---|---|
@@ -234,7 +236,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 - The release is created as a **pre-release**, tagged at the commit of this repository the build used – so that commit must be pushed first (the script checks).
 - A machine uploads only its own platform's files (`--clobber` replaces only its own earlier upload of the same name). It never deletes assets and never replaces another platform's file; `node-v<ver>-headers.tar.gz` is uploaded only if missing.
 - Each machine uploads only `SHASUMS256-<platform>.txt` and its `.minisig` for its own files (format `<sha256> *<file>`, as Electron's `SHASUMS256.txt`). There is no shared, merged checksum file, so machines finishing at the same moment cannot overwrite each other. A re-publish from the same machine replaces only its own checksum file.
-- Clearing the pre-release flag is the owner's call after Erfana's own gates pass ([COORDINATOR.md](COORDINATOR.md)).
+- Clearing the pre-release flag is the owner's call after Erfana's own gates pass ([RELEASE.md](RELEASE.md)).
 
 ## 7. When something fails
 

@@ -13,7 +13,8 @@ want_names=$'spec/chromium.spec.ts > navigator.usb > supports device.forget()\ns
 
 # A failing run: counts from the "Tests" summary line, names from the FAIL lines (with and without |project|,
 # colour codes stripped, each once).
-tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
+T="$HERE/../../.local/tmp"; mkdir -p "$T"; T="$(cd "$T" && pwd)"   # temporary files stay in .local/ (CLAUDE.md)
+tmp="$(mktemp "$T/g1.XXXXXX")"; trap 'rm -f "$tmp"' EXIT
 sed $'s/^ FAIL  |parallel|/ \x1b[31mFAIL\x1b[39m  |parallel|/' "$HERE/g1-vitest-fail.log" > "$tmp"
 g1_summary "$tmp"
 check "sh fail: failed count" "$G1_FAILED" 2
@@ -53,7 +54,7 @@ fi
 # Every guard is called on a fixture built to fail it; the test passes when the guard stops with its message.
 # Nothing here touches GitHub or a real build root: git remotes are local bare repositories, gh and e are stubs.
 fails=0
-W="$(mktemp -d)"; trap 'rm -f "$tmp"; rm -rf "$W"' EXIT
+W="$(mktemp -d "$T/guards.XXXXXX")"; trap 'rm -f "$tmp"; rm -rf "$W"' EXIT
 LOGDIR="$W/logs"; STATE="$W/state"; ROOT="$W/root"; BT="$W/bt"; OUT="$ROOT/electron/src/out/Release"
 mkdir -p "$LOGDIR" "$STATE" "$ROOT" "$BT/configs" "$OUT"
 PLAT=test; ARCH=x64; REV=0; VERSION=1.2.3

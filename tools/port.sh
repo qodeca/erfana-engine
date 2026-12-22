@@ -1,8 +1,8 @@
 #!/bin/bash
 # Apply Erfana's Electron patch series on top of the commit checked out in a
-# work tree. Deterministic: the same steps build the erfana/* branches and run
+# checkout. Deterministic: the same steps build the erfana/* branches and run
 # the canary (port-check.sh).
-#   port.sh <worktree-dir>
+#   port.sh <checkout-dir>
 # Prints "STEP|<name>|<status>|<detail>" lines; exit 1 on the first failure.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +16,7 @@ g() { git -C "$wt" -c user.name=Qodeca -c user.email=noreply@qodeca.com -c commi
   -c rerere.enabled=false -c rerere.autoUpdate=false -c merge.conflictStyle=merge -c core.autocrlf=false "$@"; }
 die() { echo "STEP|$1|FAILED|$2"; exit 1; }
 base="$(g rev-parse HEAD)"
-mkdir -p "$here/scratch"
+mkdir -p "$here/.local/scratch"
 # The PR commits are pinned in series/electron/pr54314.bundle (it needs the PR's
 # base commit, which every full electron/electron clone has). Fall back to the
 # PR ref on GitHub if the bundle cannot be read.
@@ -110,7 +110,7 @@ stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '
 
 # --- Erfana fix 3 (Electron side) --------------------------------------------
 fix3="$here/series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff"
-if g apply --3way --index "$fix3" >/dev/null 2>"$here/scratch/fix3.err"; then
+if g apply --3way --index "$fix3" >/dev/null 2>"$here/.local/scratch/fix3.err"; then
   g commit -q --no-verify -m "fix: destroy <webview> guests when their embedder document is replaced
 
 A guest is now a browser-owned WebContents, not an inner WebContents that
@@ -123,12 +123,12 @@ replaced document.
 Erfana fix 3 on top of electron/electron#54314." || die fix3 "commit failed"
   echo "STEP|erfana-fix-3-guest-lifetime|OK|applied"
 else
-  die erfana-fix-3-guest-lifetime "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix3.err" | tr '\n' ';')"
+  die erfana-fix-3-guest-lifetime "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix3.err" | tr '\n' ';')"
 fi
 
 # --- Erfana fix 6 (Electron side) --------------------------------------------
 fix6="$here/series/electron/erfana-fix-6-webview-fullscreen-mirror.diff"
-if g apply --3way --index "$fix6" >/dev/null 2>"$here/scratch/fix6.err"; then
+if g apply --3way --index "$fix6" >/dev/null 2>"$here/.local/scratch/fix6.err"; then
   g commit -q --no-verify -m "fix: make the <webview> element fullscreen when its guest goes fullscreen
 
 The <webview> element mirrors guest fullscreen by calling requestFullscreen()
@@ -146,12 +146,12 @@ frame of an inner WebContents.
 Erfana fix 6 on top of electron/electron#54314." || die fix6 "commit failed"
   echo "STEP|erfana-fix-6-webview-fullscreen|OK|applied"
 else
-  die erfana-fix-6-webview-fullscreen "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix6.err" | tr '\n' ';')"
+  die erfana-fix-6-webview-fullscreen "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix6.err" | tr '\n' ';')"
 fi
 
 # --- Erfana fix 7 (Electron side) --------------------------------------------
 fix7="$here/series/electron/erfana-fix-7-fullscreen-resync-after-transition.diff"
-if g apply --3way --index "$fix7" >/dev/null 2>"$here/scratch/fix7.err"; then
+if g apply --3way --index "$fix7" >/dev/null 2>"$here/.local/scratch/fix7.err"; then
   g commit -q --no-verify -m "fix: re-send the fullscreen state when a macOS fullscreen transition ends
 
 While the native fullscreen animation runs, IsFullscreenForTabOrPending()
@@ -167,7 +167,7 @@ properties of the window's WebContents and of its <webview> guests.
 Erfana fix 7 on top of electron/electron#54314." || die fix7 "commit failed"
   echo "STEP|erfana-fix-7-fullscreen-resync|OK|applied"
 else
-  die erfana-fix-7-fullscreen-resync "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix7.err" | tr '\n' ';')"
+  die erfana-fix-7-fullscreen-resync "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix7.err" | tr '\n' ';')"
 fi
 
 # --- Erfana fix 9 (Electron specs) --------------------------------------------

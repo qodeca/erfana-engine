@@ -4,9 +4,9 @@ Paste everything below the line into a fresh Claude Code session on the macOS ar
 
 ---
 
-You are building one platform (macos-arm64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. A coordinator session on another machine verifies your result; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
+You are building one platform (macos-arm64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. The owner coordinates the work and has your result verified on another machine; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
 
-**Parameters** (the coordinator may change these before sending):
+**Parameters** (the owner may change these before sending):
 - `REF=v46.0.0-beta.5` – Electron tag to build on
 - `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.5-erfana.1`
 - `PLATFORM=macos-arm64`
@@ -57,13 +57,28 @@ nohup build/build-macos.sh --ref "$REF" --rev "$REV" > .local/run-$REV.out 2>&1 
 echo $! > .local/run-$REV.pid
 ```
 It runs preflight → tools → checkout → init → sync → build → package → test → publish (BUILD.md § 1), stops at the first failure, and writes `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `--from <step>` – never wipe the root.
-- Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the coordinator decides.
+- Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
 - The publish step uploads only this platform's files plus `SHASUMS256-macos-arm64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/macos-arm64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
 - macOS G1 needs a logged-in desktop session (windows open briefly). Keep the Mac awake (`caffeinate -dimsu -w <pid> &`).
 - If the owner asks for it: run the manual G3 probe, `surface-embed-pr54314/fixes/retest/run.sh`, against the built `<root>/electron/src/out/Release/Electron.app` and add its summary to the report.
 
 ## 6. Report
-Write the report below, print it as your final message, and also commit it as `build/reports/macos-arm64-<TAG>.md` on a branch `reports/macos-arm64-<TAG>` based on `origin/main` (if the branch already exists, fetch it and add a commit). Do it in a separate worktree so your build clone stays on `main`: `git fetch origin`, then `git worktree add .local/report-wt -B reports/macos-arm64-<TAG> origin/main` (or the existing `origin/reports/macos-arm64-<TAG>`), write the report file there, and – only if you created a key pair in § 4 – copy `build/keys/macos-arm64.pub` (the `.pub` only) into the worktree's `build/keys/`. Stage them with `git -C .local/report-wt add build/reports/macos-arm64-<TAG>.md` (plus `build/keys/macos-arm64.pub` if new). Before committing, run `git -C .local/report-wt status --short` and check it lists only the report and, if new, `build/keys/macos-arm64.pub` – never a `.key` file. Commit as `git -C .local/report-wt -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report macos-arm64 <TAG>"` and push with `git -C .local/report-wt push origin reports/macos-arm64-<TAG>` (plain push, no `-f`). Never push `main`. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+Write the report below and print it as your final message. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+
+Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
+
+1. Save the report as `.local/report.md`. If you created a key pair in § 4, run `mv build/keys/macos-arm64.pub .local/macos-arm64.pub` (the `.pub` only). It must not stay untracked in the tree, or the branch switch can fail.
+2. Switch to the report branch:
+   - First report for this tag: `git fetch origin && git switch --no-track -C reports/macos-arm64-<TAG> origin/main`
+   - `origin/reports/macos-arm64-<TAG>` exists and its pull request is open: `git fetch origin && git switch -C reports/macos-arm64-<TAG> origin/reports/macos-arm64-<TAG>`
+3. `cp .local/report.md build/reports/macos-arm64-<TAG>.md`, and if the key is new `cp .local/macos-arm64.pub build/keys/macos-arm64.pub`.
+4. `git add build/reports/macos-arm64-<TAG>.md` (plus `build/keys/macos-arm64.pub` if new).
+5. Regenerate the manifest, with its three header lines kept: `{ head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256; } > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256`
+6. `git status --short` must list only the report, `MANIFEST.sha256` and, if new, `build/keys/macos-arm64.pub` – never a `.key` file.
+7. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report macos-arm64 <TAG>"`
+8. `git push origin reports/macos-arm64-<TAG>` (plain push, no `-f`).
+9. If no pull request is open for the branch (`gh pr list --head reports/macos-arm64-<TAG>` prints nothing): `gh pr create --base main --head reports/macos-arm64-<TAG> --title "docs: build report macos-arm64 <TAG>" --body-file .local/report.md`. The owner merges it.
+10. `git switch main`. If the key is new and its pull request is not merged yet, run `cp .local/macos-arm64.pub build/keys/macos-arm64.pub`, because the build scripts need it. After the merge, delete that untracked copy before `git pull`.
 
 ```
 === ERFANA-ENGINE BUILD REPORT ===
@@ -88,8 +103,8 @@ SIGNATURE: SHASUMS256-macos-arm64.txt verified with build/keys/macos-arm64.pub |
 NEW_KEY: <full path of the secret key created in § 4 – path only, never its content> | none (existing key used)
 WARNINGS: <anything odd, or none>
 ERROR: <BLOCKED only: the exact error, the step, the log path, the last 40 lines of that log>
-QUESTIONS: <for the owner/coordinator, or none; if NEW_KEY is set: "Please store the secret key at NEW_KEY in 1Password">
+QUESTIONS: <for the owner, or none; if NEW_KEY is set: "Please store the secret key at NEW_KEY in 1Password">
 === END REPORT ===
 ```
 On a blocking problem: write this same report with `STATUS: BLOCKED`, push it the same way, print it, and stop.
-If you have a `SendMessage` tool, also send the report block to the coordinator session named "restart the app when they're done"; if you do not, the pushed report is enough.
+The printed block is for the owner. Do not send it to another session.

@@ -1,11 +1,6 @@
-# Working folders made by tools/port-check.sh
-/electron/
-/scratch/
-/chromium-files/
-/electron-patches/
 # Never commit a minisign secret key or its password (each build machine keeps its own, in .local/keys/)
 *.key
 minisign*.sec
 *.password
-# Build roots (default <repo>/.local/build) and other local work
+# Build roots (default <repo>/.local/build), tools/port-check.sh folders and every other temporary file
 .local/

@@ -17,11 +17,26 @@ const save = () => fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.
 const log = (...a) => { console.log('[probe]', ...a); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, timeout = 8000, step = 25) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > timeout) return null; await sleep(step); } }
-// screencapture and osascript (System Events) exist only on macOS. Off macOS the OS-screenshot parts are skipped and
-// the checks that need osascript are not run (on Windows a screencapture spawn storm once crashed electron.exe).
+// screencapture and osascript (System Events) exist only on macOS; on Windows the helper win/probe-input.ps1 does the
+// same jobs (SendInput keys, the foreground window, screen grabs, the UI Automation tree). Elsewhere the OS-screenshot
+// parts are skipped and the checks that need them are not run (on Windows a screencapture spawn storm once crashed
+// electron.exe – the helper is one long-lived process instead).
 const IS_MAC = process.platform === 'darwin';
+const IS_WIN = process.platform === 'win32';
 const MAC_ONLY_CHECKS = new Set(['8', '8b', '11', 'S']);
-const OS_SHOT_SKIPPED = `skipped: OS screenshots need macOS screencapture (platform ${process.platform})`;
+const OS_SHOT_SKIPPED = `skipped: OS screenshots need macOS screencapture or the Windows helper (platform ${process.platform})`;
+// ---------- Windows helper (one process, one line each way) ----------
+let winHelper = null; const winQueue = []; let winBuf = '';
+function winOp(...args) {
+  if (!winHelper) {
+    winHelper = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'win', 'probe-input.ps1'), String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] });
+    winHelper.stdout.on('data', (d) => { winBuf += d; let i; while ((i = winBuf.indexOf('\n')) >= 0) { const line = winBuf.slice(0, i).trim(); winBuf = winBuf.slice(i + 1); const w = winQueue.shift(); if (w) { try { w(JSON.parse(line)); } catch { w({ err: 'bad helper line: ' + line.slice(0, 200) }); } } } });
+    winHelper.on('exit', (c) => { while (winQueue.length) winQueue.shift()({ err: 'helper exited ' + c }); winHelper = null; });
+    app.on('will-quit', () => { if (winHelper) winHelper.kill(); });
+  }
+  return new Promise((res) => { winQueue.push(res); winHelper.stdin.write(args.map(String).join('\t') + '\n'); });
+}
+const hwnd = (win) => win.getNativeWindowHandle().readBigUInt64LE(0).toString();
 const run = (cmd, args, opts = {}) => new Promise((res) => execFile(cmd, args, { timeout: 90000, maxBuffer: 64 * 1024 * 1024, ...opts }, (err, stdout, stderr) => res({ err: err ? String(err.message).slice(0, 400) : null, stdout, stderr })));
 
 // ---------- guest test page ----------
@@ -113,6 +128,8 @@ function makeWindow(cspKey = 'erfana', bounds = { x: 120, y: 90, width: 1400, he
     let ok = false;
     try { const u = new URL(params.src); ok = (u.protocol === 'http:' && u.hostname === '127.0.0.1' && String(u.port) === String(PORT)) || (u.protocol === 'https:' && (u.hostname === 'example.com' || u.hostname === arg('allow-host', ''))); } catch { ok = false; }
     if (!ok) { rec.allowed = false; e.preventDefault(); }
+    // --attach-blank=1: attach on about:blank and load the page after did-attach, as Erfana's attach guard does.
+    if (ok && arg('attach-blank', '0') === '1') { rec.blank = true; const want = params.src; params.src = 'about:blank'; wc.once('did-attach-webview', (e2, g) => g.loadURL(want)); }
     gateLog.push(rec);
   });
   wc.on('console-message', (e) => { const m = e.message || ''; if (/Content Security|Refused|plugin|object-src|webview/i.test(m)) R.events.push({ t: 'host-console', csp: cspKey, m: m.slice(0, 300) }); });
@@ -136,6 +153,13 @@ function makeWindow(cspKey = 'erfana', bounds = { x: 120, y: 90, width: 1400, he
 app.on('child-process-gone', (e, d) => R.events.push({ t: 'child-process-gone', d }));
 app.on('render-process-gone', (e, w, d) => R.events.push({ t: 'app-render-process-gone', d }));
 app.on('web-contents-created', (e, wc) => wc.on('render-process-gone', (e2, d) => R.events.push({ t: 'wc-render-process-gone', type: wc.getType(), d })));
+// The first guest's lifecycle, for a run where the initial <webview> never attaches.
+const T0 = Date.now(); let firstGuestSeen = false;
+app.on('web-contents-created', (e, wc) => {
+  if (firstGuestSeen || wc.getType() !== 'webview') return; firstGuestSeen = true;
+  R.events.push({ t: 'guest-created', ms: Date.now() - T0 });
+  for (const ev of ['did-attach', 'did-start-loading', 'did-fail-load', 'dom-ready', 'destroyed']) wc.once(ev, (x, code, desc) => R.events.push({ t: 'guest-' + ev, ms: Date.now() - T0, code: typeof code === 'number' ? code : undefined, desc: typeof desc === 'string' ? desc : undefined }));
+});
 
 const H = (win, js) => win.webContents.executeJavaScript(js, true);
 const G = (g, js) => g.executeJavaScript(js, true);
@@ -172,7 +196,9 @@ async function guestPoint(win, g, sel) {
 }
 const winId = (win) => win.getMediaSourceId().split(':')[1];
 async function shot(win, name) { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(SHOTS, name + '.png'), img.toPNG()); return img; }
-async function oshot(win, name) { if (!IS_MAC) return { err: OS_SHOT_SKIPPED }; const f = path.join(SHOTS, name + '.png'); let r; for (let i = 0; i < 5; i++) { r = await run('screencapture', ['-x', '-o', '-l' + winId(win), f]); if (!r.err && fs.existsSync(f)) return { file: f, img: nativeImage.createFromPath(f), tries: i + 1 }; await sleep(300); } return { err: r.err || 'no file', stderr: r.stderr }; }
+// one OS screenshot of the real window into file f: macOS screencapture, Windows the helper's DWM-frame grab
+async function osGrab(win, f) { if (IS_WIN) { const r = await winOp('shot', f, hwnd(win)); return { err: r.err || null }; } return run('screencapture', ['-x', '-o', '-l' + winId(win), f]); }
+async function oshot(win, name) { if (!IS_MAC && !IS_WIN) return { err: OS_SHOT_SKIPPED }; const f = path.join(SHOTS, name + '.png'); let r; for (let i = 0; i < 5; i++) { r = await osGrab(win, f); if (!r.err && fs.existsSync(f)) return { file: f, img: nativeImage.createFromPath(f), tries: i + 1 }; await sleep(300); } return { err: r.err || 'no file', stderr: r.stderr }; }
 
 // ---------- pixel helpers ----------
 function bmp(img) { const s = img.getSize(); const b = img.toBitmap(); const w = Math.round(b.length / 4 / s.height) || s.width; return { b, w: b.length / 4 / s.height, h: s.height, dipW: s.width }; }
@@ -203,7 +229,14 @@ async function osKey(action) {
   const r = await run('osascript', ['-e', script], { timeout: 15000 });
   return r.err ? 'ERR ' + (r.stderr || r.err).trim().slice(0, 200) : r.stdout.trim();
 }
-async function bringFront(win) { app.focus({ steal: true }); win.show(); win.focus(); await sleep(400); }
+async function bringFront(win) { app.focus({ steal: true }); win.show(); win.focus(); if (IS_WIN) await winOp('activate', hwnd(win)); await sleep(400); }
+// the process in front and the screen lock: System Events on macOS, the helper on Windows
+async function osFront() {
+  if (IS_WIN) { const r = await winOp('front'); return { text: r.err ? 'ERR ' + r.err : `pid ${r.foregroundPid}`, ours: !!r.ours, locked: !!r.locked }; }
+  const fr = await run('osascript', ['-e', 'tell application "System Events"\nset p to first process whose frontmost is true\nreturn (name of p) & " pid " & (unix id of p)\nend tell']);
+  const lk = await run('/bin/sh', ['-c', 'ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | tail -1']);
+  const text = (fr.stdout || fr.stderr || '').trim(); return { text, ours: text.endsWith('pid ' + process.pid), locked: /true/.test(lk.stdout) };
+}
 
 // =====================================================================
 const checks = {};
@@ -285,12 +318,14 @@ checks['4'] = async (ctx) => {
     let s0 = await statFn(); let r = await H(win, `startResize(5000, ${mode === 'wcv'})`); let s1 = await statFn();
     o.timing = stats(r.ts); o.guestDuring = { frames: s1.frames - s0.frames, resizeEvents: s1.resizes - s0.resizes };
     await sleep(300);
-    // B: OS screenshots of the real window while resizing (macOS only: a tight screencapture loop)
+    // B: OS screenshots of the real window while resizing (a tight loop: screencapture on macOS, the helper on Windows)
     let done, p;
-    if (IS_MAC) {
+    if (IS_MAC || IS_WIN) {
+      // the helper grabs the screen area of the window, so another window on top would be in the frames
+      if (IS_WIN) await bringFront(win);
       done = false; p = H(win, `startResize(5000, ${mode === 'wcv'})`).then((x) => { done = true; return x; });
       const files = []; let i = 0;
-      while (!done) { const f = path.join(SHOTS, `${TAG}-c4-${mode}-os-${String(i++).padStart(3, '0')}.png`); await run('screencapture', ['-x', '-o', '-l' + winId(win), f]); if (fs.existsSync(f)) files.push(f); }
+      while (!done) { const f = path.join(SHOTS, `${TAG}-c4-${mode}-os-${String(i++).padStart(3, '0')}.png`); await osGrab(win, f); if (fs.existsSync(f)) files.push(f); }
       r = await p; o.timingWhileOsCapture = stats(r.ts);
       const an = files.map((f) => ({ f, a: analyseFrame(nativeImage.createFromPath(f), 900, YS) }));
       o.osShots = summarise(an.map((x) => x.a)); o.osWorst = an.filter((x) => x.a.green > 0 || x.a.adj !== 0 || x.a.yellow < 7 || x.a.cyan < 7).slice(0, 6).map((x) => ({ f: path.basename(x.f), ...x.a }));
@@ -522,16 +557,19 @@ checks['8'] = async (ctx) => {
   const { win, g } = ctx; const out = {};
   const counters = { menuFind: 0, guestBeforeInput: [], hostBeforeInput: [], hostShortcutHandled: 0 }; let swallow = false;
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Probe', submenu: [{ label: 'Find', accelerator: 'CmdOrCtrl+F', click: () => counters.menuFind++ }, { role: 'quit' }] }]));
-  const gbi = (e, i) => { if (i.type === 'keyDown') { counters.guestBeforeInput.push((i.meta ? 'Cmd+' : '') + (i.shift ? 'Shift+' : '') + i.key); if (swallow && i.meta && i.key.toLowerCase() === 'f') { e.preventDefault(); counters.hostShortcutHandled++; } } };
-  const hbi = (e, i) => { if (i.type === 'keyDown') counters.hostBeforeInput.push((i.meta ? 'Cmd+' : '') + (i.shift ? 'Shift+' : '') + i.key); };
+  // the shortcut modifier: Cmd on macOS, Ctrl elsewhere (as CmdOrCtrl in the menu)
+  const accel = (i) => (IS_MAC ? i.meta : i.control);
+  const label = (i) => (i.meta ? 'Cmd+' : '') + (i.control ? 'Ctrl+' : '') + (i.shift ? 'Shift+' : '') + i.key;
+  const gbi = (e, i) => { if (i.type === 'keyDown') { counters.guestBeforeInput.push(label(i)); if (swallow && accel(i) && i.key.toLowerCase() === 'f') { e.preventDefault(); counters.hostShortcutHandled++; } } };
+  const hbi = (e, i) => { if (i.type === 'keyDown') counters.hostBeforeInput.push(label(i)); };
   g.on('before-input-event', gbi); win.webContents.on('before-input-event', hbi);
   await bringFront(win);
-  const fr = await run('osascript', ['-e', 'tell application "System Events"\nset p to first process whose frontmost is true\nreturn (name of p) & " pid " & (unix id of p)\nend tell']);
-  out.frontmost = { systemEvents: (fr.stdout || fr.stderr || '').trim(), ourPid: process.pid, winFocused: win.isFocused() }; const lk = await run('/bin/sh', ['-c', 'ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | tail -1']); out.screenLocked = /true/.test(lk.stdout);
-  const os1 = await run('osascript', ['-e', 'tell application "System Events" to keystroke ""'], { timeout: 10000 });
-  out.osKeystrokeAvailable = os1.err ? 'NO: ' + (os1.stderr || os1.err).trim().slice(0, 160) : 'yes';
+  const fr = await osFront();
+  out.frontmost = { systemEvents: fr.text, ours: fr.ours, ourPid: process.pid, winFocused: win.isFocused() }; out.screenLocked = fr.locked;
+  if (IS_WIN) { const pg = await winOp('ping'); out.osKeystrokeAvailable = pg.err ? 'NO: ' + pg.err : (pg.inputDesktop ? 'yes (SendInput)' : 'NO: input desktop not open (locked)'); }
+  else { const os1 = await run('osascript', ['-e', 'tell application "System Events" to keystroke ""'], { timeout: 10000 }); out.osKeystrokeAvailable = os1.err ? 'NO: ' + (os1.stderr || os1.err).trim().slice(0, 160) : 'yes'; }
   const d = win.webContents.debugger; if (!d.isAttached()) d.attach('1.3');
-  const MOD = { meta: 4, shift: 8 };
+  const MOD = { meta: IS_MAC ? 4 : 2, shift: 8 }; // CDP modifiers: Meta 4, Ctrl 2 – the shortcut modifier of the OS
   const key = async (k, code, vk, mods = 0, text) => { await d.sendCommand('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods, ...(text ? { text } : {}) }); await d.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods }); await sleep(180); };
   // a) click into the guest input and type (synthetic key events sent to the HOST page's debugger)
   const p = await guestPoint(win, g, '#gi'); await cdpClick(win, p.x, p.y); await sleep(300);
@@ -575,7 +613,7 @@ checks['8'] = async (ctx) => {
 checks['8b'] = async (ctx) => { // moving keyboard focus from the guest back to a host field: which ways work?
   const { win, g } = ctx; const out = {};
   await bringFront(win);
-  const fr = await run('osascript', ['-e', 'tell application "System Events"\nset p to first process whose frontmost is true\nreturn (name of p) & " pid " & (unix id of p)\nend tell']); out.frontmost = (fr.stdout || '').trim() + ' / ours ' + process.pid;
+  const fr = await osFront(); out.frontmost = fr.text + ' / ours ' + process.pid;
   const d = win.webContents.debugger; if (!d.isAttached()) d.attach('1.3');
   const type = async (txt) => { for (const ch of txt) { const vk = ch.toUpperCase().charCodeAt(0); await d.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, text: ch }); await d.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk }); await sleep(120); } };
   const ways = {
@@ -686,7 +724,7 @@ return out
 end tell
 end tell`;
   const q = async (label) => {
-    const t0 = Date.now(); const r = await run('osascript', ['-e', script], { timeout: 120000 });
+    const t0 = Date.now(); const r = IS_WIN ? await winOp('uia', hwnd(win)).then((u) => ({ err: u.err || null, stdout: u.text || '', stderr: '' })) : await run('osascript', ['-e', script], { timeout: 120000 });
     const lines = (r.stdout || '').split('\n').filter(Boolean);
     fs.writeFileSync(path.join(OUT, `${TAG}-ax-${label}.txt`), (r.stdout || '') + '\n--stderr--\n' + (r.stderr || '') + (r.err || ''));
     return { ms: Date.now() - t0, err: r.err ? (r.stderr || r.err).trim().slice(0, 300) : null, elements: lines.length, hostItems: lines.filter((l) => /Host A|Host B|host toolbar|side panel/.test(l)).slice(0, 8), guestItems: lines.filter((l) => /SEPROBE|Scrolling paragraph|guest input|Alpha/.test(l)).slice(0, 12), guestItemCount: lines.filter((l) => /SEPROBE|Scrolling paragraph|guest input|Alpha/.test(l)).length, roles: [...new Set(lines.map((l) => l.split('|')[0]))].slice(0, 30) };
@@ -738,6 +776,61 @@ checks['13'] = async (ctx) => { // real https site
   return out;
 };
 
+checks['H'] = async (ctx) => { // a <webview> created while its window is hidden (engine plan risk E14)
+  // Cases, --h-runs each (default 10): a = minimized, then restored; b = fully covered by another window, then
+  // uncovered; c = minimized for --h-long-ms (default 60 s), then restored. Times are ms from the window being shown
+  // again (restore / cover removed). Right after that the probe types five letters at the <webview> (real keys on
+  // Windows, through the helper) and records which ones the page and the host saw.
+  const { win } = ctx; const runs = +arg('h-runs', '10'); const hiddenMs = +arg('h-hidden-ms', '3000'); const longMs = +arg('h-long-ms', '60000');
+  await H(win, 'rm()'); await sleep(300);
+  const one = async (mode) => {
+    const r = { mode }; const t0 = Date.now(); let guest = null;
+    const onCreated = (e, wc) => { if (guest || wc.getType() !== 'webview') return; guest = wc; r.createdMs = Date.now() - t0; wc.once('did-finish-load', () => { r.finishLoadMs = Date.now() - t0; }); };
+    const onAttach = () => { if (r.attachMs === undefined) r.attachMs = Date.now() - t0; };
+    app.on('web-contents-created', onCreated); win.webContents.on('did-attach-webview', onAttach);
+    let cover = null;
+    try {
+      await bringFront(win);
+      if (mode === 'b') {
+        const wb = win.getBounds();
+        cover = new BrowserWindow({ x: wb.x - 40, y: wb.y - 40, width: wb.width + 80, height: wb.height + 80, show: true, frame: false, alwaysOnTop: true, backgroundColor: '#202020', focusable: false });
+        await sleep(1500);
+      } else { win.minimize(); await waitFor(() => win.isMinimized(), 3000); await sleep(1000); r.minimized = win.isMinimized(); }
+      await H(win, `hostLog.keys = []; mk(${JSON.stringify(GUEST)})`);
+      await sleep(mode === 'c' ? longMs : hiddenMs);
+      r.attachedWhileHidden = r.attachMs !== undefined; r.loadedWhileHidden = r.finishLoadMs !== undefined;
+      r.showAtMs = Date.now() - t0;
+      if (cover) { cover.destroy(); cover = null; } else win.restore();
+      await bringFront(win);
+      await H(win, `document.querySelector('webview').focus(); true`);
+      r.keysSent = 'abcde';
+      for (const k of r.keysSent) { if (IS_WIN) { const kr = await winOp('key', k); if (kr.err) r.keyErr = kr.err; } else win.webContents.sendInputEvent({ type: 'char', keyCode: k }); }
+      r.keysDoneMs = Date.now() - t0 - r.showAtMs;
+      await waitFor(() => r.attachMs !== undefined, 15000);
+      await waitFor(() => r.finishLoadMs !== undefined, 10000);
+      await sleep(700);
+      r.attachAfterShowMs = r.attachMs !== undefined ? r.attachMs - r.showAtMs : null;
+      r.loadAfterShowMs = r.finishLoadMs !== undefined ? r.finishLoadMs - r.showAtMs : null;
+      r.loadBeforeAttach = r.finishLoadMs !== undefined && r.attachMs !== undefined ? r.finishLoadMs < r.attachMs : null;
+      r.pageKeys = guest && !guest.isDestroyed() && r.attachMs !== undefined ? await G(guest, `__keys.map((k) => k.key).join('')`).catch((e) => 'ERR ' + e) : null;
+      r.hostKeys = await H(win, `hostLog.keys.map((k) => k.key).join('')`);
+    } finally {
+      if (cover) cover.destroy();
+      win.webContents.removeListener('did-attach-webview', onAttach); app.removeListener('web-contents-created', onCreated);
+      if (win.isMinimized()) win.restore();
+      await H(win, 'rm()').catch(() => {}); await sleep(500);
+    }
+    log('H', mode, JSON.stringify(r)); return r;
+  };
+  const out = {};
+  for (const mode of arg('h-cases', 'a,b,c').split(',')) {
+    out[mode] = []; for (let i = 0; i < runs; i++) { out[mode].push(await one(mode)); save(); }
+    const xs = out[mode].map((r) => r.attachAfterShowMs).filter((v) => v !== null).sort((p, q) => p - q);
+    out[mode + '-summary'] = { runs, attachedAfterShow: xs.length, attachedWhileHidden: out[mode].filter((r) => r.attachedWhileHidden).length, loadedWhileHidden: out[mode].filter((r) => r.loadedWhileHidden).length, attachAfterShowMs: { min: xs[0], median: xs[Math.floor(xs.length / 2)], max: xs[xs.length - 1] }, allKeysInPage: out[mode].filter((r) => r.pageKeys === r.keysSent).length };
+  }
+  ctx.g = await newWebview(win, GUEST);
+  return out;
+};
 checks['S'] = async (ctx) => { // native <select> popup
   const { win, g } = ctx; const out = {};
   await bringFront(win);
@@ -745,8 +838,14 @@ checks['S'] = async (ctx) => { // native <select> popup
   const f = path.join(SHOTS, `${TAG}-cS-select-open-screen.png`);
   // independent helper: screenshot the screen region, then press Escape only if we are frontmost
   const esc = `tell application "System Events"\nif unix id of (first process whose frontmost is true) is ${process.pid} then key code 53\nend tell`;
-  const helper = spawn('/bin/sh', ['-c', `sleep 1.5; screencapture -x -R${cb.x - 20},${cb.y - 40},${cb.width + 40},${cb.height + 60} "${f}"; osascript -e '${esc}'; sleep 0.5`], { stdio: 'ignore' });
-  const helperDone = new Promise((r) => helper.on('exit', r));
+  let helperDone;
+  if (IS_WIN) { // the same steps through the helper: grab the area around the window (physical pixels), then Escape if we are in front
+    const { screen } = require('electron'); const tl = screen.dipToScreenPoint({ x: cb.x - 20, y: cb.y - 40 }); const br = screen.dipToScreenPoint({ x: cb.x + cb.width + 20, y: cb.y + cb.height + 20 });
+    helperDone = sleep(1500).then(() => winOp('region', f, tl.x, tl.y, br.x - tl.x, br.y - tl.y)).then((r) => { out.regionGrab = r.err || 'ok'; return winOp('key', 'Escape'); }).then((r) => { out.escape = r.err || 'sent'; return sleep(500); });
+  } else {
+    const helper = spawn('/bin/sh', ['-c', `sleep 1.5; screencapture -x -R${cb.x - 20},${cb.y - 40},${cb.width + 40},${cb.height + 60} "${f}"; osascript -e '${esc}'; sleep 0.5`], { stdio: 'ignore' });
+    helperDone = new Promise((r) => helper.on('exit', r));
+  }
   const t0 = Date.now(); await cdpClick(win, p.x, p.y); out.clickReturnedMs = Date.now() - t0;
   await helperDone; out.afterHelperMs = Date.now() - t0;
   out.shot = fs.existsSync(f) ? path.basename(f) : null;
@@ -770,12 +869,13 @@ checks['S'] = async (ctx) => { // native <select> popup
   const ctx = { win, g: null };
   ctx.g = await newWebview(win, GUEST);
   R.initialWebview = { attached: !!ctx.g, gate: gateLog.slice() };
+  if (!ctx.g) R.initialWebview.host = await H(win, 'JSON.stringify({ wvEvents: hostLog.wvEvents, wv: !!document.querySelector("webview") })').catch((e) => String(e));
   log('initial webview', !!ctx.g); save();
   await sleep(500);
   for (const c of CHECKS) {
     if (!checks[c]) continue;
-    if (!IS_MAC && MAC_ONLY_CHECKS.has(c)) {
-      const why = `skipped: check ${c} is macOS only (needs osascript / System Events); platform ${process.platform}`;
+    if (!IS_MAC && !IS_WIN && MAC_ONLY_CHECKS.has(c)) {
+      const why = `skipped: check ${c} needs osascript / System Events or the Windows helper; platform ${process.platform}`;
       R.checks[c] = { SKIPPED: why }; log('check', c, why); save(); continue;
     }
     log('check', c, 'start'); const t0 = Date.now();

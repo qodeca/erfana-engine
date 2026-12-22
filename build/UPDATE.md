@@ -8,7 +8,7 @@ Our build is stock Electron plus the patch series in [`series/`](../series). Mov
 tools/port-check.sh v46.0.3          # any tag, branch (origin/46-x-y) or commit; default origin/main
 ```
 
-It clones `electron/electron` once (partial clone, into `./electron`, or `ELECTRON_CLONE=<path>`), replays the series in a throw-away work tree, downloads only the Chromium files our patches touch at the version the ref pins in `DEPS`, trial-applies each Chromium patch and checks the Chromium API names we compile against. Exit 0 = ports; exit 1 = read the `FAILED` / `MISSING` lines. Log: `scratch/port-check-<commit>.log`.
+It clones `electron/electron` once (partial clone, into `.local/electron`, or `ELECTRON_CLONE=<path>`), replays the series in a throw-away clone, downloads only the Chromium files our patches touch at the version the ref pins in `DEPS`, trial-applies each Chromium patch and checks the Chromium API names we compile against. Exit 0 = ports; exit 1 = read the `FAILED` / `MISSING` lines. Log: `.local/scratch/port-check-<commit>.log`.
 
 Run it weekly on `origin/main` and on the release line we ship from: a break shows up on `main` weeks before it reaches a stable release.
 
@@ -16,7 +16,7 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 
 | What failed | Fix |
 |---|---|
-| `STEP|pr54314-…|FAILED|unexpected conflict in <file>` | Resolve the conflict once by hand in the work tree (`KEEP_WORKTREE=1 tools/port-check.sh <ref>`), then teach `tools/port.sh` (or a resolver like `tools/resolve_wc.py`) to do it the same way, so the next run is automatic |
+| `STEP|pr54314-…|FAILED|unexpected conflict in <file>` | Resolve the conflict once by hand in the throw-away clone (`KEEP_CLONE=1 tools/port-check.sh <ref>` keeps it in `.local/scratch/clone-<commit>`), then teach `tools/port.sh` (or a resolver like `tools/resolve_wc.py`) to do it the same way, so the next run is automatic |
 | `STEP|erfana-fix-3…|FAILED` | Re-make `series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` against the new code |
 | `STEP|erfana-fix-6…|FAILED` | Re-make `series/electron/erfana-fix-6-webview-fullscreen-mirror.diff` against the new code (drop it if upstream's `<webview>` mirrors guest fullscreen itself and `spec/webview.spec.ts` "should make parent frame element fullscreen too" passes without it) |
 | `RESULT|<patch>|FAILED` (Chromium side) | Refresh that file in `series/chromium/` against the new Chromium: fix the hunk, keep **minimal context** (1 line each side) in sorted lists such as `build.gni` – Electron's "minimizing patch shear" advice. Keep the `From: Qodeca <noreply@qodeca.com>` header |
@@ -24,7 +24,7 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | A patch is no longer needed (upstream fixed it) | Remove it from `series/chromium/order.txt` and say why in the commit message, as was done for `tolerate_a_stale_content_id…` |
 | Chromium removed or reshaped Surface Embed / GuestContents | Not a refresh – stop and tell the owner (stock-Electron fallback) |
 
-A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes, then commit (`fix:` / `chore:`) and push this repo – the build uses the pushed commit.
+A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes, then commit (`fix:` / `chore:`) and open a pull request. The build uses the commit that is merged into `main`.
 
 ## 3. Build, test, release
 
@@ -34,7 +34,7 @@ On each machine, with the new ref and a revision number (`1` for a new Electron 
 build/build-macos.sh --ref v46.0.3 --rev 1      # build/build-linux.sh, build\build-windows.ps1 -Ref v46.0.3 -Rev 1
 ```
 
-Then follow [BUILD.md](BUILD.md) § Test gates and [COORDINATOR.md](COORDINATOR.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
+Then follow [BUILD.md](BUILD.md) § Test gates and [RELEASE.md](RELEASE.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
 
 ## 4. Moving to a new major line
 
