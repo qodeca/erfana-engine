@@ -100,10 +100,21 @@ w = sys.argv[1]
 with zipfile.ZipFile(w + '/none.zip', 'w') as z: z.writestr('electron.exe', 'x')
 with zipfile.ZipFile(w + '/stub.zip', 'w') as z: z.writestr('LICENSES.chromium.html', '<!-- sample -->' + '<div class="product">x</div>' * 3)
 with zipfile.ZipFile(w + '/real.zip', 'w') as z: z.writestr('LICENSES.chromium.html', '<div class="product">x</div>\n' * 120)
+import os, shutil
+for d in ('allreal', 'onebad', 'nozip'): os.makedirs(w + '/' + d, exist_ok=True)
+shutil.copy(w + '/real.zip', w + '/allreal/electron-v1-x.zip'); shutil.copy(w + '/real.zip', w + '/allreal/chromedriver-v1-x.zip')
+shutil.copy(w + '/real.zip', w + '/onebad/electron-v1-x.zip'); shutil.copy(w + '/none.zip', w + '/onebad/mksnapshot-v1-x.zip')
 PY
 refuses "4 licences: file missing" "LICENSES.chromium.html is missing, empty or not" guard_licence_notices "$W/none.zip"
 refuses "4 licences: stub credits" "(3 products, need >= 100)" guard_licence_notices "$W/stub.zip"
 passes "4 licences: real credits" guard_licence_notices "$W/real.zip"
+refuses "4 licences: one zip of the release without notices" "mksnapshot-v1-x.zip: LICENSES.chromium.html is missing" guard_every_zip_licensed "$W/onebad"
+refuses "4 licences: no zip at all" "no zip in" guard_every_zip_licensed "$W/nozip"
+passes "4 licences: every zip has real credits" guard_every_zip_licensed "$W/allreal"
+check "4 licences: count in BUILD-INFO (sh)" "$(licence_products "$W/real.zip")" 120
+check "4 licences: package writes licence_products (sh)" "$(declare -f step_package | grep -c '"licence_products": \$licences')" 1
+check "4 licences: package checks every zip (sh)" "$(declare -f step_package | grep -c 'guard_every_zip_licensed')" 1
+check "4 licences: publish checks every zip (sh)" "$(declare -f step_publish | grep -c 'guard_every_zip_licensed')" 1
 
 # 5. --clean-out outside a build run; --drop of the current root, of a non-root and of an old root
 refuses "5 --clean-out with --only publish" "allowed only in a run that includes the build step" bash -c "$(declare -p STEPS); $(declare -f log die guard_clean_out); LOGDIR='$LOGDIR'; OUT='$OUT'; CLEAN_OUT=1; ONLY=publish; FROM=''; guard_clean_out"
@@ -172,6 +183,10 @@ if command -v pwsh >/dev/null; then
     Refuses "4 licences: file missing" "LICENSES.chromium.html is missing" { Assert-LicenceNotices (J "none.zip") }
     Refuses "4 licences: stub credits" "(3 products, need >= 100)" { Assert-LicenceNotices (J "stub.zip") }
     Passes "4 licences: real credits" { Assert-LicenceNotices (J "real.zip") }
+    Refuses "4 licences: one zip of the release without notices" "mksnapshot-v1-x.zip: LICENSES.chromium.html is missing" { Assert-EveryZipLicensed (J "onebad") }
+    Refuses "4 licences: no zip at all" "no zip in" { Assert-EveryZipLicensed (J "nozip") }
+    Passes "4 licences: every zip has real credits" { Assert-EveryZipLicensed (J "allreal") }
+    if ((Get-LicenceProducts (J "real.zip")) -eq 120) { "ok   ps1 4 licences: count is 120" } else { "FAIL ps1 4 licences: count"; $script:fails++ }
     # 5.
     $CleanOut = $true; $Only = "publish"; $From = ""
     Refuses "5 -CleanOut with -Only publish" "allowed only in a run that includes the build step" { Assert-CleanOut }
@@ -213,4 +228,7 @@ fi
 # The sync step must not pass gclient's -D: on a reused root it deletes src/electron (build/lib/common.sh step_sync).
 check "sh sync: no -D" "$(declare -f step_sync | grep -c -- ' -D ')" 0
 check "ps1 sync: no -D" "$(grep -E "E 'sync'" "$HERE/../build-windows.ps1" | grep -c -- "'-D'")" 0
+# The Windows package and publish steps check every zip and record the licence count (E7).
+check "ps1 package writes licence_products" "$(grep -c 'licence_products = \$licences' "$HERE/../build-windows.ps1")" 1
+check "ps1 package+publish check every zip" "$(grep -c '^  Assert-EveryZipLicensed \$st' "$HERE/../build-windows.ps1")" 2
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }
