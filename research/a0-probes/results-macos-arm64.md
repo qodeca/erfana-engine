@@ -1,5 +1,7 @@
 # A0 early measurements – macOS arm64
 
+The rows below that say "not measured – needs Accessibility permission" were measured in a later run: see [results-macos-arm64-real-input.md](results-macos-arm64-real-input.md).
+
 Build: `v46.0.0-beta.6-erfana.0` darwin-arm64, the local build that is published on that release (`electron-v46.0.0-beta.6-darwin-arm64.zip`). `process.versions.electron` = `46.0.0-beta.6`, `process.versions.chrome` = `160.0.8195.45`. Full `process.versions` and BUILD-INFO (`electron_patched_commit` `522d5ffd934a4718db2e790f2d023bc41d991033`, `series_repo_commit` `f150360ba9c3e814062c1a750835fa9b74b28eb8`) are in each `summary.json`.
 
 Probe: the same `research/a0-probes/main.js`, `host.html`, `host.js` as the Linux run, plus a `darwin` entry in its `PLATFORM` table. Every `<webview>` takes the Surface Embed path: its shadow root holds `STYLE` + `EMBED`, and the `<embed>`'s `data-content-id` equals the guest's `_getSurfaceEmbedToken()` (20 of 20, measurement 1).

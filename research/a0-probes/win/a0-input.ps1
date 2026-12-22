@@ -2,7 +2,8 @@
 #   in:  op<TAB>arg<TAB>arg...     out: one JSON line, {"ok":true,...} or {"err":"..."}
 # Real input goes through SendInput (no admin needed); it works only on an unlocked, interactive desktop.
 # Every key and click first checks that the foreground window belongs to the Electron main process (args[0]),
-# so no key or click ever lands in another program.
+# and sends nothing if it does not. Two limits: "activate" taps Alt while another program may still be in front,
+# and the click check does not look at which window is under the pointer. Do not use the machine during a run.
 param([Parameter(Mandatory = $true)][uint32]$TargetPid)
 $ErrorActionPreference = 'Stop'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'

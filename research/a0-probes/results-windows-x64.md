@@ -60,7 +60,7 @@ Focus first: a real `SendInput` click on the guest input. Each row's log shows g
 | guest CDP `Input.dispatchKeyEvent` | neither (20/20) | 20/20 | 0 | measured |
 
 - The result is the same as linux-x64 xvfb. Real keys go straight to the guest's webContents, and the host's `before-input-event` does not see them.
-- The CDP keys landed 20/20 in this run, and in an earlier trial run of measurement 3 alone. The 0/20 CDP result from the Linux real-screen run did not occur on Windows.
+- The CDP keys landed 20/20 in this run, and in an earlier trial run of measurement 3 alone (no log kept). The 0/20 CDP result from the Linux real-screen run did not occur on Windows.
 
 Raw: `m3.jsonl`.
 

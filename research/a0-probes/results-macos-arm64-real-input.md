@@ -4,7 +4,7 @@ Same build and probe as `results-macos-arm64.md`. This run had the Accessibility
 
 ## Focus by a real click does not reach the guest
 
-A System Events `click at` on the guest input, once or twice, left the guest without focus (`guestHasFocus` false, active `BODY`) in every run. So in `ax` and `ax2` all keys went to the host. The focus for the rows below comes from `webview.focus()` + `gi.focus()` (env `A0_FOCUS=element`, new in `main.js`). A real mouse click by a person was not measured.
+A System Events `click at` on the guest input, once or twice, left the guest without focus (`guestHasFocus` false, active `BODY`) in every run. So in `ax` and `ax2` the System Events and `sendInputEvent` keys went to the host. The guest CDP keys reached the guest page (20 `keydown`s), but no text landed in its input. The focus for the rows below comes from `webview.focus()` + `gi.focus()` (env `A0_FOCUS=element`, new in `main.js`). A real mouse click by a person was not measured.
 
 ## 3. K0 keys (20 keys; focus by element focus, guest hasFocus true)
 

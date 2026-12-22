@@ -27,7 +27,8 @@ How to run: `linux/run.sh <unpacked Electron dir> <BUILD-INFO json> <out dir> [-
 - The `<embed>` is there synchronously at creation, before the element is in the DOM. Only its `data-content-id` comes later, in the first shadow-root mutation after `appendChild`.
 - Time from `appendChild` to `data-content-id`: median 1.1 ms, max 6.7 ms (xvfb); median 1.1 ms, max 1.5 ms (real screen).
 - Time from `data-content-id` to `did-start-loading`: median 1.2 ms, max 10.2 ms (xvfb); median 1.1 ms, max 2.6 ms (real screen).
-- Order seen in every run: `createElement` → `appendChild` → `shadow-mutation` (id set) → `did-start-loading` → `did-attach` → main `did-attach-webview` → `dom-ready`.
+- Order seen in 20 of 20 real-screen runs and 18 of 20 xvfb runs: `createElement` → `appendChild` → `shadow-mutation` (id set) → `did-start-loading` → `did-attach` → main `did-attach-webview` → `dom-ready`.
+- In the other 2 xvfb runs the main `did-attach-webview` entry came earlier: before `did-start-loading` in run 0, and between `did-start-loading` and `did-attach` in run 18. Do not rely on an order between the main-process event and these two DOM events. The id was set before all three in every run.
 
 Raw: `m1.jsonl` (full timeline per run).
 

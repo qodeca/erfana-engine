@@ -31,5 +31,5 @@
 [a0 m5] {"run":7,"returnedBy500":false,"result":{"atMain":1797757705985,"r":true,"ms":5600.4},"msToReturnMeasuredInGuest":5600.4,"msToReturnSeenByMain":5600,"dismissedWith":"Return","screenshot":"m5-run7.png","windowsAt500":["Electron||0|410x246@485,293","Electron|A0 probe host|0|1300x752@40,40"],"guestAlive":true}
 [a0 m5] {"run":8,"returnedBy500":false,"result":{"atMain":1797757711690,"r":true,"ms":5593.6},"msToReturnMeasuredInGuest":5593.6,"msToReturnSeenByMain":5597,"dismissedWith":"Return","screenshot":"m5-run8.png","windowsAt500":["Electron||0|410x246@485,293","Electron|A0 probe host|0|1300x752@40,40"],"guestAlive":true}
 [a0 m5] {"run":9,"returnedBy500":false,"result":{"atMain":1797757717406,"r":true,"ms":5609.4},"msToReturnMeasuredInGuest":5609.4,"msToReturnSeenByMain":5614,"dismissedWith":"Return","screenshot":"m5-run9.png","windowsAt500":["Electron||0|410x246@485,293","Electron|A0 probe host|0|1300x752@40,40"],"guestAlive":true}
-[a0] done ~/Projects/erfana-engine/.local/worktrees/a0-mac2/probes/a0/out/darwin-arm64-ax
+[a0] done <repo>/.local/worktrees/a0-mac2/probes/a0/out/darwin-arm64-ax
 exit=0
