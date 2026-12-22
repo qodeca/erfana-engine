@@ -177,7 +177,6 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 
 | Test | When it fails | Why / fix |
 |---|---|---|
-| `spec/api-web-contents-view.spec.ts`, `spec/cpp-heap.spec.ts` (not in the subset) | Always | Still call the removed `attachToIframe` (from the PR) |
 | `chromium.spec.ts` `navigator.usb > supports device.forget()` | Only when the host has a real USB device | The assert runs only if devices exist; CI machines have none |
 | `chromium.spec.ts` `font fallback` | Linux hosts whose fontconfig does not resolve Chromium's default sans font to DejaVu Sans – e.g. Ubuntu without `fonts-dejavu-core`, and Fedora even with `dejavu-sans-fonts` (it maps to `Liberation Sans`) | Host fonts: on Fedora it passes only with a DejaVu-only fontconfig (§ 3 Linux x64 on Fedora) |
 | `chromium.spec.ts:2151` `File System Access permission scope > applies Chrome's local UNC path rules` | Windows hosts where the spec run cannot create a network share (`net share` needs an administrator; the build runs as a normal user) | Host rights: the spec shares a local folder to get a UNC path. Our series has no UNC code |

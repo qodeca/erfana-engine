@@ -106,7 +106,7 @@ for need in 'SurfaceEmbedChildWebContentsAttached@shell/browser/api/electron_api
 done
 echo "STEP|sanity|OK|no markers, patch list consistent, no dangling references"
 stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '\n' ' ')"
-[ -n "$stale" ] && echo "STEP|stale-specs|WARN|tests still call the removed attachToIframe (as in the PR itself): $stale"
+[ -n "$stale" ] && echo "STEP|stale-specs|INFO|the PR leaves these specs on the removed attachToIframe; fix 9 below rewrites them: $stale"
 
 # --- Erfana fix 3 (Electron side) --------------------------------------------
 fix3="$here/series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff"
@@ -169,6 +169,29 @@ Erfana fix 7 on top of electron/electron#54314." || die fix7 "commit failed"
 else
   die erfana-fix-7-fullscreen-resync "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix7.err" | tr '\n' ';')"
 fi
+
+# --- Erfana fix 9 (Electron specs) --------------------------------------------
+fix9="$here/series/electron/erfana-fix-9-webview-attach-specs.diff"
+if g apply --3way --index "$fix9" >/dev/null 2>"$here/scratch/fix9.err"; then
+  g commit -q --no-verify -m "test: attach <webview> guests through the element, not attachToIframe
+
+electron/electron#54314 removes webContents.attachToIframe(); three specs
+still called it, so they failed and the spec type-check broke. A guest now
+attaches only through a <webview> element in a window's document, and such a
+guest cannot also sit in a WebContentsView.
+
+- api-web-contents-view: the externally owned contents is a plain
+  webContents the test creates and destroys.
+- cpp-heap: both attached-guest tests get their guest from a <webview> in a
+  hidden BrowserWindow and destroy the window instead of the embedder.
+
+Erfana fix 9 on top of electron/electron#54314." || die fix9 "commit failed"
+  echo "STEP|erfana-fix-9-webview-attach-specs|OK|applied"
+else
+  die erfana-fix-9-webview-attach-specs "does not apply: $(grep -m3 -E 'error|conflict' "$here/scratch/fix9.err" | tr '\n' ';')"
+fi
+stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '\n' ' ')"
+[ -z "$stale" ] || die stale-specs "tests still call the removed attachToIframe after fix 9: $stale"
 
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches

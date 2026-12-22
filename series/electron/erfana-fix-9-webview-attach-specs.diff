@@ -1,0 +1,109 @@
+diff --git a/spec/api-web-contents-view.spec.ts b/spec/api-web-contents-view.spec.ts
+index 4176a05592..921049b81e 100644
+--- a/spec/api-web-contents-view.spec.ts
++++ b/spec/api-web-contents-view.spec.ts
+@@ -47,24 +47,17 @@ describe('WebContentsView', () => {
+   });
+ 
+   it('ignores native updates after an externally owned webContents is destroyed', async () => {
+-    const internalWebContents = webContents as typeof ElectronInternal.WebContents;
+-    const embedder = internalWebContents.create();
+-    defer(() => embedder.destroy());
+-    await embedder.loadURL('data:text/html,<iframe src="about:blank"></iframe>');
+-
+-    const guest = internalWebContents.create({
+-      type: 'webview',
+-      embedder
+-    });
+-    const webContentsView = new WebContentsView({ webContents: guest });
+-    await guest.loadURL('about:blank');
+-    guest.attachToIframe(embedder, embedder.mainFrame.frames[0].frameToken);
+-
+-    const destroyed = once(guest, 'destroyed');
+-    guest.destroy();
++    // A <webview> guest can no longer sit in a WebContentsView (it is attached to its embedder's window),
++    // so the externally owned contents here is a plain one the test creates and destroys itself.
++    const owned = (webContents as typeof ElectronInternal.WebContents).create();
++    const webContentsView = new WebContentsView({ webContents: owned });
++    await owned.loadURL('about:blank');
++
++    const destroyed = once(owned, 'destroyed');
++    owned.destroy();
+     await destroyed;
+ 
+-    expect(webContentsView.webContents).toBe(guest);
++    expect(webContentsView.webContents).toBe(owned);
+     expect(() => webContentsView.setBackgroundColor('#123456')).not.toThrow();
+     expect(() => webContentsView.setBorderRadius(4)).not.toThrow();
+   });
+diff --git a/spec/cpp-heap.spec.ts b/spec/cpp-heap.spec.ts
+index fa53f6b402..404a4a8869 100644
+--- a/spec/cpp-heap.spec.ts
++++ b/spec/cpp-heap.spec.ts
+@@ -1822,17 +1822,19 @@ describe('cpp heap', { retry: 0 }, () => {
+     it('does not retain an attached guest through its embedder', async () => {
+       const { remotely } = await startRemoteControlApp(['--js-flags=--expose-gc']);
+       const result = await remotely(async (snapshotHelper: string) => {
+-        const { webContents } = require('electron');
++        const { BrowserWindow, webContents } = require('electron');
++        const { once } = require('node:events');
+         const { collectGarbage } = require(snapshotHelper);
+         const state = await (async () => {
+-          const embedder = webContents.create();
+-          await embedder.loadURL('data:text/html,<iframe src="about:blank"></iframe>');
+-          const guest = (webContents as typeof ElectronInternal.WebContents).create({
+-            type: 'webview',
+-            embedder
+-          });
+-          await guest.loadURL('about:blank');
+-          guest.attachToIframe(embedder, embedder.mainFrame.frames[0].frameToken);
++          // A guest attaches only through a <webview> element in a window's document.
++          const win = new BrowserWindow({ show: false, webPreferences: { webviewTag: true } });
++          const embedder = win.webContents;
++          const attached = once(embedder, 'did-attach-webview');
++          await embedder.loadURL('data:text/html,<webview src="about:blank"></webview>');
++          const [, guest] = await attached;
++          const closed = once(win, 'closed');
++          win.destroy();
++          await closed;
+           return {
+             embedder: new WeakRef(embedder),
+             embedderId: embedder.id,
+@@ -1869,20 +1871,18 @@ describe('cpp heap', { retry: 0 }, () => {
+     it('disposes frame wrappers when an attached guest wrapper is destroyed', async () => {
+       const { remotely } = await startRemoteControlApp(['--js-flags=--expose-gc']);
+       const result = await remotely(async (snapshotHelper: string) => {
+-        const { webContents } = require('electron');
++        const { BrowserWindow } = require('electron');
+         const { once } = require('node:events');
+         const { collectGarbage } = require(snapshotHelper);
+-        const embedder = webContents.create();
++        // A guest attaches only through a <webview> element in a window's document.
++        const win = new BrowserWindow({ show: false, webPreferences: { webviewTag: true } });
++        const embedder = win.webContents;
+ 
+         const frameState = await (async () => {
+-          await embedder.loadURL('data:text/html,<iframe src="about:blank"></iframe>');
+-          const embedderFrame = embedder.mainFrame.frames[0];
+-          const guest = (webContents as typeof ElectronInternal.WebContents).create({
+-            type: 'webview',
+-            embedder
+-          });
+-          await guest.loadURL('about:blank');
+-          guest.attachToIframe(embedder, embedderFrame.frameToken);
++          const attached = once(embedder, 'did-attach-webview');
++          await embedder.loadURL('data:text/html,<webview src="about:blank"></webview>');
++          const [, guest] = await attached;
++          if (guest.isLoading()) await once(guest, 'did-finish-load');
+ 
+           const guestFrame = guest.mainFrame;
+           // Use the runner's timeout, which also scales for sanitizer builds.
+@@ -1909,7 +1909,7 @@ describe('cpp heap', { retry: 0 }, () => {
+         const frameReleased = await collectGarbage(() => !frameState.frameRef.deref());
+         const embedderDestroyed = once(embedder, 'destroyed');
+         console.error('Attached guest frames: waiting for embedder destroyed');
+-        embedder.destroy();
++        win.destroy();
+         await embedderDestroyed;
+         console.error('Attached guest frames: embedder destroyed received');
+ 

@@ -123,7 +123,7 @@ Not checkable without a build:
 
 Known gaps, not fixed here:
 
-- **Two test files still call the removed `attachToIframe`**: `spec/api-web-contents-view.spec.ts` and `spec/cpp-heap.spec.ts`. The PR itself leaves them that way. The app builds; those tests (and the test type-check) will fail until they are rewritten or removed.
+- **Two test files still call the removed `attachToIframe`**: `spec/api-web-contents-view.spec.ts` and `spec/cpp-heap.spec.ts`. The PR itself leaves them that way. Erfana fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) rewrites the three tests to attach the guest through a `<webview>` element, and `tools/port.sh` stops when a spec still calls `attachToIframe` after it.
 - **Version text and the tag.** Electron takes its version from the nearest git tag unless told otherwise. With the tag `v46.0.0-beta.5-erfana.1` on the branch, a build would call itself `46.0.0-beta.5-erfana.1`. To keep upstream's exact text, set `override_electron_version = "46.0.0-beta.5"` in the build's `args.gn` (Electron's own switch for this). No file in the repo was changed for versioning.
 - **Electron 46 is still in beta** (`v46.0.0-beta.5`, 2026-12-16; no stable tag yet). When `v46.0.0` ships, run `./port-check.sh v46.0.0` and rebuild the branch from that tag; the tag pattern then becomes `v46.0.x-erfana.N`.
 
