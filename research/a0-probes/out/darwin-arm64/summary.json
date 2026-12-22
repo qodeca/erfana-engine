@@ -1,0 +1,291 @@
+{
+ "started": "2026-12-20T08:34:15.356Z",
+ "screen": "real",
+ "platform": "darwin",
+ "arch": "arm64",
+ "versions": {
+  "node": "26.15.1",
+  "acorn": "8.19.0",
+  "ada": "4.1.1",
+  "amaro": "1.3.0",
+  "ares": "1.34.9",
+  "brotli": "1.2.0",
+  "cldr": "48.0",
+  "icu": "78.2",
+  "llhttp": "9.5.0",
+  "merve": "1.2.2",
+  "modules": "154",
+  "napi": "10",
+  "nbytes": "0.1.5",
+  "ncrypto": "0.0.1",
+  "nghttp2": "1.71.0",
+  "nghttp3": "",
+  "ngtcp2": "",
+  "openssl": "0.0.0",
+  "simdjson": "5.3.0",
+  "simdutf": "7.7.0",
+  "sqlite": "3.54.1",
+  "tz": "2026f",
+  "undici": "8.14.1",
+  "unicode": "17.0",
+  "uv": "1.52.1",
+  "uvwasi": "0.0.23",
+  "v8": "16.0.141.27-electron.27ffcd7390799f67",
+  "zlib": "1.4",
+  "zstd": "1.6.0",
+  "electron": "46.0.0-beta.6",
+  "chrome": "160.0.8195.45"
+ },
+ "argv": [
+  "<repo>/.local/worktrees/a0-mac/probes/a0",
+  "--out=<repo>/.local/worktrees/a0-mac/probes/a0/out/darwin-arm64",
+  "--screen=real",
+  "--build-info=<repo>/.local/build-46/release/v46.0.0-beta.6-erfana.0/BUILD-INFO-darwin-arm64.json",
+  "--m=1,2,3,4"
+ ],
+ "realInput": {
+  "tool": "osascript",
+  "available": false,
+  "version": "System Events; Accessibility trusted: false",
+  "ifUnavailable": "not measured – needs Accessibility permission"
+ },
+ "buildInfo": {
+  "tag": "v46.0.0-beta.6-erfana.0",
+  "electron_version": "46.0.0-beta.6",
+  "electron_ref": "9001cc02c6bb1618f34099b8c405e4a75597ead0",
+  "electron_base_commit": "9001cc02c6bb1618f34099b8c405e4a75597ead0",
+  "electron_patched_commit": "522d5ffd934a4718db2e790f2d023bc41d991033",
+  "chromium_version": "160.0.8195.45",
+  "series_repo_commit": "f150360ba9c3e814062c1a750835fa9b74b28eb8",
+  "build_tools_commit": "ed66b88160bda3f2297af1fbb610e505ee144e76",
+  "platform": "darwin-arm64",
+  "gn_args": [
+   "import(\"//electron/build/args/release.gn\")",
+   "override_electron_version = \"46.0.0-beta.6\"",
+   "v8_snapshot_toolchain = \"//electron/build/toolchain/mac:clang_arm64_snapshot\""
+  ],
+  "toolchain": {
+   "macos": "27.2",
+   "xcode": "Xcode 27.3 Build version 27C47",
+   "node": "v24.22.2"
+  },
+  "built_at": "2026-12-19T16:57:26Z"
+ },
+ "results": {
+  "m1": {
+   "runs": 20,
+   "embedAtCreate": 20,
+   "embedAtAppend": 20,
+   "didStartLoadingSeen": 20,
+   "embedAtDidStartLoading": 20,
+   "embedAtMainAttach": 20,
+   "tokenMatchesEmbed": 20,
+   "firstEmbedAt": [
+    "createElement"
+   ],
+   "contentIdAtCreate": 0,
+   "contentIdAtAppend": 0,
+   "contentIdAtDidStartLoading": 20,
+   "contentIdAtMainAttach": 20,
+   "firstContentIdAt": [
+    "shadow-mutation"
+   ],
+   "msAppendToContentId": [
+    1.2,
+    0.9,
+    2.1,
+    2.1,
+    1.8,
+    1.7,
+    1.8,
+    1.3,
+    2,
+    2,
+    1.6,
+    1.8,
+    1.9,
+    1.9,
+    2.2,
+    1.9,
+    1.8,
+    2,
+    1.8,
+    1.7
+   ],
+   "msContentIdToDidStartLoading": [
+    1.4,
+    0.8,
+    2.3,
+    2,
+    1.9,
+    2.1,
+    2,
+    1.7,
+    1.9,
+    2.1,
+    1.9,
+    1.9,
+    1.9,
+    2,
+    2,
+    1.9,
+    1.6,
+    1.9,
+    1.6,
+    2
+   ]
+  },
+  "m2": {
+   "display": {
+    "runs": 20,
+    "attachesPerAction": {
+     "0": 20
+    },
+    "sameGuest": 20,
+    "stateSurvived": 20,
+    "pass": 20
+   },
+   "visibility": {
+    "runs": 20,
+    "attachesPerAction": {
+     "0": 20
+    },
+    "sameGuest": 20,
+    "stateSurvived": 20,
+    "pass": 20
+   },
+   "move": {
+    "runs": 20,
+    "attachesPerAction": {
+     "1": 20
+    },
+    "sameGuest": 0,
+    "stateSurvived": 0,
+    "pass": 0
+   },
+   "readd": {
+    "runs": 20,
+    "attachesPerAction": {
+     "1": 20
+    },
+    "sameGuest": 0,
+    "stateSurvived": 0,
+    "pass": 0
+   }
+  },
+  "m3": {
+   "osascript": {
+    "method": "osascript",
+    "sendResult": "not measured – needs Accessibility permission",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 3,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 0,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "none": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 0,
+    "hostInput": "",
+    "textLanded": false
+   },
+   "host-sendInputEvent": {
+    "method": "host-sendInputEvent",
+    "sendResult": "sent",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 13,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 20,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "host": 20
+    },
+    "guestValue": "",
+    "keysLandedInGuest": 0,
+    "guestDomKeydowns": 0,
+    "hostDomKeydowns": 20,
+    "hostInput": "",
+    "textLanded": false
+   },
+   "guest-CDP": {
+    "method": "guest-CDP",
+    "sendResult": "sent",
+    "focus": {
+     "how": "element-focus",
+     "guestHasFocus": true,
+     "guestActive": "gi"
+    },
+    "pre": {
+     "host": {
+      "active": "WEBVIEW",
+      "hasFocus": true,
+      "hostInput": "",
+      "hostKeys": 0
+     },
+     "guest": {
+      "count": 29,
+      "mark": null,
+      "val": "",
+      "active": "gi",
+      "hasFocus": true,
+      "keys": 0
+     }
+    },
+    "bieHostKeyDowns": 0,
+    "bieGuestKeyDowns": 0,
+    "beforeInputEventPerKey": {
+     "none": 20
+    },
+    "guestValue": "abcdefghijklmnopqrst",
+    "keysLandedInGuest": 20,
+    "guestDomKeydowns": 20,
+    "hostDomKeydowns": 0,
+    "hostInput": "",
+    "textLanded": true
+   }
+  },
+  "m4": {
+   "err": "not measured – needs Accessibility permission"
+  }
+ },
+ "finished": "2026-12-20T08:37:53.061Z"
+}
