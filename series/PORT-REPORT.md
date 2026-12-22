@@ -1,5 +1,7 @@
 # Port report – Erfana's own Electron on Electron 46 and Electron main
 
+> This is a dated log. The current series is in `series/chromium/order.txt` and `tools/port.sh`; the newest update is at the end.
+
 **Date:** 2026-12-17 · **Status:** ported and trial-applied. **Nothing was compiled.** Nothing was pushed or posted.
 
 ## 1. Summary in plain words
@@ -289,3 +291,31 @@ Not verified: Linux and Windows runs of the fullscreen specs (the non-macOS vari
 **Cause.** The `./electron` clone is partial (`--filter=blob:none`). It already knows the PR #54314 commits from an upstream branch, so `port.sh` skipped the bundle and the PR's blobs had to be fetched on demand. GitHub refused that batch (`upload-pack: not our ref`), the cherry-pick stopped half-way, and `port.sh` hid its output, so the resolver met an un-merged `impl.cc`. The blobs that did arrive stayed in the clone, so a second run passed. Reproduced on three fresh clones (first run FAIL, second PASS, same tree). Not caused by rerere (not enabled) or by the 46-x-y code shape: the conflict is the same block as on main.
 
 **Fix.** `port.sh` always unpacks the bundle (`git bundle unbundle`; `git fetch <bundle>` skips objects whose tip is already known), stops on any cherry-pick error other than a conflict, runs git with rerere off and a fixed conflict style, passes commit messages on stdin (the git-dir path broke `commit -F` under MSYS on Windows), and its sanity grep also rejects `OuterFrame`, `attached_guest` and `GetOuterDelegateFrameTreeNodeId`. The resolvers read and write UTF-8 with no newline translation, and `resolve_56291.py` fails if #56291 is present without a conflict block. Two more fresh clones passed on the first run; resulting trees: 46-x-y `ecc4ddd701` (same as the earlier passing runs), main `c2fa0af34a` → `64aa58c58f`, `v46.0.0-beta.6` → `c183e90c11` (same as before the fix).
+
+## Update 2026-12-22 – later additions to the series
+
+The first two were added on 2026-12-21, after the updates above.
+
+| Addition | What it fixes | First release with it |
+|---|---|---|
+| Chromium patch `erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` (commit `1b19011`) | Under device emulation a cross-site frame was laid out too small: 300x150 became 100x50 at a device scale factor of 3. Chromium change `2b6e3f35350` sends the emulated factor to the frame, but the frame's size stays in the parent's original pixels. The patch sends the original factor | `v46.0.0-beta.6-erfana.1` |
+| Electron fix 7, `erfana-fix-7-fullscreen-resync-after-transition.diff` (commit `43d1d25`) | On macOS, an HTML fullscreen exit made during the fullscreen animation was lost, so the page and its `<webview>` guest stayed fullscreen. The fix sends the state again when the animation ends | `v46.0.0-beta.6-erfana.2` (a release for macOS only) |
+
+**All our fixes, by number.** The two PR commits come first, then the Electron fixes, then the Chromium patches in `order.txt` order.
+
+| Fix | File | What it does |
+|---|---|---|
+| 1 | `chromium/surface_embed_size_the_child_to_the_untransformed_embed_box.patch` | Gives the embedded page the right size when the host page is scaled |
+| 2 | `chromium/surface_embed_return_focus_to_the_parent_when_the_embed_element_blurs.patch` | Gives keyboard focus back to the host page |
+| 3 | `electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` | Destroys the guests when the host page reloads |
+| 4 | `chromium/feat_overlay_persistent_outline.patch` | Adds the Select outline (`Overlay.setPersistentOutline`) |
+| 5 | `chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch` | Keeps touch emulation inside the embedded page |
+| 6 | `electron/erfana-fix-6-webview-fullscreen-mirror.diff` | Makes the `<webview>` element fullscreen with its guest |
+| 7 | `electron/erfana-fix-7-fullscreen-resync-after-transition.diff` | See above |
+| 9 | `electron/erfana-fix-9-webview-attach-specs.diff` | Tests only: rewrites the specs that called the removed `attachToIframe` |
+| No number | `electron/erfana-tests-surface-embed-fixes.diff` | Tests only: specs for Chromium fixes 1, 2, 4 and 5 |
+| No number | `chromium/erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` | See above |
+
+`tools/port.sh` applies fix 7 right after fix 6 (`STEP|erfana-fix-7-fullscreen-resync`). Fix 9 and our own specs come after it. The series is now 12 commits. `chromium/testing/` holds a patch for Testing builds only; it is not part of the series ([BUILD.md § 5](../build/BUILD.md#5-test-gates)).
+
+**Port check.** `tools/port-check.sh v46.0.0-beta.7` (Chromium 160.0.8195.45, 2026-12-22): PASS. All five Chromium patches apply.

@@ -16,14 +16,24 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 
 | What failed | Fix |
 |---|---|
-| `STEP|pr54314-…|FAILED|unexpected conflict in <file>` | Resolve the conflict once by hand in the throw-away clone (`KEEP_CLONE=1 tools/port-check.sh <ref>` keeps it in `.local/scratch/clone-<commit>`), then teach `tools/port.sh` (or a resolver like `tools/resolve_wc.py`) to do it the same way, so the next run is automatic |
-| `STEP|erfana-fix-3…|FAILED` | Re-make `series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` against the new code |
-| `STEP|erfana-fix-6…|FAILED` | Re-make `series/electron/erfana-fix-6-webview-fullscreen-mirror.diff` against the new code (drop it if upstream's `<webview>` mirrors guest fullscreen itself and `spec/webview.spec.ts` "should make parent frame element fullscreen too" passes without it) |
-| `STEP|erfana-fix-9…|FAILED` | Re-make `series/electron/erfana-fix-9-webview-attach-specs.diff` against the new specs |
-| `STEP|stale-specs|FAILED` | An upstream spec still calls the removed `attachToIframe`: rewrite it in the fix 9 diff |
-| `STEP|erfana-tests-surface-embed-fixes|FAILED` | Re-make `series/electron/erfana-tests-surface-embed-fixes.diff` (it adds one new spec file) |
-| `RESULT|<patch>|FAILED` (Chromium side) | Refresh that file in `series/chromium/` against the new Chromium: fix the hunk, keep **minimal context** (1 line each side) in sorted lists such as `build.gni` – Electron's "minimizing patch shear" advice. Keep the `From: Qodeca <noreply@qodeca.com>` header |
+| `STEP\|pr54314-…\|FAILED\|unexpected conflict in <file>` | Resolve the conflict once by hand in the throw-away clone (`KEEP_CLONE=1 tools/port-check.sh <ref>` keeps it in `.local/scratch/clone-<commit>`), then teach `tools/port.sh` (or a resolver like `tools/resolve_wc.py`) to do it the same way, so the next run is automatic |
+| `STEP\|erfana-fix-3…\|FAILED` | Re-make `series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` against the new code |
+| `STEP\|erfana-fix-6…\|FAILED` | Re-make `series/electron/erfana-fix-6-webview-fullscreen-mirror.diff` against the new code (drop it if upstream's `<webview>` mirrors guest fullscreen itself and `spec/webview.spec.ts` "should make parent frame element fullscreen too" passes without it) |
+| `STEP\|erfana-fix-7…\|FAILED` | Re-make `series/electron/erfana-fix-7-fullscreen-resync-after-transition.diff` against the new code |
+| `STEP\|erfana-fix-9…\|FAILED` | Re-make `series/electron/erfana-fix-9-webview-attach-specs.diff` against the new specs |
+| `STEP\|stale-specs\|FAILED` | An upstream spec still calls the removed `attachToIframe`: rewrite it in the fix 9 diff |
+| `STEP\|erfana-tests-surface-embed-fixes\|FAILED` | Re-make `series/electron/erfana-tests-surface-embed-fixes.diff` (it adds one new spec file) |
+| `RESULT\|<patch>\|FAILED` with `No such file or directory` | First look for a `Chromium <ver> has no <file>` line in the output: then upstream moved or deleted the file, see that row. Without such a line, `tools/chromium-patch-files.txt` does not list a file the patch changes, so the check did not download it: compare the patch's files with the list (the output names at most 4), add the missing ones and run the check again. |
+| `RESULT\|<patch>\|FAILED` with any other error, for a patch in `series/chromium/order.txt` | Refresh that file in `series/chromium/` against the new Chromium: fix the hunk, keep **minimal context** (1 line each side) in sorted lists such as `build.gni` – Electron's "minimizing patch shear" advice. Keep the `From: Qodeca <noreply@qodeca.com>` header |
 | `upstream now has <file>, which our patch creates` / `Chromium <ver> has no <file>` | Upstream moved or added the file: re-target the patch; update `tools/chromium-patch-files.txt` |
+| `RESULT\|tolerate_a_stale_content_id…\|FAILED` | This patch is not in `series/chromium/`, because Chromium has the fix itself. The check no longer finds that fix: re-add the patch from `series/orig-155/`, or check the Chromium code by hand. The check looks at Chromium before our patches, so it stays red in both cases until you also change step 3 of `tools/chromium-check.sh`. Teach step 3 to recognise the new form of the fix, or the re-added patch; never remove it |
+| `RESULT\|-\|FAILED\|could not fetch…` or `could not read chromium_version…` | The check could not get its input, so it says nothing about our patches. Check the network and the ref, then run it again |
+| `RESULT\|<patch>\|FAILED\|upstream Electron patch does not apply to fetched files` | This is Electron's own patch, not ours. The error is in a file that `tools/chromium-patch-files.txt` lists. First look for a `Chromium <ver> has no <file>` line. Without one, run `git apply` by hand with one `--include=<file>` per listed file in the folder of the `INFO\|scratch` line, to see the error |
+| `STEP\|fetch-pr\|FAILED` | The commits of PR #54314 could not be read from `series/electron/pr54314.bundle` or from GitHub. Check that the clone is complete and that the network works |
+| `STEP\|chromium-<patch>\|FAILED` | `order.txt` lists a patch that must not be there (one for Testing builds only), or its commit failed; the line says which |
+| `STEP\|final\|FAILED` | The series left uncommitted files in the clone. Find the step in `tools/port.sh` that left them |
+| `STEP\|sanity\|FAILED` | The PR commits applied, but the result is wrong; the line names the problem (conflict markers, a listed patch without its file, code that refers to what the PR removed, or an expected addition that is missing). Our fixes and patches were not tried yet. Teach `tools/port.sh` or a resolver to handle it |
+| `API\|MISSING\|…` | Chromium changed or moved a name that our Electron code compiles against: adapt the Electron side of the series, then update `tools/chromium-check.sh` |
 | A patch is no longer needed (upstream fixed it) | Remove it from `series/chromium/order.txt` and say why in the commit message, as was done for `tolerate_a_stale_content_id…` |
 | Chromium removed or reshaped Surface Embed / GuestContents | Not a refresh – stop and tell the owner (stock-Electron fallback) |
 

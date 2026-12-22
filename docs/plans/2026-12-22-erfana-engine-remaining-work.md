@@ -8,7 +8,7 @@ erfana-engine is our own build of Electron. It lets a web page sit inside Erfana
 
 The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can start to integrate it now**, on the beta.6 test builds: Erfana's Linux tests already run on them. **The 6 items below are needed before we ship it to users.**
 
-**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, run on Linux).
+**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
 
 **When it is done:** all 6 items are finished, and one signed beta.7 build from the main branch is the normal release for all 3 systems.
 

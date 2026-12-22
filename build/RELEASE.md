@@ -32,21 +32,30 @@ No agent pushes to `main`.
 
 The owner asks an agent on **another machine** than the one that built the platform to do this before promoting – nobody approves their own build:
 
+Run this from the root of the clone. `P` is the platform in the file names (`darwin-arm64`, `win32-x64` or `linux-x64`); `K` is the key name (`macos-arm64`, `windows-x64` or `linux-x64`). Use minisign 2.0 or newer and always pass `-x` ([BUILD.md § 4](BUILD.md#4-signing-keys) says why). The public key comes from `origin/main`, never from the branch that is checked out. The block stops at the first command that fails, also when its folder exists from an earlier run: rename that folder, then run the block again. The file `node-v<ver>-win-x64.lib` is checked only for `windows-x64`.
+
 ```bash
 TAG=v46.0.0-beta.5-erfana.1
-P=linux-x64; K=linux-x64    # P (file names): darwin-arm64 | win32-x64 | linux-x64;  K (key): macos-arm64 | windows-x64 | linux-x64
-mkdir -p .local/verify/$TAG && cd .local/verify/$TAG    # from the repo root
+P=linux-x64; K=linux-x64
+(
+set -e
+mkdir -p .local/verify
+mkdir .local/verify/$TAG-$K
+cd .local/verify/$TAG-$K
 gh release view "$TAG" -R qodeca/erfana-engine --json isPrerelease,assets -q '.isPrerelease, (.assets[] | "\(.size)\t\(.name)")'
-gh release download "$TAG" -R qodeca/erfana-engine -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' --clobber
-minisign -V -p <repo>/build/keys/$K.pub -m SHASUMS256-$K.txt     # this platform's own key, from main
-shasum -a 256 -c SHASUMS256-$K.txt                               # every file that platform lists
+gh release download "$TAG" -R qodeca/erfana-engine -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' -p 'node-v*-win-x64.lib' --clobber
+git fetch -q origin main
+git show origin/main:build/keys/$K.pub > $K.pub
+minisign -V -p $K.pub -x SHASUMS256-$K.txt.minisig -m SHASUMS256-$K.txt
+shasum -a 256 -c SHASUMS256-$K.txt
+)
 ```
 
-Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`; the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
+Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`; the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
 
 **Smoke-run on the platform** – the owner gives the agent on that platform this short task (it already knows the safety rules from its prompt):
 
-> Verify-only task for `<TAG>`, platform `<platform>`. In a new empty folder under `.local/verify/` of your clone, outside any `node_modules` tree: download `SHASUMS256-<key platform>.txt`, its `.minisig` and `electron-v<ver>-<platform>.zip` from the release with `gh release download`; verify the signature with `minisign -V -p build/keys/<key platform>.pub -m SHASUMS256-<key platform>.txt` (from your clone, after `git pull`) and the zip's sha256 against that file; unzip; run the binary with `ELECTRON_RUN_AS_NODE=1 <binary> -p "JSON.stringify(process.versions)"`; then start it once without that variable (macOS/Windows: on the desktop; Linux: under `xvfb-run -a`) with `--version`, and once with a tiny main script that opens a `BrowserWindow` with a `<webview>` loading `about:blank` and quits after 5 s, and report the exit codes and any crash output. Report as a REPORT block with STATUS OK/BLOCKED, commit it as `build/reports/<platform>-<TAG>-verify.md` with the steps in § 6 of your build prompt: on the `reports/…` branch if its pull request is still open, otherwise on a new branch `reports/<platform>-<TAG>-verify` from `origin/main` with its own pull request.
+> Verify-only task for `<TAG>`, platform `<platform>`. In a new empty folder under `.local/verify/` of your clone, outside any `node_modules` tree: download `SHASUMS256-<key platform>.txt`, its `.minisig` and `electron-v<ver>-<platform>.zip` from the release with `gh release download`; save the public key with `git fetch origin main && git show origin/main:build/keys/<key platform>.pub > <key platform>.pub`; verify the signature with `minisign -V -p <key platform>.pub -x SHASUMS256-<key platform>.txt.minisig -m SHASUMS256-<key platform>.txt` (run both in the download folder) and the zip's sha256 against that file; if a check fails, stop and report BLOCKED, and do not run the binary; unzip; run the binary with `ELECTRON_RUN_AS_NODE=1 <binary> -p "JSON.stringify(process.versions)"`; then start it once without that variable (macOS/Windows: on the desktop; Linux: under `xvfb-run -a`) with `--version`, and once with a tiny main script that opens a `BrowserWindow` with a `<webview>` loading `about:blank` and quits after 5 s, and report the exit codes and any crash output. Report as a REPORT block with STATUS OK/BLOCKED, commit it as `build/reports/<platform>-<TAG>-verify.md` with the steps in § 6 of your build prompt: on the `reports/…` branch if its pull request is still open, otherwise on a new branch `reports/<platform>-<TAG>-verify` from `origin/main` with its own pull request.
 
 ## 4. Re-run
 
