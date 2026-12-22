@@ -23,6 +23,16 @@ platform_prebuild() {
     log "reused root: cleared $d"
   done
 }
+CRASH_MODULE=electron   # the binary that holds the engine, as its symbols name it
+platform_module_id() { module_id_from_build_id "$(readelf -n "$OUT/$CRASH_MODULE" 2>/dev/null | awk '/Build ID:/{print $3; exit}')"; }
+module_id_from_build_id() { # breakpad module id: the first 16 bytes of the ELF build id as a GUID, plus the age 0
+  python3 -c '
+import sys
+b = bytes.fromhex(sys.argv[1])[:16]
+if b:
+    b = b.ljust(16, b"\0")
+    print((b[3::-1] + b[5:3:-1] + b[7:5:-1] + b[8:]).hex().upper() + "0")' "$1"
+}
 platform_toolchain_json() {
   printf '{"os":"%s","kernel":"%s","node":"%s"}' "$(. /etc/os-release; echo "$PRETTY_NAME")" "$(uname -r)" "$(node -v)"
 }

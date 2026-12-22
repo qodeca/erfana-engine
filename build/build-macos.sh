@@ -22,6 +22,10 @@ platform_gn_args() {
   echo 'v8_snapshot_toolchain = "//electron/build/toolchain/mac:clang_arm64_snapshot"'
 }
 platform_prebuild() { ulimit -n 10000 2>/dev/null || true; }
+CRASH_MODULE="Electron Framework"   # the binary that holds the engine, as its symbols name it
+platform_module_id() { # breakpad module id: the Mach-O UUID without dashes, plus the age 0
+  dwarfdump --uuid "$OUT/Electron.app/Contents/Frameworks/$CRASH_MODULE.framework/$CRASH_MODULE" | awk 'NR==1{gsub(/-/,"",$2); print $2 "0"}'
+}
 platform_toolchain_json() {
   printf '{"macos":"%s","xcode":"%s","node":"%s"}' "$(sw_vers -productVersion)" "$(xcodebuild -version 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')" "$(node -v)"
 }

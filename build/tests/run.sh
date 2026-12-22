@@ -167,6 +167,28 @@ passes "10 source tag: second platform, same tree, other commit" pst eb "$W/srcf
 refuses "10 source tag: fork's tag holds another tree" "the tag does not hold the source that was built" pst ec "$W/srcfork.git" "$W/bi-t2.json"
 check "10 source tag: publish checks the tag before the release exists" "$(declare -f step_publish | grep -A1 'guard_every_zip_licensed' | grep -c 'publish_source_tag')" 1
 
+# 11. crash files: the kept symbols must be those of the built binary; an earlier set of the same tag stays
+python3 - "$W" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1] + '/symbols.zip', 'w') as z: z.writestr('breakpad_symbols/My App/AAAA0/My App.sym', 'MODULE x')
+PY
+passes "11 crash files: symbols of the built binary" guard_crash_files "$W/symbols.zip" "My App" AAAA0
+refuses "11 crash files: symbols of another build only" "has no symbols for the built My App (module id BBBB0)" guard_crash_files "$W/symbols.zip" "My App" BBBB0
+refuses "11 crash files: module id not readable" "cannot read the module id" guard_crash_files "$W/symbols.zip" "My App" ""
+refuses "11 crash files: no zip" "cannot read" guard_crash_files "$W/nosuch.zip" "My App" AAAA0
+keep_twice() {
+  SRC="$W"; CRASH_ROOT="$W/crash"; CRASH_MODULE="My App"; platform_module_id() { echo AAAA0; }; run_logged() { :; }
+  cp "$W/symbols.zip" "$OUT/symbols.zip"; echo reader > "$OUT/minidump_stackwalk"
+  keep_crash_files "$W/BUILD-INFO.json" && keep_crash_files "$W/BUILD-INFO.json"
+}
+passes "11 crash files: kept, then kept again" keep_twice
+check "11 crash files: files in the folder of the tag" "$(ls "$W/crash/v1.2.3-erfana.0-test-x64" | tr '\n' ' ')" "BUILD-INFO.json minidump_stackwalk symbols.zip "
+check "11 crash files: the earlier set is kept" "$(ls -d "$W/crash/v1.2.3-erfana.0-test-x64.old-"* | wc -l | tr -d ' ')" 1
+check "11 crash files: the package step keeps them" "$(declare -f step_package | grep -c 'keep_crash_files')" 1
+# The id rule for Linux: Breakpad reads the first 16 bytes as a GUID, so its first three fields are byte-swapped
+# (breakpad common/linux/file_id_unittest.cc).
+check "11 crash files: ELF build id to module id" "$(bash -c "$(sed -n '/^module_id_from_build_id()/,/^}/p' "$HERE/../build-linux.sh"); module_id_from_build_id 000102030405060708090a0b0c0d0e0f10111213")" 030201000504070608090A0B0C0D0E0F0
+
 if command -v pwsh >/dev/null; then
   # The same guards in build-windows.ps1: its functions are loaded from the syntax tree (the script is not run);
   # Die throws and Log is quiet; gh, E and SetThreadExecutionState are stubs.
