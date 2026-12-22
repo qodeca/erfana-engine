@@ -167,6 +167,39 @@ passes "10 source tag: second platform, same tree, other commit" pst eb "$W/srcf
 refuses "10 source tag: fork's tag holds another tree" "the tag does not hold the source that was built" pst ec "$W/srcfork.git" "$W/bi-t2.json"
 check "10 source tag: publish checks the tag before the release exists" "$(declare -f step_publish | grep -A1 'guard_every_zip_licensed' | grep -c 'publish_source_tag')" 1
 
+# 11. Windows crash files (the PowerShell half tests them): minimal program files and PDBs. sym/: a release zip, an
+#     out folder with the matching crash files, plus the Breakpad file of an older build, which must stay out of the pack.
+mkdir -p "$W/sym"
+"$(command -v python3 || command -v python)" - "$W/sym" <<'PY'
+import os, struct, sys, uuid, zipfile
+w = sys.argv[1]
+def guid(n): return uuid.UUID(int=n)
+def image(pdb, g):  # PE32+ with one section that holds a CodeView (RSDS) debug entry
+    cv = b'RSDS' + g.bytes_le + struct.pack('<I', 1) + pdb.encode() + b'\0'
+    sec = (struct.pack('<IIHHIIII', 0, 0, 0, 0, 2, len(cv), 0x101c, 0x21c) + cv).ljust(512, b'\0')
+    dirs = b''.join(struct.pack('<II', *((0x1000, 28) if i == 6 else (0, 0))) for i in range(16))
+    opt = struct.pack('<HBBIIIIIQIIHHHHHHIIIIHHQQQQII', 0x20b, 14, 0, 0, 512, 0, 0, 0x1000, 0x140000000, 0x1000, 512, 6, 0, 0, 0, 6, 0, 0, 0x2000, 512, 0, 3, 0, 0, 0, 0, 0, 0, 16) + dirs
+    head = b'MZ'.ljust(60, b'\0') + struct.pack('<I', 64) + b'PE\0\0' + struct.pack('<HHIIIHH', 0x8664, 1, 0, 0, 0, len(opt), 0x22) + opt
+    head += b'.rdata\0\0' + struct.pack('<IIIIIIHHI', 512, 0x1000, 512, 512, 0, 0, 0, 0, 0x40000040)
+    return head.ljust(512, b'\0') + sec
+def pdb(g):  # MSF 7.00, 512-byte blocks: 3 = directory map, 4 = directory, 5 = stream 0, 6 = stream 1 (PDB info)
+    b = [b''] * 7
+    b[0] = b'Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0' + struct.pack('<6I', 512, 1, 7, 20, 0, 3)
+    b[3] = struct.pack('<I', 4); b[4] = struct.pack('<5I', 2, 8, 28, 5, 6)
+    b[6] = struct.pack('<III', 20000404, 0, 1) + g.bytes_le
+    return b''.join(x.ljust(512, b'\0') for x in b)
+def put(name, data):
+    os.makedirs(os.path.dirname(w + '/' + name), exist_ok=True); open(w + '/' + name, 'wb').write(data)
+def release(name, exe, dll='helper.dll.pdb'):
+    with zipfile.ZipFile(w + '/' + name, 'w') as z:
+        z.writestr('electron.exe', exe); z.writestr('helper.dll', image(dll, guid(2))); z.writestr('d3dcompiler_47.dll', image('D3DCompiler_47.pdb', guid(9)))
+exe = image('electron.exe.pdb', guid(1)); release('good.zip', exe)
+release('stale.zip', image('electron.exe.pdb', guid(7))); release('nopdb.zip', exe, 'gone.dll.pdb')
+put('out/electron.exe.pdb', pdb(guid(1))); put('out/helper.dll.pdb', pdb(guid(2))); put('out/buildtool.exe.pdb', pdb(guid(3)))
+for n in ('LICENSE', 'LICENSES.chromium.html', 'version'): put('out/' + n, b'x')
+for n in (1, 5): put('out/breakpad_symbols/electron.exe.pdb/%032X1/electron.exe.sym' % n, b'MODULE')
+PY
+
 if command -v pwsh >/dev/null; then
   # The same guards in build-windows.ps1: its functions are loaded from the syntax tree (the script is not run);
   # Die throws and Log is quiet; gh, E and SetThreadExecutionState are stubs.
@@ -181,7 +214,7 @@ if command -v pwsh >/dev/null; then
     function J([string]$n) { Join-Path $env:E3_W $n }
     function Die([string]$m) { throw "DIE: $m" }
     $W = $env:E3_W; $Root = $env:E3_ROOT; $Repo = $env:E3_REPO; $BT = $env:E3_BT; $State = $env:E3_STATE
-    $Steps = "preflight", "tools", "checkout", "init", "sync", "build", "package", "test", "publish"
+    $Steps = "preflight", "tools", "checkout", "init", "sync", "build", "package", "symbols", "test", "publish"
     $Plat = "test"; $Arch = "x64"; $Rev = "0"; $GhRepo = "x/y"; $Out = Join-Path $Root "electron/src/out/Release"; $LicenceMinProducts = 100
     $script:fails = 0
     function Refuses([string]$what, [string]$want, [scriptblock]$b) {
@@ -253,6 +286,39 @@ if command -v pwsh >/dev/null; then
     if ((git -C (J "srcfork.git") rev-parse "refs/tags/v1.2.3-erfana.ps^{tree}") -eq (git -C (J "ea") rev-parse "HEAD^{tree}")) { "ok   ps1 10 source tag: on the fork with the built tree" } else { "FAIL ps1 10 source tag: fork tree"; $script:fails++ }
     Passes "10 source tag: second platform, same tree, other commit" { Pst "eb" (J "srcfork.git") "bi-t1.json" }
     Refuses "10 source tag: the fork tag holds another tree" "the tag does not hold the source that was built" { Pst "ec" (J "srcfork.git") "bi-t2.json" }
+    # 11.
+    $Root = $env:E3_ROOT; $Out = J "sym/out"; $bin = J "sym/bin"; New-Item -ItemType Directory -Force $bin | Out-Null
+    function Is([string]$what, $got, $want) { if ("$got" -ceq "$want") { "ok   ps1 $what" } else { "FAIL ps1 ${what}: got [$got], want [$want]"; $script:fails++ } }
+    $rows = @(Get-ShippedSymbols (J "sym/good.zip") $bin)
+    Is "11 crash files: each shipped file with its PDB and ID" (($rows | ForEach-Object { "$($_.file)=$($_.pdb)/$($_.id)" }) -join " ") "electron.exe=electron.exe.pdb/000000000000000000000000000000011 helper.dll=helper.dll.pdb/000000000000000000000000000000021 d3dcompiler_47.dll=/"
+    Refuses "11 crash files: PDB of another build" "belongs to another build" { Get-ShippedSymbols (J "sym/stale.zip") $bin }
+    Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in" { Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
+    Refuses "11 crash files: release not packaged" "run -From package" { Get-ShippedSymbols (J "sym/none.zip") $bin }
+    $SymbolsDir = Join-Path $Root "kept"
+    Refuses "11 crash files: kept inside the build root" "must be separate folders" { Assert-SymbolsDir }
+    $SymbolsDir = J "sym/kept"
+    Passes "11 crash files: kept outside the build root" { Assert-SymbolsDir }
+    if ($IsWindows) {
+      # The whole step, with a stub in place of python: like zip-symbols.py, it packs all that the folder holds.
+      $script:State = J "sym/state"; $Plat = "win32"; $script:Version = "1.2.3"; $Src = $W
+      New-Item -ItemType Directory -Force $script:State, (Stage-Dir) | Out-Null; Set-Content (Join-Path $script:State "electron-head") "abc"
+      $stage = Join-Path (Stage-Dir) "electron-v1.2.3-win32-x64.zip"; Copy-Item (J "sym/good.zip") $stage
+      function Run([string]$n, [string]$exe, [string[]]$argv, [string]$cwd) {
+        $d = $argv[-1]; Compress-Archive (Join-Path $d "breakpad_symbols") (Join-Path $d "symbols.zip"); Compress-Archive (Join-Path $d "*.pdb") (Join-Path $d "pdb.zip"); return $true
+      }
+      function Names([string]$zip) { $z = [IO.Compression.ZipFile]::OpenRead($zip); try { ($z.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName -replace "\\", "/" } | Sort-Object) -join " " } finally { $z.Dispose() } }
+      $kept = Join-Path $SymbolsDir "v1.2.3-erfana.0"
+      Passes "11 crash files: the step" { Step-Symbols }
+      Is "11 crash files: only the matching Breakpad file" (Names (Join-Path $kept "symbols.zip")) "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011/electron.exe.sym"
+      Is "11 crash files: only PDBs of shipped files" (Names (Join-Path $kept "pdb.zip")) "electron.exe.pdb helper.dll.pdb"
+      Is "11 crash files: the build folder still has its files" (@(Get-ChildItem $Out -Recurse -File).Count) 8
+      Passes "11 crash files: same build again" { Step-Symbols }
+      $info = Join-Path $kept "SYMBOLS-INFO.json"; $j = Get-Content $info -Raw | ConvertFrom-Json; $j.files[0].sha256 = "0"; $j | ConvertTo-Json -Depth 5 | Set-Content $info
+      Refuses "11 crash files: the kept pack is from another build" "already keeps the crash files of another build" { Step-Symbols }
+      Is "11 crash files: the kept pack is untouched" (Test-Path (Join-Path $kept "pdb.zip")) "True"
+      Remove-Item -Recurse -Force $kept; Remove-Item -Recurse -Force (Join-Path $Out "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011")
+      Refuses "11 crash files: only an old Breakpad file" "no Breakpad file for this electron.exe" { Step-Symbols }
+    } else { "skip ps1 11 the whole step (build-windows.ps1 only runs on Windows)" }
     "PSFAILS=$script:fails"
   ' > "$W/ps.out" 2>&1
   # Strip Windows line ends portably: BSD sed (macOS) needs an argument after -i, GNU sed refuses one.

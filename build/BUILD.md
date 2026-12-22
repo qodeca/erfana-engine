@@ -25,6 +25,7 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 | `sync` | `e sync -- --no-history --reset`: shallow `gclient sync` of Chromium and all dependencies (about 33 GB), resetting them first (no `-D`: on a reused root it deletes `src/electron` once gclient checks `src` out again), then Electron's hook applies Electron's patches and ours |
 | `build` | `e build --target electron:release_build electron:electron_chromedriver_zip` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
 | `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/` |
+| `symbols` (Windows only so far) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `C:\erfana-symbols\<tag>\` (§ 8) |
 | `test` | The test gates in section 5 |
 | `publish` | Checks BUILD-INFO, the licence notices and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
 
@@ -241,6 +242,7 @@ Useful options: `--no-upload` (build and test only), `--from build` (resume afte
 | `--clean-out` (`-CleanOut`) | Deletes the build output `<root>/electron/src/out/Release` at the start of the build step, for a build from zero on a kept checkout. Allowed only when the run includes the build step (not with `--only package/test/publish` or `--from package` and later) |
 | `--drop <dir>` (`-Drop <dir>`) | Deletes an old, stale build root and exits; `--ref`/`--rev` are not needed. It refuses the current root (`--root`, default `C:\b` on Windows), anything inside it, this repository, the home folder and their parents, a link, junction or subst drive, and a folder without `electron/.gclient` or `electron/src/out` |
 | `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
+| `-SymbolsDir <dir>` (Windows only) | Where the `symbols` step keeps the crash files; default `C:\erfana-symbols`. It must be outside the build root |
 
 ### Guards
 
@@ -258,6 +260,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
 | 10 | Source tag (PLAN E8) | publish, before the release is made | The patched Electron commit gets the release tag `v<version>-erfana.<n>` in the build checkout, and its tree must equal `BUILD-INFO`'s `electron_patched_tree`. With `ERFANA_SOURCE_GIT` set (the source fork), the tag is pushed there; when another platform pushed it first, its tree is checked instead (same tree, other commit is accepted). Without it the tag is only made and checked locally. The scripts have no default; the planned fork is `qodeca/electron` ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6) |
+| 11 | Crash files (Windows) | symbols | A program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `-SymbolsDir` is inside the build root (or holds it); the folder of this tag already keeps the crash files of another `electron.exe` |
 
 `ERFANA_ALLOW_DIRTY_SOURCE=1` skips guard 1's clean-and-pushed check of this repository. It is only for testing the scripts; a build for release never sets it.
 
@@ -287,3 +290,31 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | `the signature does not verify against build/keys/<platform>.pub` | `ERFANA_MINISIGN_KEY` points at another machine's or an old key | Point it at this machine's key; never copy a key from another machine |
 | `missing public key build/keys/<platform>.pub` | First build on this machine | Create the pair as in § 4 |
 | Preflight stops with "this repository has local changes" and lists `electron/`, `scratch/`, `chromium-files/` or `electron-patches/` | Working folders that older versions of the `tools/` scripts made in the repository root. Git ignored them there until 2026-12-22; the scripts now use `.local/` | `chromium-files/` and `electron-patches/` are download caches: delete them. Then run `git -C electron worktree list`. If it lists more than `electron/` itself, an old git worktree depends on this clone: leave `electron/` and `scratch/` where they are and report it to the owner ([SDLC.md](../SDLC.md) § One folder, one branch, one pull request); preflight stays blocked until the owner decides. If not, check `electron/` for local commits, changed files and stashes, then move both folders into a new folder such as `.local/old-root/`, or delete them. Run preflight again |
+
+## 8. Crash files: read a crash report
+
+A crash report (`.dmp`) holds only addresses. The crash files of the **same build** turn them into function names. They cannot be made again later: a new build has other IDs. They are never uploaded, and there is one copy per platform.
+
+### Windows x64
+
+**Where:** `C:\erfana-symbols\<tag>\` on the Windows build machine, for example `C:\erfana-symbols\v46.0.0-beta.6-erfana.1\` (about 0.9 GB per build).
+
+| File | What |
+|---|---|
+| `pdb.zip` | The PDB of each `.exe` and `.dll` in the Electron zip that we build. `cdb` and WinDbg read these. `electron_wer.dll` uses `crashpad_wer.dll.pdb` |
+| `symbols.zip` | The Breakpad file of `electron.exe`, for tools such as `minidump_stackwalk` |
+| `SYMBOLS-INFO.json` | The tag, and the sha256, PDB name and ID of each program file |
+
+`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
+
+**Read a report.** You need `cdb.exe` from "Debugging Tools for Windows". Unpack the crash files and the release's Electron zip, then read the report (PowerShell, from this repository; set the first two lines):
+
+```powershell
+$tag = 'v46.0.0-beta.6-erfana.1'; $zip = 'C:\b\release\v46.0.0-beta.6-erfana.1\electron-v46.0.0-beta.6-win32-x64.zip'
+$dmp = '<path of the report>.dmp'
+$d = "$PWD\.local\crash\$tag"
+Expand-Archive "C:\erfana-symbols\$tag\pdb.zip" "$d\pdb" -Force; Expand-Archive $zip "$d\engine" -Force
+& "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -sins -y "$d\pdb" -i "$d\engine" -z $dmp -c '.ecxr; kn 30; lmvm electron; q'
+```
+
+The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. `-sins` makes `cdb` ignore the symbol paths in the environment, so it uses only the kept files.

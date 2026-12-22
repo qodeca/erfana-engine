@@ -12,8 +12,11 @@ param(
   # Never the drive root, a subst drive or a junction; no node_modules in any parent.
   [string]$Root = $(if ($env:ERFANA_BUILD_ROOT) { $env:ERFANA_BUILD_ROOT } else { 'C:\b' }),
   [string]$Version = '',
-  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish')][string]$From = '',
-  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish')][string]$Only = '',
+  # Where the symbols step keeps the crash files, one folder per release tag. Outside the build root, so that
+  # -CleanOut, -Drop or a deleted root cannot take them (BUILD.md § 8).
+  [string]$SymbolsDir = 'C:\erfana-symbols',
+  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish')][string]$From = '',
+  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish')][string]$Only = '',
   [switch]$SkipTests,
   [switch]$SkipG3,
   [switch]$NoUpload,
@@ -35,7 +38,7 @@ $BuildToolsRepo = 'https://github.com/electron/build-tools.git'
 $BuildToolsCommit = 'ed66b88160bda3f2297af1fbb610e505ee144e76'
 $ElectronGit = 'https://github.com/electron/electron.git'
 $GhRepo = 'qodeca/erfana-engine'
-$Steps = 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish'
+$Steps = 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish'
 $MinFreeGB = 200
 $Plat = 'win32'; $Arch = 'x64'; $ZipOs = 'win'
 $KeyPlat = 'windows-x64'   # names build\keys\<KeyPlat>.pub, the default key path and SHASUMS256-<KeyPlat>.txt
@@ -560,6 +563,108 @@ function Step-Package {
   [IO.File]::WriteAllText("$st\BUILD-INFO-$Plat-$Arch.json", ($info | ConvertTo-Json -Depth 5))
   Save-BuildInfoHash "$st\BUILD-INFO-$Plat-$Arch.json" (BuildInfo-HashFile)
   Log "package OK: $st"
+}
+
+# --- symbols: keep the crash files (PDBs and the Breakpad file) of the shipped program files (BUILD.md § 8) ---
+
+# The PDB name and ID that a program file asks for (its CodeView debug entry), or $null when it has none.
+function Get-ImageDebugId([string]$file) {
+  $fs = [IO.File]::OpenRead($file)
+  try {
+    $pe = [Reflection.PortableExecutable.PEReader]::new($fs)
+    foreach ($d in $pe.ReadDebugDirectory()) {
+      if ($d.Type -ne [Reflection.PortableExecutable.DebugDirectoryEntryType]::CodeView) { continue }
+      $cv = $pe.ReadCodeViewDebugDirectoryData($d)
+      return [pscustomobject]@{ Pdb = ($cv.Path -split '[\\/]')[-1]; Guid = $cv.Guid.ToString('N').ToUpper(); Age = $cv.Age }
+    }
+  } finally { $fs.Dispose() }
+  return $null
+}
+# The ID inside a PDB: a PDB is an MSF container (LLVM docs, PDB/MsfFile), and its stream 1 starts with version,
+# signature, age and the GUID. Read directly, because the Windows SDK's symbol tools are not a build requirement.
+function Get-PdbGuid([string]$file) {
+  $fs = [IO.File]::OpenRead($file); $br = [IO.BinaryReader]::new($fs)
+  try {
+    $magic = [Text.Encoding]::ASCII.GetString($br.ReadBytes(32))
+    if (-not $magic.StartsWith('Microsoft C/C++ MSF 7.00')) { return $null }
+    $size = [long]$br.ReadUInt32(); $null = $br.ReadBytes(8); $dirBytes = [long]$br.ReadUInt32(); $null = $br.ReadUInt32(); $map = [long]$br.ReadUInt32()
+    $fs.Position = $map * $size
+    $dirBlocks = @(for ($i = 0; $i -lt [Math]::Ceiling($dirBytes / $size); $i++) { [long]$br.ReadUInt32() })
+    $dir = [IO.MemoryStream]::new()
+    foreach ($b in $dirBlocks) { $fs.Position = $b * $size; $buf = $br.ReadBytes([int]$size); $dir.Write($buf, 0, $buf.Length) }
+    $dir.Position = 0; $dr = [IO.BinaryReader]::new($dir)
+    $streams = $dr.ReadUInt32(); $len0 = [long]$dr.ReadUInt32()
+    if ($len0 -eq [uint32]::MaxValue) { $len0 = 0 }
+    $dir.Position = 4 + 4 * [long]$streams + 4 * [Math]::Ceiling($len0 / $size)   # first block of stream 1
+    $fs.Position = [long]$dr.ReadUInt32() * $size + 12
+    return ([guid]::new($br.ReadBytes(16))).ToString('N').ToUpper()
+  } finally { $br.Dispose() }
+}
+# A pack must survive the build root, so it may not lie inside it (or hold it).
+function Assert-SymbolsDir {
+  $d = [IO.Path]::GetFullPath($SymbolsDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  $b = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  if ($d.StartsWith($b, 'OrdinalIgnoreCase') -or $b.StartsWith($d, 'OrdinalIgnoreCase')) { Die "-SymbolsDir $SymbolsDir and the build root $Root must be separate folders: the crash files must outlive the build" }
+}
+# Every .exe and .dll of the release's Electron zip with its crash file. Stops when one that we build has no crash
+# file, or one of another build: such a pack cannot read a crash report.
+function Get-ShippedSymbols([string]$zip, [string]$tmp) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  if (-not (Test-Path $zip)) { Die "no $zip - run -From package" }
+  $notOurs = 'd3dcompiler_47.dll'   # Microsoft's, copied from the Windows SDK: its PDB is only on Microsoft's symbol server
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    foreach ($e in @($z.Entries | Where-Object { $_.Name -match '\.(exe|dll)$' })) {
+      $f = Join-Path $tmp $e.Name; [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $f, $true)
+      $row = [ordered]@{ file = $e.FullName; sha256 = (Sha256 $f); pdb = $null; id = $null; built_by_us = ($e.Name -notin $notOurs) }
+      if ($row.built_by_us) {
+        $id = Get-ImageDebugId $f
+        if (-not $id) { Die "$($e.Name) names no PDB: its crashes could not be read" }
+        $pdb = Join-Path $Out $id.Pdb
+        if (-not (Test-Path $pdb)) { Die "$($e.Name): its crash file $($id.Pdb) is not in $Out" }
+        $have = Get-PdbGuid $pdb
+        if ($have -ne $id.Guid) { Die "$($e.Name): $($id.Pdb) in $Out belongs to another build (ID $have, the release needs $($id.Guid))" }
+        $row.pdb = $id.Pdb; $row.id = '{0}{1:X}' -f $id.Guid, $id.Age
+      }
+      [pscustomobject]$row
+    }
+  } finally { $z.Dispose() }
+}
+
+# Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>. That script
+# packs everything it finds in a build folder, and out\Release keeps the Breakpad files of older builds. So it runs on
+# a folder of hard links to only the files that match the release.
+function Step-Symbols {
+  Assert-SymbolsDir
+  $ver = Electron-Version; $tag = Tag-Name; $dest = Join-Path $SymbolsDir $tag; $part = "$dest.partial"
+  $work = Join-Path $State "symbols-$tag"; $tmp = Join-Path $State "symbols-$tag-bin"
+  foreach ($d in $work, $tmp, $part) { if (Test-Path $d) { Remove-Item -Recurse -Force $d }; New-Item -ItemType Directory -Force -Path $d | Out-Null }
+  $files = @(Get-ShippedSymbols (Join-Path (Stage-Dir) "electron-v$ver-$Plat-$Arch.zip") $tmp)
+  $exe = $files | Where-Object { $_.file -eq 'electron.exe' }
+  if (-not $exe) { Die 'the Electron zip has no electron.exe' }
+  # The crash files of a published build cannot be made again: never replace them with those of another build.
+  if (Test-Path $dest) {
+    $old = if (Test-Path "$dest\SYMBOLS-INFO.json") { (Get-Content "$dest\SYMBOLS-INFO.json" -Raw | ConvertFrom-Json).files | Where-Object { $_.file -eq 'electron.exe' } } else { $null }
+    if (-not $old -or $old.sha256 -ne $exe.sha256) { Die "$dest already keeps the crash files of another build of $tag; if that build was never published, move the folder away by hand and run -Only symbols again" }
+  }
+  $sym = "breakpad_symbols\$($exe.pdb)\$($exe.id)\electron.exe.sym"
+  if (-not (Test-Path (Join-Path $Out $sym))) { Die "no Breakpad file for this electron.exe: $sym is not in $Out" }
+  New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $work $sym) -Parent) | Out-Null
+  foreach ($n in @($files | Where-Object { $_.pdb } | ForEach-Object { $_.pdb } | Sort-Object -Unique) + 'LICENSE', 'LICENSES.chromium.html', 'version', $sym) {
+    New-Item -ItemType HardLink -Path (Join-Path $work $n) -Target (Join-Path $Out $n) | Out-Null
+  }
+  if (-not (Run 'symbols' 'python' @('electron/script/zip-symbols.py', '-b', $work) $Src)) { Die 'zip-symbols.py' }
+  foreach ($n in 'symbols.zip', 'pdb.zip') {
+    Copy-Item (Join-Path $work $n) $part
+    if ((Sha256 (Join-Path $part $n)) -ne (Sha256 (Join-Path $work $n))) { Die "the copy of $n in $part differs from the original" }
+  }
+  $info = [ordered]@{ tag = $tag; electron_patched_commit = (Get-Content "$State\electron-head"); files = $files
+    packs = @('symbols.zip', 'pdb.zip' | ForEach-Object { [ordered]@{ name = $_; sha256 = (Sha256 (Join-Path $part $_)) } }) }
+  [IO.File]::WriteAllText((Join-Path $part 'SYMBOLS-INFO.json'), ($info | ConvertTo-Json -Depth 5))
+  if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+  Move-Item $part $dest
+  Remove-Item -Recurse -Force $work, $tmp
+  Log "symbols OK: $dest"
 }
 
 # G1 summary of one vitest run log (Electron's spec runner), the same rules as g1_summary in build/lib/common.sh:

@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status: item 4 is partly done (pull request #17); the other items have not started. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status: item 4 is partly done (pull request #17), and so is item 5 (the Windows build step); the other items have not started. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -46,7 +46,7 @@ macOS only:
 
 ### Set 2 – Windows
 
-- [ ] Add one step to the Windows build script: pack the crash files and copy them out of the build folder (5).
+- [x] Add one step to the Windows build script: pack the crash files and copy them out of the build folder (5).
 - [ ] Build, check and sign the Windows version (6).
 - [ ] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 
@@ -114,7 +114,7 @@ Most tests are written and on the main branch. What is left: repair one outline 
 
 ### 5. Keep the crash files of the final build
 - **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them, and no step in our build scripts keeps them.
-- **What we have:** the macOS build already makes these files (`out/Release/breakpad_symbols`, 2.1 GB before packing). Electron has a script that packs them, `script/zip-symbols.py`. We have not run it. Nobody has checked the Windows and Linux build folders for the files yet.
+- **What we have:** the macOS build already makes these files (`out/Release/breakpad_symbols`, 2.1 GB before packing). Electron has a script that packs them, `script/zip-symbols.py`. We have not run it. On Windows, the `symbols` step of `build/build-windows.ps1` now keeps them, and a test crash of beta.6 was read with the kept files. Nobody has checked the Linux build folder yet.
 - **Work, and nothing more:**
   1. **Keep:** after the build, the build script packs the files and copies them to a folder for that version, outside the build folder. Each machine keeps the files of its own system.
   2. **Prove:** each machine crashes its finished build once on purpose and reads the report with the kept files.
