@@ -100,7 +100,7 @@ TESTS:
   G0 patches + manifests: PASS/FAIL
   G7 versions: PASS/FAIL (<process.versions>)
   G1 spec subset: PASS/FAIL/SKIPPED (<failing test names>)
-  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from `<root>/logs/<run>/g3/g3-summary.txt`; <checks with ERROR>)
+  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from the TESTS block of `REPORT-draft.md`; <checks with ERROR>)
 FILES (sha256  bytes  name):
   <one line per uploaded file, from the verify step>
 SIGNATURE: SHASUMS256-windows-x64.txt verified with build/keys/windows-x64.pub | NOT verified (<why>)
