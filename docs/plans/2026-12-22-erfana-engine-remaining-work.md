@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the freeze and the publishing. Open: the Linux work, the Windows step for the crash files, and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the proof of the full screen patch (2), the freeze and the publishing. Open: the Linux work, the Windows step for the crash files, and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -31,9 +31,9 @@ There are 3 sets. The Mac takes the shared work, except the part that only the L
 
 Shared work:
 - [x] Fix the Select outline (1).
-- [x] Write the patch for full screen only after a click (2).
+- [ ] Write the patch for full screen only after a click (2). Written and built on macOS; it has not been tested on our engine yet.
 - [x] Write the test that checks that the outline moves when the page scrolls, together with the outline fix (1, 4).
-- [x] Write the test for full screen only after a click, together with its patch (2).
+- [ ] Write the test for full screen only after a click, together with its patch (2).
 - [x] Merge the engine tests from Linux into the main branch (4).
 - [x] Add one step to the macOS and Linux build scripts: pack the crash files and copy them out of the build folder (5).
 - [x] Write in `build/BUILD.md` where the files are and how to read a crash report (5).
@@ -85,7 +85,7 @@ Linux only:
 
 ### 2. Full screen only after a click
 - **Problem:** Electron 46 blocks a site's full-screen button unless Erfana also lets pages go full screen with no click. Erfana allows that today, and the owner accepted it for now.
-- **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too.
+- **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-10-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
