@@ -167,7 +167,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 |---|---|---|---|
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
-| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session` via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed | M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
+| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed | M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
 | G3 | Surface Embed probe | macOS: manual, `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header). Windows: automatic in the test step, `build\g3-windows.ps1` (below) | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | Erfana's CI, after the release exists | Not part of this runbook |
 
@@ -175,15 +175,24 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 
 **How G1 runs, and why.** The spec run gets `CI=1` on all three platforms, so Electron's own CI skip rules apply (for example specs guarded by `hasCapturableScreen()`); without it a spec can run on a host it was never meant for and fail for reasons unrelated to our build. On Linux the run is wrapped in `env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`: this keeps Electron off the live desktop (a run from a GNOME Wayland session drew on the real desktop instead of Xvfb; unsetting `WAYLAND_DISPLAY` alone is not enough, because with `XDG_SESSION_TYPE=wayland` Chromium still finds the default `wayland-0` socket – check that `test.log` has no `--ozone-platform=wayland` line), and the screen matches Electron CI (`pipeline-segment-electron-test.yml`) – Fedora's `xvfb-run` otherwise starts a 640x480x24 screen. The G1 summary parser has a self-test: `bash build/tests/run.sh` (it also checks the PowerShell copy when `pwsh` is installed).
 
+**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutlineTest.*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build: after `e sync`, apply `series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch` in `src` with `git apply`, set `out/Testing/args.gn` to `import("//electron/build/args/testing.gn")`, build `electron content_browsertests content_unittests blink_unittests` with `e d autoninja -C out/Testing`, and run each binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree.
+
 **Known host-dependent G1 failures** – explained, not caused by our series:
 
 | Test | When it fails | Why / fix |
 |---|---|---|
-| `spec/api-web-contents-view.spec.ts`, `spec/cpp-heap.spec.ts` (not in the subset) | Always | Still call the removed `attachToIframe` (from the PR) |
 | `chromium.spec.ts` `navigator.usb > supports device.forget()` | Only when the host has a real USB device | The assert runs only if devices exist; CI machines have none |
 | `chromium.spec.ts` `font fallback` | Linux hosts whose fontconfig does not resolve Chromium's default sans font to DejaVu Sans – e.g. Ubuntu without `fonts-dejavu-core`, and Fedora even with `dejavu-sans-fonts` (it maps to `Liberation Sans`) | Host fonts: on Fedora it passes only with a DejaVu-only fontconfig (§ 3 Linux x64 on Fedora) |
 | `chromium.spec.ts:2151` `File System Access permission scope > applies Chrome's local UNC path rules` | Windows hosts where the spec run cannot create a network share (`net share` needs an administrator; the build runs as a normal user) | Host rights: the spec shares a local folder to get a UNC path. Our series has no UNC code |
 | `api-web-contents.spec.ts` `unresponsive event > is not followed by responsive just because the window is hidden` | Intermittently on macOS in the full subset run (seen once: 90 s timeout, v46.0.0-beta.6-erfana.0, macOS arm64, display on) | Timing-sensitive upstream spec (#53529, since 46 alpha.1): it waits for a second hang report after hide/show of a real window. Our series does not touch the hang monitor or window visibility (only `CancelTouch` → `CancelTouchForView` in `render_widget_host_impl.cc`). Re-run alone it passed 5/5, with its group 3/3 and in the full `api-web-contents.spec.ts` file 1/1 (about 34 s each) |
+
+**Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22; causes not found yet:
+
+| Test | Result |
+|---|---|
+| `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s waiting for the guest to attach. Fix 9 does not change these tests |
+| `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Fails 2 of 2 runs: the stream is not released. Fix 9 does not change this test |
+| `InspectorPersistentOutlineTest.*` (`blink_unittests`) | Crash in `fragment_data.cc` (`NOTREACHED`): an open bug in the fix 4 patch, item 1 of `docs/plans/2026-12-22-erfana-engine-remaining-work.md` |
 
 ## 6. Run it
 

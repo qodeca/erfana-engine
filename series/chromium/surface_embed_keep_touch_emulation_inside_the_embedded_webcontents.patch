@@ -334,7 +334,7 @@ index a942840..423a161 100644
  #include "third_party/blink/public/mojom/frame/intrinsic_sizing_info.mojom.h"
  #include "third_party/blink/public/mojom/frame/lifecycle.mojom.h"
  #include "third_party/blink/public/mojom/input/pointer_lock_result.mojom.h"
-@@ -1567,6 +1572,109 @@ IN_PROC_BROWSER_TEST_F(SurfaceEmbedConnectorImplBrowserTest, UpdateCursor) {
+@@ -1567,6 +1572,111 @@ IN_PROC_BROWSER_TEST_F(SurfaceEmbedConnectorImplBrowserTest, UpdateCursor) {
    }
  }
  
@@ -439,6 +439,8 @@ index a942840..423a161 100644
 +  child.reset();
 +  EXPECT_FALSE(converts(parent_widget));
 +  EXPECT_FALSE(emulator->IsEnabled());
++  // The client must not outlive its attachment: other_child closes after it.
++  other_client.DetachProtocolClient();
 +}
 +
  class MockPointerLockWebContentsDelegate : public WebContentsDelegate {

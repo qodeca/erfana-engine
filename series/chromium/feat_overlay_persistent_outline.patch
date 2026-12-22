@@ -907,13 +907,14 @@ new file mode 100644
 index 0000000..8419d13
 --- /dev/null
 +++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_test.cc
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,362 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/inspector/inspector_persistent_outline.h"
 +
++#include "base/memory/raw_ptr_exclusion.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element.h"
@@ -944,11 +945,11 @@ index 0000000..8419d13
 +// the nodes is alive, so they are not traced.
 +struct PaintedChunk {
 +  GC_PLUGIN_IGNORE("test-only; compared, never dereferenced")
-+  const TransformPaintPropertyNode* transform = nullptr;
++  RAW_PTR_EXCLUSION const TransformPaintPropertyNode* transform = nullptr;
 +  GC_PLUGIN_IGNORE("test-only; compared, never dereferenced")
-+  const ClipPaintPropertyNode* clip = nullptr;
++  RAW_PTR_EXCLUSION const ClipPaintPropertyNode* clip = nullptr;
 +  GC_PLUGIN_IGNORE("test-only; compared, never dereferenced")
-+  const EffectPaintPropertyNode* effect = nullptr;
++  RAW_PTR_EXCLUSION const EffectPaintPropertyNode* effect = nullptr;
 +  gfx::Rect bounds;
 +  wtf_size_t item_count = 0;
 +};

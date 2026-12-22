@@ -19,6 +19,9 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | `STEP|pr54314-…|FAILED|unexpected conflict in <file>` | Resolve the conflict once by hand in the throw-away clone (`KEEP_CLONE=1 tools/port-check.sh <ref>` keeps it in `.local/scratch/clone-<commit>`), then teach `tools/port.sh` (or a resolver like `tools/resolve_wc.py`) to do it the same way, so the next run is automatic |
 | `STEP|erfana-fix-3…|FAILED` | Re-make `series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` against the new code |
 | `STEP|erfana-fix-6…|FAILED` | Re-make `series/electron/erfana-fix-6-webview-fullscreen-mirror.diff` against the new code (drop it if upstream's `<webview>` mirrors guest fullscreen itself and `spec/webview.spec.ts` "should make parent frame element fullscreen too" passes without it) |
+| `STEP|erfana-fix-9…|FAILED` | Re-make `series/electron/erfana-fix-9-webview-attach-specs.diff` against the new specs |
+| `STEP|stale-specs|FAILED` | An upstream spec still calls the removed `attachToIframe`: rewrite it in the fix 9 diff |
+| `STEP|erfana-tests-surface-embed-fixes|FAILED` | Re-make `series/electron/erfana-tests-surface-embed-fixes.diff` (it adds one new spec file) |
 | `RESULT|<patch>|FAILED` (Chromium side) | Refresh that file in `series/chromium/` against the new Chromium: fix the hunk, keep **minimal context** (1 line each side) in sorted lists such as `build.gni` – Electron's "minimizing patch shear" advice. Keep the `From: Qodeca <noreply@qodeca.com>` header |
 | `upstream now has <file>, which our patch creates` / `Chromium <ver> has no <file>` | Upstream moved or added the file: re-target the patch; update `tools/chromium-patch-files.txt` |
 | A patch is no longer needed (upstream fixed it) | Remove it from `series/chromium/order.txt` and say why in the commit message, as was done for `tolerate_a_stale_content_id…` |
