@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Qodeca <noreply@qodeca.com>
+Date: Tue, 22 Dec 2026 10:00:00 +0000
+Subject: test: build content test helpers on top of Electron's patches
+
+Testing builds only. Never listed in order.txt or patches/chromium/.patches,
+so release builds never carry it.
+
+Two stock Electron patches change interfaces that Chromium's content test
+helpers implement, so content_browsertests and content_unittests do not
+compile on Electron's tree:
+
+- feat_add_support_for_missing_dialog_features_to_shell_dialogs.patch adds
+  three pure virtuals to ui::SelectFileDialog (SetButtonLabel,
+  SetOverwriteConfirmationShown, SetMultipleSelectionsAllowed). The three
+  fake dialogs in file_system_chooser_test_helpers.cc get empty overrides.
+- fix_plumb_the_requesting_frame_through_pointer_lock_requests.patch adds a
+  requesting frame token to WidgetInputHandlerHost::RequestMouseLock.
+  FakeRenderWidgetHost takes the new parameter and ignores it.
+---
+diff --git a/content/public/test/fake_render_widget_host.cc b/content/public/test/fake_render_widget_host.cc
+index 302757a1c7c9d..ae895c79d7a7c 100644
+--- a/content/public/test/fake_render_widget_host.cc
++++ b/content/public/test/fake_render_widget_host.cc
+@@ -119,7 +119,9 @@ void FakeRenderWidgetHost::SetMouseCapture(bool capture) {}
+ void FakeRenderWidgetHost::SetAutoscrollSelectionActiveInMainFrame(
+     bool autoscroll_selection) {}
+ 
+-void FakeRenderWidgetHost::RequestMouseLock(bool from_user_gesture,
++void FakeRenderWidgetHost::RequestMouseLock(
++    const blink::LocalFrameToken& requesting_frame,
++    bool from_user_gesture,
+                                             bool unadjusted_movement,
+                                             RequestMouseLockCallback callback) {
+ }
+diff --git a/content/public/test/fake_render_widget_host.h b/content/public/test/fake_render_widget_host.h
+index 85cd97be21401..bad41e4bd74a3 100644
+--- a/content/public/test/fake_render_widget_host.h
++++ b/content/public/test/fake_render_widget_host.h
+@@ -101,7 +101,8 @@ class FakeRenderWidgetHost : public blink::mojom::FrameWidgetHost,
+   void SetMouseCapture(bool capture) override;
+   void SetAutoscrollSelectionActiveInMainFrame(
+       bool autoscroll_selection) override;
+-  void RequestMouseLock(bool from_user_gesture,
++  void RequestMouseLock(const blink::LocalFrameToken& requesting_frame,
++                        bool from_user_gesture,
+                         bool unadjusted_movement,
+                         RequestMouseLockCallback callback) override;
+ 
+diff --git a/content/public/test/file_system_chooser_test_helpers.cc b/content/public/test/file_system_chooser_test_helpers.cc
+index 499b239025ea9..56205f9719268 100644
+--- a/content/public/test/file_system_chooser_test_helpers.cc
++++ b/content/public/test/file_system_chooser_test_helpers.cc
+@@ -71,6 +71,9 @@ class CancellingSelectFileDialog : public ui::SelectFileDialog {
+     return false;
+   }
+   void ListenerDestroyed() override { listener_ = nullptr; }
++  void SetButtonLabel(const std::string&) override {}
++  void SetOverwriteConfirmationShown(bool) override {}
++  void SetMultipleSelectionsAllowed(bool) override {}
+   bool HasMultipleFileTypeChoicesImpl() override { return false; }
+ 
+  private:
+@@ -136,6 +139,9 @@ class FakeSelectFileDialog : public ui::SelectFileDialog {
+     return false;
+   }
+   void ListenerDestroyed() override { listener_ = nullptr; }
++  void SetButtonLabel(const std::string&) override {}
++  void SetOverwriteConfirmationShown(bool) override {}
++  void SetMultipleSelectionsAllowed(bool) override {}
+   bool HasMultipleFileTypeChoicesImpl() override { return false; }
+ 
+  private:
+@@ -172,6 +178,9 @@ class ObservableSelectFileDialog : public ui::SelectFileDialog {
+     return false;
+   }
+   void ListenerDestroyed() override { listener_ = nullptr; }
++  void SetButtonLabel(const std::string&) override {}
++  void SetOverwriteConfirmationShown(bool) override {}
++  void SetMultipleSelectionsAllowed(bool) override {}
+   bool HasMultipleFileTypeChoicesImpl() override { return false; }
+ 
+  private:

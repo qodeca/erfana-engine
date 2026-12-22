@@ -219,6 +219,8 @@ fi
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject; do
   case "$name" in ''|'#'*) continue;; esac
+  # series/chromium/testing/ holds Testing-build-only patches; a release build must never carry one.
+  case "$name" in */*) die "chromium-$name" "order.txt may list only top-level patches; series/chromium/testing/ is for Testing builds only";; esac
   cp "$here/series/chromium/$name" "patches/chromium/$name"
   grep -qxF "$name" patches/chromium/.patches || echo "$name" >> patches/chromium/.patches
   g add "patches/chromium/$name" patches/chromium/.patches
