@@ -23,7 +23,7 @@ reach a stale BrowserPluginGuest delegate) holds without its code. Resolution:
    gone); keep 'removes the guest frame when the guest calls window.close',
    which still states the intent and holds under Surface Embed.
 
-Usage: resolve_56291.py <worktree>. No-op (exit 0, prints 'absent') when the
+Usage: resolve_56291.py <checkout>. No-op (exit 0, prints 'absent') when the
 target does not carry #56291. Exits non-zero when the code no longer looks as
 expected, so a person re-checks instead of a silent wrong merge.
 """

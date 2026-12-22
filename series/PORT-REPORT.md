@@ -40,7 +40,7 @@ Everything is under `/Users/marcinobel/Projects/erfana/.local/electron-port/`.
 | `series/electron/` | Our Electron-side fix 3 as a diff; `pr54314-backup/` = the PR commits as patch files |
 | `tools/port.sh` | Replays the Electron-side series on a work tree (built both branches) |
 | `tools/chromium-check.sh` | Trial-applies the Chromium patches against the pinned Chromium version |
-| `tools/fetch-chromium.sh` | Downloads single Chromium files at an exact version (Gitiles), cached in `chromium-files/<version>/` |
+| `tools/fetch-chromium.sh` | Downloads single Chromium files at an exact version (Gitiles), cached in `.local/chromium-files/<version>/` |
 | `tools/resolve_wc.py` | The scripted resolution of the two known conflicts |
 | `port-check.sh` | The canary: all of the above for any Electron ref |
 
@@ -137,7 +137,7 @@ cd /Users/marcinobel/Projects/erfana/.local/electron-port
 NO_FETCH=1 ./port-check.sh <ref>    # offline re-run
 ```
 
-It checks the ref out in a throw-away work tree, replays the series, reads the Chromium version from `DEPS`, downloads only the ~27 Chromium files involved, trial-applies each Chromium patch, checks the API names, and exits 0 (ports) or 1 (needs a person). It builds nothing, pushes nothing and does not touch the `erfana/*` branches. Log: `scratch/port-check-<commit>.log`.
+It checks the ref out in a throw-away clone, replays the series, reads the Chromium version from `DEPS`, downloads only the ~27 Chromium files involved, trial-applies each Chromium patch, checks the API names, and exits 0 (ports) or 1 (needs a person). It builds nothing, pushes nothing and does not touch the `erfana/*` branches. Log: `scratch/port-check-<commit>.log`.
 
 Runs on 2026-12-17:
 
