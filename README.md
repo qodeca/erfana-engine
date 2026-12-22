@@ -4,7 +4,7 @@
 
 Erfana's own Electron build: the patch series, the scripts that build and release it, and the research behind it. It also backs up everything about the custom Electron build Erfana is evaluating for its browser tab: Electron draft PR [electron/electron#54314](https://github.com/electron/electron/pull/54314) ("refactor: host `<webview>` guests through Surface Embed", head `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745`, Chromium 155.0.8046.0), the fixes written for it, the build scripts and logs, the probe apps and their results, and the research reports.
 
-Backup taken on 2026-12-17. The originals stay where they were; this repository is a copy.
+Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-pr54314/` and the older folders in `research/` are copies.
 
 ## Building and updating (start here)
 
@@ -22,6 +22,7 @@ Backup taken on 2026-12-17. The originals stay where they were; this repository 
 | `build/keys/<platform>.pub` | Each build machine's own minisign public key (`macos-arm64`, `windows-x64`, `linux-x64`). A platform's release files are verified with `SHASUMS256-<platform>.txt`, its `.minisig` and that key. Secret keys stay on their machine (`.local/keys/`, git-ignored) and in 1Password – never in git ([BUILD.md § 4](build/BUILD.md#4-signing-keys)) |
 | [`series/`](series) | The patch series applied onto an official `electron/electron` checkout: `chromium/` (our Chromium patches + `order.txt`, and `testing/` for Testing builds only), `electron/` (Erfana fixes 3, 6, 7 and 9, our own specs, PR #54314's commits as `pr54314.bundle` and as patch files, and two `hotfix-46-*.delta.patch` files that are not part of the series: they were used once, on beta.5 builds already in progress), `orig-155/` (first versions, reference), `PORT-REPORT.md` (its last section lists every fix by number) |
 | [`tools/`](tools) | `port.sh` (applies the series), `port-check.sh` (the "does it still fit" canary for any Electron ref) and helpers |
+| [`SDLC.md`](SDLC.md), [`docs/sdlc-details.md`](docs/sdlc-details.md) | The delivery process: rules for every change, and rules for special cases |
 
 The full Electron history is not stored here: the build clones `electron/electron` and applies `series/` on top.
 
@@ -80,9 +81,9 @@ shasum -a 256 chromium-155.0.8046.0.tar.xz
 # expect d8689f66f486058df14d1f6253e2f9ba4dae8889374f54c6ff69b545ae6146c0 (also in surface-embed-pr54314/source/chromium-155.0.8046.0.tar.xz.hashes)
 ```
 
-## Rebuilding
+## Rebuilding the old evaluation build (Chromium 155)
 
-Follow [`surface-embed-pr54314/build/REBUILD.sh`](surface-embed-pr54314/build/REBUILD.sh). In short:
+For a current build, use [`build/BUILD.md`](build/BUILD.md). To repeat the old one, follow [`surface-embed-pr54314/build/REBUILD.sh`](surface-embed-pr54314/build/REBUILD.sh). In short:
 
 1. Install `electron/build-tools` at the commit in `build/build-tools-version.txt`.
 2. Check out `electron/electron` at `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745` and `git apply fixes/combined.patch`.

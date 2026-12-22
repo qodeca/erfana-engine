@@ -18,11 +18,12 @@ Each agent prints a `=== ERFANA-ENGINE BUILD REPORT ===` block for the owner. It
 | `FAILED-TESTS` | The agent explains each failing test. The owner decides: accept it (a re-run with `--from test` and `ALLOW_TEST_FAILURES=1`, section 4, and a line in the release notes) or treat it as BLOCKED |
 | `BLOCKED` | Admin, licence or key → the owner acts. The series does not apply → the agent the owner names fixes it per UPDATE.md, through a pull request, then the builds re-run. Anything else → the same agent diagnoses it from the log tail and proposes the fix |
 
-**New public keys.** On a machine's first build its agent creates that machine's minisign key pair (BUILD.md § 4) and commits `build/keys/<platform>.pub` on its `reports/<platform>-<tag>` branch; the report names the secret key's path. Then:
+**New public keys.** On a machine's first build its agent creates that machine's minisign key pair (BUILD.md § 4), commits `build/keys/<platform>.pub` on the branch `reports/<platform>-key`, opens its pull request and stops before the build, because preflight refuses a key that is not on `main`. Its report has the status `BLOCKED` and names the secret key's path. Then:
 
-1. The reviewer of that pull request checks that it adds only `build/keys/<platform>.pub`, report files and the new `MANIFEST.sha256` – no `.key`, no other change: `git diff --name-only origin/main...origin/reports/<platform>-<tag>`.
+1. The reviewer of that pull request checks that it changes only `build/keys/<platform>.pub` and `MANIFEST.sha256` – no `.key`, no other change: `git diff --name-only origin/main...origin/reports/<platform>-key`.
 2. The owner merges it. From then on the scripts and § 3 verify that platform against the key.
 3. The owner stores the secret key from the reported path in 1Password (on that machine; it is never sent anywhere else).
+4. The owner sends the same build prompt again in a new session. The build starts from `main`, which now has the key.
 
 A `.pub` that changes for a platform that already has one is a key replacement: accept it only when the owner confirms the old key was lost or replaced.
 
