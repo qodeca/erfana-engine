@@ -246,7 +246,7 @@ Useful options: `--no-upload` (build and test only), `--from build` (resume afte
 
 ### Guards
 
-Each guard stops the run with a message that names the fix. `bash build/tests/run.sh` runs one forced-failure test per guard for both scripts (the PowerShell half needs `pwsh`).
+Each guard stops the run with a message that names the fix. `bash build/tests/run.sh` runs one forced-failure test per guard for both scripts (the PowerShell half needs `pwsh`; guard 11 is only in the Windows script).
 
 | # | Guard | Where | Stops when |
 |---|---|---|---|
@@ -260,7 +260,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
 | 10 | Source tag (PLAN E8) | publish, before the release is made | The patched Electron commit gets the release tag `v<version>-erfana.<n>` in the build checkout, and its tree must equal `BUILD-INFO`'s `electron_patched_tree`. With `ERFANA_SOURCE_GIT` set (the source fork), the tag is pushed there; when another platform pushed it first, its tree is checked instead (same tree, other commit is accepted). Without it the tag is only made and checked locally. The scripts have no default; the planned fork is `qodeca/electron` ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6) |
-| 11 | Crash files (Windows) | symbols | A program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `-SymbolsDir` is inside the build root (or holds it); the folder of this tag already keeps the crash files of another `electron.exe` |
+| 11 | Crash files (Windows) | start of the run; symbols; publish, before the source tag | `-SymbolsDir` is inside the build root (or holds it). Symbols: a program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `zip-symbols.py` left a file out. Publish: the kept crash files are missing, damaged, or of another build than the Electron zip |
 
 `ERFANA_ALLOW_DIRTY_SOURCE=1` skips guard 1's clean-and-pushed check of this repository. It is only for testing the scripts; a build for release never sets it.
 
@@ -305,16 +305,18 @@ A crash report (`.dmp`) holds only addresses. The crash files of the **same buil
 | `symbols.zip` | The Breakpad file of `electron.exe`, for tools such as `minidump_stackwalk` |
 | `SYMBOLS-INFO.json` | The tag, and the sha256, PDB name and ID of each program file |
 
-`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
+`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. It never deletes an older pack: when the same tag is built again, the old folder gets the ending `.old-<time>`. Delete such a folder by hand when that build was never published. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
 
-**Read a report.** You need `cdb.exe` from "Debugging Tools for Windows". Unpack the crash files and the release's Electron zip, then read the report (PowerShell, from this repository; set the first two lines):
+**Read a report.** You need `cdb.exe` from "Debugging Tools for Windows". Unpack the crash files and the release's Electron zip, then read the report (PowerShell, from this repository; set the first line, and save the report as `.local\crash\report.dmp`):
+
+> **A report from a user is untrusted input.** The debugger parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy `pdb.zip`, the Electron zip and the report to Windows Sandbox or a virtual machine with the network off. A report also holds memory of the user's app, so never commit it or attach it to an issue.
 
 ```powershell
 $tag = 'v46.0.0-beta.6-erfana.1'; $zip = 'C:\b\release\v46.0.0-beta.6-erfana.1\electron-v46.0.0-beta.6-win32-x64.zip'
-$dmp = '<path of the report>.dmp'
+$dmp = "$PWD\.local\crash\report.dmp"
 $d = "$PWD\.local\crash\$tag"
 Expand-Archive ".local\crash-files\$tag-windows-x64\pdb.zip" "$d\pdb" -Force; Expand-Archive $zip "$d\engine" -Force
-& "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -sins -y "$d\pdb" -i "$d\engine" -z $dmp -c '.ecxr; kn 30; lmvm electron; q'
+& "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -sins -sicv -y "$d\pdb" -i "$d\engine" -z $dmp -c '.ecxr; kn 30; lmvm electron; q'
 ```
 
-The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. `-sins` makes `cdb` ignore the symbol paths in the environment, so it uses only the kept files.
+The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.

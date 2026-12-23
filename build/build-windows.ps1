@@ -36,6 +36,8 @@ Set-StrictMode -Version 3
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not $SymbolsDir) { $SymbolsDir = Join-Path $Repo '.local\crash-files' }
+# .NET and PowerShell can have different current folders: make a relative path absolute once, here.
+$SymbolsDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SymbolsDir)
 $BuildToolsRepo = 'https://github.com/electron/build-tools.git'
 $BuildToolsCommit = 'ed66b88160bda3f2297af1fbb610e505ee144e76'
 $ElectronGit = 'https://github.com/electron/electron.git'
@@ -583,7 +585,8 @@ function Get-ImageDebugId([string]$file) {
   return $null
 }
 # The ID inside a PDB: a PDB is an MSF container (LLVM docs, PDB/MsfFile), and its stream 1 starts with version,
-# signature, age and the GUID. Read directly, because the Windows SDK's symbol tools are not a build requirement.
+# signature, age and the GUID. Read directly: the Windows SDK's symbol tools are not a build requirement, and the
+# tests need no toolchain this way (Chromium's llvm-pdbutil would need one).
 function Get-PdbGuid([string]$file) {
   $fs = [IO.File]::OpenRead($file); $br = [IO.BinaryReader]::new($fs)
   try {
@@ -602,10 +605,19 @@ function Get-PdbGuid([string]$file) {
     return ([guid]::new($br.ReadBytes(16))).ToString('N').ToUpper()
   } finally { $br.Dispose() }
 }
-# A pack must survive the build root, so it may not lie inside it (or hold it).
+# The real folder of a path that may not exist yet: its nearest existing parent with links and junctions resolved.
+function Get-RealFolder([string]$path) {
+  $rest = ''; $p = [IO.Path]::GetFullPath($path)
+  while (-not (Test-Path -LiteralPath $p)) { $up = Split-Path $p -Parent; if (-not $up) { return $path }; $rest = Join-Path (Split-Path $p -Leaf) $rest; $p = $up }
+  if ($IsWindows) { $real = [ErfanaBuild.RealPath]::Get($p); if ($real) { $p = $real } }
+  if ($rest) { return (Join-Path $p $rest) }
+  return $p
+}
+# A pack must survive the build root, so it may not lie inside it (or hold it). <clone>\.local\build can be a
+# junction to the root (BUILD.md § 3), so real folders are compared.
 function Assert-SymbolsDir {
-  $d = [IO.Path]::GetFullPath($SymbolsDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
-  $b = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  $d = (Get-RealFolder $SymbolsDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  $b = (Get-RealFolder $Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
   if ($d.StartsWith($b, 'OrdinalIgnoreCase') -or $b.StartsWith($d, 'OrdinalIgnoreCase')) { Die "-SymbolsDir $SymbolsDir and the build root $Root must be separate folders: the crash files must outlive the build" }
 }
 # Every .exe and .dll of the release's Electron zip with its crash file. Stops when one that we build has no crash
@@ -625,6 +637,7 @@ function Get-ShippedSymbols([string]$zip, [string]$tmp) {
         $pdb = Join-Path $Out $id.Pdb
         if (-not (Test-Path $pdb)) { Die "$($e.Name): its crash file $($id.Pdb) is not in $Out" }
         $have = Get-PdbGuid $pdb
+        if (-not $have) { Die "$($e.Name): $pdb is not a PDB file" }
         if ($have -ne $id.Guid) { Die "$($e.Name): $($id.Pdb) in $Out belongs to another build (ID $have, the release needs $($id.Guid))" }
         $row.pdb = $id.Pdb; $row.id = '{0}{1:X}' -f $id.Guid, $id.Age
       }
@@ -633,39 +646,74 @@ function Get-ShippedSymbols([string]$zip, [string]$tmp) {
   } finally { $z.Dispose() }
 }
 
-# Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>-<platform>. That script
-# packs everything it finds in a build folder, and out\Release keeps the Breakpad files of older builds. So it runs on
-# a folder of hard links to only the files that match the release.
+# One line per program file (name and sha256), to compare two builds.
+function Get-FileKey($files) { (@($files | ForEach-Object { "$($_.file)=$($_.sha256)" }) | Sort-Object) -join '|' }
+function Get-ZipNames([string]$zip) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try { return @($z.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }) } finally { $z.Dispose() }
+}
+function Symbols-Pack { Join-Path $SymbolsDir "$(Tag-Name)-$KeyPlat" }
+# Stops unless <pack> holds the crash files of exactly the program files in <zip>, and is not damaged.
+function Assert-CrashFiles([string]$pack, [string]$zip) {
+  $fix = "run -Only symbols while the output folder of this build is still there (or pass the -SymbolsDir it was kept in)"
+  $f = Join-Path $pack 'SYMBOLS-INFO.json'
+  if (-not (Test-Path -LiteralPath $f)) { Die "the crash files of this build are not kept in $pack; $fix" }
+  $info = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    $want = Get-FileKey @($z.Entries | Where-Object { $_.Name -match '\.(exe|dll)$' } | ForEach-Object {
+        $e = $_; $st = $e.Open(); try { [pscustomobject]@{ file = $e.FullName; sha256 = (Get-FileHash -Algorithm SHA256 -InputStream $st).Hash.ToLower() } } finally { $st.Dispose() } })
+  } finally { $z.Dispose() }
+  if ((Get-FileKey $info.files) -ne $want) { Die "the crash files in $pack belong to another build than $(Split-Path $zip -Leaf); $fix" }
+  foreach ($p in $info.packs) {
+    $q = Join-Path $pack $p.name
+    if (-not (Test-Path -LiteralPath $q) -or (Sha256 $q) -ne $p.sha256) { Die "$q is missing or damaged; $fix" }
+  }
+}
+
+# Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>-<platform>.
+# That script packs everything it finds in a build folder, and out\Release keeps the Breakpad files of older builds.
+# So it runs on a folder of hard links to only the files that match the release.
 function Step-Symbols {
   Assert-SymbolsDir
-  $ver = Electron-Version; $tag = Tag-Name; $dest = Join-Path $SymbolsDir "$tag-$KeyPlat"; $part = "$dest.partial"
+  $ver = Electron-Version; $tag = Tag-Name; $dest = Symbols-Pack; $part = "$dest.partial"; $stage = Stage-Dir
+  $zip = Join-Path $stage "electron-v$ver-$Plat-$Arch.zip"
   $work = Join-Path $State "symbols-$tag"; $tmp = Join-Path $State "symbols-$tag-bin"
-  foreach ($d in $work, $tmp, $part) { if (Test-Path $d) { Remove-Item -Recurse -Force $d }; New-Item -ItemType Directory -Force -Path $d | Out-Null }
-  $files = @(Get-ShippedSymbols (Join-Path (Stage-Dir) "electron-v$ver-$Plat-$Arch.zip") $tmp)
+  foreach ($d in $work, $tmp, $part) { if (Test-Path -LiteralPath $d) { Remove-Item -Recurse -Force -LiteralPath $d }; New-Item -ItemType Directory -Force -Path $d | Out-Null }
+  $files = @(Get-ShippedSymbols $zip $tmp)
   $exe = $files | Where-Object { $_.file -eq 'electron.exe' }
   if (-not $exe) { Die 'the Electron zip has no electron.exe' }
-  # The crash files of a published build cannot be made again: never replace them with those of another build.
-  if (Test-Path $dest) {
-    $old = if (Test-Path "$dest\SYMBOLS-INFO.json") { (Get-Content "$dest\SYMBOLS-INFO.json" -Raw | ConvertFrom-Json).files | Where-Object { $_.file -eq 'electron.exe' } } else { $null }
-    if (-not $old -or $old.sha256 -ne $exe.sha256) { Die "$dest already keeps the crash files of another build of $tag; if that build was never published, move the folder away by hand and run -Only symbols again" }
-  }
+  # What was built comes from the packaged build, not from state\: a later checkout changes state\.
+  $built = Get-Content -LiteralPath (Join-Path $stage "BUILD-INFO-$Plat-$Arch.json") -Raw | ConvertFrom-Json
+  if ($built.tag -ne $tag) { Die "BUILD-INFO in $stage is for $($built.tag), not $tag" }
   $sym = "breakpad_symbols\$($exe.pdb)\$($exe.id)\electron.exe.sym"
-  if (-not (Test-Path (Join-Path $Out $sym))) { Die "no Breakpad file for this electron.exe: $sym is not in $Out" }
+  if (-not (Test-Path -LiteralPath (Join-Path $Out $sym))) { Die "no Breakpad file for this electron.exe: $sym is not in $Out" }
   New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $work $sym) -Parent) | Out-Null
-  foreach ($n in @($files | Where-Object { $_.pdb } | ForEach-Object { $_.pdb } | Sort-Object -Unique) + 'LICENSE', 'LICENSES.chromium.html', 'version', $sym) {
+  $pdbs = @($files | Where-Object { $_.pdb } | ForEach-Object { $_.pdb } | Sort-Object -Unique)
+  foreach ($n in $pdbs + 'LICENSE', 'LICENSES.chromium.html', 'version', $sym) {
     New-Item -ItemType HardLink -Path (Join-Path $work $n) -Target (Join-Path $Out $n) | Out-Null
   }
   if (-not (Run 'symbols' 'python' @('electron/script/zip-symbols.py', '-b', $work) $Src)) { Die 'zip-symbols.py' }
-  foreach ($n in 'symbols.zip', 'pdb.zip') {
-    Copy-Item (Join-Path $work $n) $part
-    if ((Sha256 (Join-Path $part $n)) -ne (Sha256 (Join-Path $work $n))) { Die "the copy of $n in $part differs from the original" }
+  # Electron's script chooses what it packs (it has a list of PDBs to leave out), so look at the result.
+  foreach ($c in @(@('symbols.zip', @($sym -replace '\\', '/')), @('pdb.zip', $pdbs))) {
+    $names = Get-ZipNames (Join-Path $work $c[0])
+    foreach ($n in $c[1]) { if ($n -notin $names) { Die "zip-symbols.py left $n out of $($c[0])" } }
+    Copy-Item -LiteralPath (Join-Path $work $c[0]) $part
+    if ((Sha256 (Join-Path $part $c[0])) -ne (Sha256 (Join-Path $work $c[0]))) { Die "the copy of $($c[0]) in $part differs from the original" }
   }
-  $info = [ordered]@{ tag = $tag; electron_patched_commit = (Get-Content "$State\electron-head"); files = $files
+  $info = [ordered]@{ tag = $tag; electron_patched_commit = $built.electron_patched_commit; files = $files
     packs = @('symbols.zip', 'pdb.zip' | ForEach-Object { [ordered]@{ name = $_; sha256 = (Sha256 (Join-Path $part $_)) } }) }
   [IO.File]::WriteAllText((Join-Path $part 'SYMBOLS-INFO.json'), ($info | ConvertTo-Json -Depth 5))
-  if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-  Move-Item $part $dest
-  Remove-Item -Recurse -Force $work, $tmp
+  # The crash files of a build cannot be made again, so an older pack of this tag is set aside, never deleted.
+  if (Test-Path -LiteralPath $dest) {
+    $aside = "$dest.old-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
+    Move-Item -LiteralPath $dest $aside; Log "an older pack of this tag is now $aside"
+  }
+  Move-Item -LiteralPath $part $dest
+  Remove-Item -Recurse -Force -LiteralPath $work, $tmp
+  Assert-CrashFiles $dest $zip
   Log "symbols OK: $dest"
 }
 
@@ -745,6 +793,7 @@ function Step-Publish {
   if (-not (& git -C $Repo branch -r --contains $head)) { Die "series commit $head is not on GitHub; the release tag must point at a pushed commit" }
   Assert-BuildInfoHash "$st\BUILD-INFO-$Plat-$Arch.json" (BuildInfo-HashFile)
   Assert-EveryZipLicensed $st
+  Assert-CrashFiles (Symbols-Pack) "$st\electron-v$ver-$Plat-$Arch.zip"
   Publish-SourceTag $tag "$st\BUILD-INFO-$Plat-$Arch.json"
   Assert-PreRelease $tag
   & gh release view $tag -R $GhRepo *> $null
@@ -808,6 +857,7 @@ function Write-Report {
 if ($Drop) { Log "erfana-engine: -Drop $Drop (current root $Root)"; Remove-StaleRoot $Drop; exit 0 }
 Log "erfana-engine build: $Plat-$Arch ref=$Ref rev=$Rev root=$Root logs=$LogDir toolchain=$ToolchainMode"
 Assert-CleanOut
+Assert-SymbolsDir
 Set-KeepAwake
 # Every step, including --From/--Only runs that skip preflight, uses the build-only git config.
 if (-not (Test-Path -PathType Leaf $BuildGitConfig)) { Write-BuildGitConfig }
@@ -826,7 +876,8 @@ foreach ($s in $Steps) {
   elseif ($From -and -not $started) { if ($s -ne $From) { continue } }
   $started = $true
   $t0 = Get-Date; Log "== step $s"
-  & "Step-$((Get-Culture).TextInfo.ToTitleCase($s))"
+  # An unexpected error (a full disk, a locked file) must reach main.log and the report too.
+  try { & "Step-$((Get-Culture).TextInfo.ToTitleCase($s))" } catch { Die "step ${s}: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" }
   Add-Content "$LogDir\timings.txt" ("{0}: {1:N0} min" -f $s, ((Get-Date) - $t0).TotalMinutes)
 }
 Write-Report

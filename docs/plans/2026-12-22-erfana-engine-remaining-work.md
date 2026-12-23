@@ -113,8 +113,8 @@ Most tests are written and on the main branch. What is left: repair one outline 
 - **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux.
 
 ### 5. Keep the crash files of the final build
-- **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them, and no step in our build scripts keeps them.
-- **What we have:** the macOS build already makes these files (`out/Release/breakpad_symbols`, 2.1 GB before packing). Electron has a script that packs them, `script/zip-symbols.py`. We have not run it. On Windows, the `symbols` step of `build/build-windows.ps1` now keeps them, and a test crash of beta.6 was read with the kept files. Nobody has checked the Linux build folder yet.
+- **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them. Only the Windows build script keeps them so far.
+- **What we have:** the macOS build already makes these files (`out/Release/breakpad_symbols`, 2.1 GB before packing). Electron has a script that packs them, `script/zip-symbols.py`. On macOS and Linux we have not run it. On Windows, the `symbols` step of `build/build-windows.ps1` now keeps them, and a test crash of beta.6 was read with the kept files. Nobody has checked the Linux build folder yet.
 - **Work, and nothing more:**
   1. **Keep:** after the build, the build script packs the files and copies them to a folder for that version, outside the build folder. Each machine keeps the files of its own system.
   2. **Prove:** each machine crashes its finished build once on purpose and reads the report with the kept files.
