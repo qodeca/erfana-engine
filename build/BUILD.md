@@ -27,7 +27,7 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 | `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/` |
 | `symbols` (Windows only so far) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `.local\crash-files\<tag>-windows-x64\` of this clone (§ 8) |
 | `test` | The test gates in section 5 |
-| `publish` | Checks BUILD-INFO, the licence notices and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
+| `publish` | Checks BUILD-INFO, the licence notices, on Windows the kept crash files, and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
 
 **gn args** (same release settings as stock Electron):
 
@@ -305,18 +305,21 @@ A crash report (`.dmp`) holds only addresses. The crash files of the **same buil
 | `symbols.zip` | The Breakpad file of `electron.exe`, for tools such as `minidump_stackwalk` |
 | `SYMBOLS-INFO.json` | The tag, and the sha256, PDB name and ID of each program file |
 
-`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. It never deletes an older pack: when the same tag is built again, the old folder gets the ending `.old-<time>`. Delete such a folder by hand when that build was never published. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
+`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. It never deletes an older pack: when the same tag is built again, the old folder gets the ending `.old-<time>`. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of the published `electron.exe`; delete another one by hand. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
 
-**Read a report.** You need `cdb.exe` from "Debugging Tools for Windows". Unpack the crash files and the release's Electron zip, then read the report (PowerShell, from this repository; set the first line, and save the report as `.local\crash\report.dmp`):
+**Read a report.** Put four things in one new, empty folder:
 
-> **A report from a user is untrusted input.** The debugger parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy `pdb.zip`, the Electron zip and the report to Windows Sandbox or a virtual machine with the network off. A report also holds memory of the user's app, so never commit it or attach it to an issue.
+- `pdb.zip` of the build, and the release's `electron-v<ver>-win32-x64.zip`, renamed to `electron.zip`;
+- the report, renamed to `report.dmp`;
+- a copy of the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), with the name `x64`.
+
+> **A report from a user is untrusted input.** The debugger parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy the folder to Windows Sandbox or a virtual machine with the network off, and read it there. A report also holds memory of the user's app, so never commit it or attach it to an issue.
+
+Then, in PowerShell, in that folder:
 
 ```powershell
-$tag = 'v46.0.0-beta.6-erfana.1'; $zip = 'C:\b\release\v46.0.0-beta.6-erfana.1\electron-v46.0.0-beta.6-win32-x64.zip'
-$dmp = "$PWD\.local\crash\report.dmp"
-$d = "$PWD\.local\crash\$tag"
-Expand-Archive ".local\crash-files\$tag-windows-x64\pdb.zip" "$d\pdb" -Force; Expand-Archive $zip "$d\engine" -Force
-& "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -sins -sicv -y "$d\pdb" -i "$d\engine" -z $dmp -c '.ecxr; kn 30; lmvm electron; q'
+Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
+.\x64\cdb.exe -sins -sicv -y "$PWD\pdb" -i "$PWD\engine" -z "$PWD\report.dmp" -c '.ecxr; kn 30; lmvm electron; q'
 ```
 
 The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.

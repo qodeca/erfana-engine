@@ -154,7 +154,7 @@ function Find-NodeModulesAncestor([string]$dir) {
 function Electron-Version { if ($script:Version) { return $script:Version }; $f = "$State\version"; if (Test-Path $f) { return (Get-Content $f -Raw).Trim() }; return $null }
 function Tag-Name { "v$(Electron-Version)-erfana.$Rev" }
 function Stage-Dir { Join-Path $Root "release\$(Tag-Name)" }
-function Sha256([string]$f) { (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLower() }
+function Sha256([string]$f) { (Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower() }
 
 # The root must be a short, real folder (see "Long paths" above). Runs in preflight and, when a run skips
 # preflight (-From/-Only), before its first step.
@@ -654,11 +654,10 @@ function Get-ZipNames([string]$zip) {
   try { return @($z.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }) } finally { $z.Dispose() }
 }
 function Symbols-Pack { Join-Path $SymbolsDir "$(Tag-Name)-$KeyPlat" }
-# Stops unless <pack> holds the crash files of exactly the program files in <zip>, and is not damaged.
-function Assert-CrashFiles([string]$pack, [string]$zip) {
-  $fix = "run -Only symbols while the output folder of this build is still there (or pass the -SymbolsDir it was kept in)"
+# Why <pack> does not hold the crash files of exactly the program files in <zip>, undamaged; $null when it does.
+function Get-CrashFilesFault([string]$pack, [string]$zip) {
   $f = Join-Path $pack 'SYMBOLS-INFO.json'
-  if (-not (Test-Path -LiteralPath $f)) { Die "the crash files of this build are not kept in $pack; $fix" }
+  if (-not (Test-Path -LiteralPath $f)) { return "the crash files of this build are not kept in $pack" }
   $info = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $z = [IO.Compression.ZipFile]::OpenRead($zip)
@@ -666,11 +665,16 @@ function Assert-CrashFiles([string]$pack, [string]$zip) {
     $want = Get-FileKey @($z.Entries | Where-Object { $_.Name -match '\.(exe|dll)$' } | ForEach-Object {
         $e = $_; $st = $e.Open(); try { [pscustomobject]@{ file = $e.FullName; sha256 = (Get-FileHash -Algorithm SHA256 -InputStream $st).Hash.ToLower() } } finally { $st.Dispose() } })
   } finally { $z.Dispose() }
-  if ((Get-FileKey $info.files) -ne $want) { Die "the crash files in $pack belong to another build than $(Split-Path $zip -Leaf); $fix" }
+  if ((Get-FileKey $info.files) -ne $want) { return "the crash files in $pack belong to another build than $(Split-Path $zip -Leaf)" }
   foreach ($p in $info.packs) {
     $q = Join-Path $pack $p.name
-    if (-not (Test-Path -LiteralPath $q) -or (Sha256 $q) -ne $p.sha256) { Die "$q is missing or damaged; $fix" }
+    if (-not (Test-Path -LiteralPath $q) -or (Sha256 $q) -ne $p.sha256) { return "$q is missing or damaged" }
   }
+  return $null
+}
+function Assert-CrashFiles([string]$pack, [string]$zip) {
+  $fault = Get-CrashFilesFault $pack $zip
+  if ($fault) { Die "$fault; run -Only symbols while the output folder of this build is still there (or pass the -SymbolsDir it was kept in)" }
 }
 
 # Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>-<platform>.
@@ -680,6 +684,7 @@ function Step-Symbols {
   Assert-SymbolsDir
   $ver = Electron-Version; $tag = Tag-Name; $dest = Symbols-Pack; $part = "$dest.partial"; $stage = Stage-Dir
   $zip = Join-Path $stage "electron-v$ver-$Plat-$Arch.zip"
+  if ((Test-Path -LiteralPath $zip) -and -not (Get-CrashFilesFault $dest $zip)) { Log "symbols OK: $dest already keeps the crash files of this build"; return }
   $work = Join-Path $State "symbols-$tag"; $tmp = Join-Path $State "symbols-$tag-bin"
   foreach ($d in $work, $tmp, $part) { if (Test-Path -LiteralPath $d) { Remove-Item -Recurse -Force -LiteralPath $d }; New-Item -ItemType Directory -Force -Path $d | Out-Null }
   $files = @(Get-ShippedSymbols $zip $tmp)
@@ -707,11 +712,12 @@ function Step-Symbols {
     packs = @('symbols.zip', 'pdb.zip' | ForEach-Object { [ordered]@{ name = $_; sha256 = (Sha256 (Join-Path $part $_)) } }) }
   [IO.File]::WriteAllText((Join-Path $part 'SYMBOLS-INFO.json'), ($info | ConvertTo-Json -Depth 5))
   # The crash files of a build cannot be made again, so an older pack of this tag is set aside, never deleted.
+  # Directory.Move moves all or nothing; Move-Item leaves half a pack behind when one of its files is open.
   if (Test-Path -LiteralPath $dest) {
     $aside = "$dest.old-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
-    Move-Item -LiteralPath $dest $aside; Log "an older pack of this tag is now $aside"
+    [IO.Directory]::Move($dest, $aside); Log "an older pack of this tag is now $aside"
   }
-  Move-Item -LiteralPath $part $dest
+  [IO.Directory]::Move($part, $dest)
   Remove-Item -Recurse -Force -LiteralPath $work, $tmp
   Assert-CrashFiles $dest $zip
   Log "symbols OK: $dest"

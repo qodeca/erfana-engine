@@ -293,7 +293,7 @@ if command -v pwsh >/dev/null; then
     function Is([string]$what, $got, $want) { if ("$got" -ceq "$want") { "ok   ps1 $what" } else { "FAIL ps1 ${what}: got [$got], want [$want]"; $script:fails++ } }
     $rows = @(Get-ShippedSymbols (J "sym/good.zip") $bin)
     Is "11 crash files: each shipped file with its PDB and ID" (($rows | ForEach-Object { "$($_.file)=$($_.pdb)/$($_.id)" }) -join " ") "electron.exe=electron.exe.pdb/000000000000000000000000000000011 helper.dll=helper.dll.pdb/000000000000000000000000000000021 d3dcompiler_47.dll=/"
-    Refuses "11 crash files: PDB of another build" "belongs to another build" { Get-ShippedSymbols (J "sym/stale.zip") $bin }
+    Refuses "11 crash files: PDB of another build" "belongs to another build" { $null = Get-ShippedSymbols (J "sym/stale.zip") $bin }
     Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in" { Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
     Refuses "11 crash files: program file without a PDB name" "names no PDB" { Get-ShippedSymbols (J "sym/noid.zip") $bin }
     Is "11 crash files: a file that is not a PDB has no ID" (Get-PdbGuid (J "sym/notapdb.pdb")) ""
@@ -325,10 +325,15 @@ if command -v pwsh >/dev/null; then
       Is "11 crash files: only PDBs of shipped files" (Names (Join-Path $kept "pdb.zip")) "electron.exe.pdb helper.dll.pdb"
       Is "11 crash files: the build folder still has its files" (@(Get-ChildItem $Out -Recurse -File).Count) 8
       Is "11 crash files: the commit is the one of the packaged build" (Get-Content (Join-Path $kept "SYMBOLS-INFO.json") -Raw | ConvertFrom-Json).electron_patched_commit "abc"
+      Passes "11 crash files: same build again" { Step-Symbols }
+      Is "11 crash files: the same build is not packed twice" @(Get-ChildItem $SymbolsDir -Directory).Count 1
       Passes "11 publish: the crash files of this build are kept" { Assert-CrashFiles $kept $stage }
       Refuses "11 publish: no crash files" "are not kept in" { Assert-CrashFiles (J "sym/nothing") $stage }
       Refuses "11 publish: only a DLL differs" "belong to another build" { Assert-CrashFiles $kept (J "sym/dll.zip") }
       Copy-Item (J "sym/dll.zip") $stage -Force
+      $open = [IO.File]::OpenRead((Join-Path $kept "symbols.zip")); $refused = $false
+      try { Step-Symbols } catch { $refused = $true } finally { $open.Dispose() }
+      Is "11 crash files: with a file of the old pack open, nothing is moved" "$refused $(@(Get-ChildItem $kept -File).Count) $(@(Get-ChildItem $SymbolsDir -Directory -Filter "*.old-*").Count)" "True 3 0"
       Passes "11 crash files: a rebuild where only a DLL differs" { Step-Symbols }
       $aside = @(Get-ChildItem $SymbolsDir -Directory -Filter "*.old-*")
       Is "11 crash files: the pack of the first build is set aside" $aside.Count 1
