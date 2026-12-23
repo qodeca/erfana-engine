@@ -269,7 +269,8 @@ publish_source_tag() { # <tag> <BUILD-INFO json>
 guard_crash_files() { # <symbols.zip> <module name> <module id>
   local list; list="$(unzip -Z1 "$1" 2>/dev/null)" || die "cannot read $1"
   [ -n "$3" ] || die "cannot read the module id of the built $2"
-  grep -qxF "breakpad_symbols/$2/$3/$2.sym" <<<"$list" || die "$(basename "$1") has no symbols for the built $2 (module id $3) – run --from build"
+  grep -qxF "breakpad_symbols/$2/$3/$2.sym" <<<"$list" || die "$1 has no symbols for the built $2 (module id $3) – run --from build"
+  [ -n "$(unzip -p "$1" "breakpad_symbols/$2/$3/$2.sym" 2>/dev/null | head -c 1)" ] || die "$1: the symbols for the built $2 (module id $3) are empty – to make them again, delete $(dirname "$1")/gen/electron/electron_*_sym*.stamp, then run --only build and --only package"
 }
 
 # ---- build-only git config -------------------------------------------------
