@@ -26,7 +26,7 @@ It opens real windows, so it needs an unlocked desktop that nobody uses meanwhil
 <Electron>.app/Contents/MacOS/Electron research/fullscreen-activation --rules --out=<file>
 ```
 
-Six cases with their expected values in `main.js`; the exit code is 1 when a result is wrong. A key press `F` opens full screen, in a `WebContentsView` and in a `<webview>`. When the page asks 1 s after a click, it goes full screen while its window is active, and is refused with "not granted" when another window is active by then (fix 14).
+Six cases with their expected values in `main.js`; the exit code is 1 when a result is wrong. A key press `F` opens full screen, in a `WebContentsView` and in a `<webview>`. With a second window open, a page that asks 1 s after a click goes full screen while its own window is active, and is refused with "not granted" when another window is active by then (fix 14).
 
 | Engine (macOS arm64, Testing build, 2026-12-23) | Result |
 |---|---|

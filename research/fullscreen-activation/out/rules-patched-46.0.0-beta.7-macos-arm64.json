@@ -14,24 +14,28 @@
     "late-same-window": {
       "element": "a",
       "outcome": "entered",
-      "windowActive": true
+      "windowActive": true,
+      "otherActive": false
     },
     "late-other-window": {
       "element": null,
       "error": "not granted",
       "outcome": "rejected",
-      "windowActive": false
+      "windowActive": false,
+      "otherActive": true
     },
     "webview-late-same-window": {
       "element": "a",
       "outcome": "entered",
-      "windowActive": true
+      "windowActive": true,
+      "otherActive": false
     },
     "webview-late-other-window": {
       "element": null,
       "error": "not granted",
       "outcome": "rejected",
-      "windowActive": false
+      "windowActive": false,
+      "otherActive": true
     }
   }
 }

@@ -950,10 +950,10 @@ index 0000000..a56bc58
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_INSPECTOR_INSPECTOR_PERSISTENT_OUTLINE_H_
 diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc
 new file mode 100644
-index 0000000..8d7ead2
+index 0000000..92b3600
 --- /dev/null
 +++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,161 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1014,10 +1014,11 @@ index 0000000..8d7ead2
 +    return gfx::ToEnclosingRect(visible);
 +  }
 +
-+  // An element without a paint position of its own stops a build with DCHECKs
-+  // (FragmentData::LocalBorderBoxPropertiesFallback()). A release build goes on
-+  // with the root state, which draws the outline at the wrong place. Do the
-+  // same here, so that a missing paint position fails on the drawn position.
++  // Without KeepPaintProperties() and the check in ForEachFragment(), an
++  // ordinary element has no paint position of its own. A build with DCHECKs
++  // then stops (FragmentData::LocalBorderBoxPropertiesFallback()); a release
++  // build draws the outline in the root state, at the wrong place. Use the root
++  // state here too, so that this fault fails on the drawn position.
 +  void UseReleaseFallbackIfNoPaintPosition(const char* element_id) {
 +    LayoutObject* object = GetLayoutObjectByElementId(element_id);
 +    if (object && !HasOwnPaintPosition(element_id)) {

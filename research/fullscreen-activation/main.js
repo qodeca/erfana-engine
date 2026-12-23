@@ -101,19 +101,20 @@ async function inKey(ctx, body) {
   }
   return ctx.js('keyResult');
 }
-// Clicks; the page asks 1 s later. With `leave`, another window becomes the active one in that second.
+// Clicks; the page asks 1 s later. A second window is open. With `leave`, it becomes the active one in that second.
 async function askLate(ctx, leave) {
-  let other;
+  const other = new BrowserWindow({ width: 300, height: 200, show: false });
+  other.showInactive();
+  await sleep(300);
   const result = inClick(ctx, "async () => { await new Promise((r) => setTimeout(r, 1000)); return ask('a'); }");
   while (!(await ctx.js('clicked'))) await sleep(20);
   if (leave) {
-    other = new BrowserWindow({ width: 300, height: 200 });
     other.focus();
     for (let i = 0; i < 40 && (ctx.win.isFocused() || !other.isFocused()); i++) await sleep(20);
   }
-  const active = ctx.win.isFocused();
-  const value = { ...(await result), windowActive: active };
-  other?.destroy();
+  const windows = { windowActive: ctx.win.isFocused(), otherActive: other.isFocused() };
+  const value = { ...(await result), ...windows };
+  other.destroy();
   return value;
 }
 // Clicks, runs `body` in the click handler of `frame` (default: the page) and returns its result.
@@ -170,10 +171,10 @@ const entered = { outcome: 'entered', element: 'a' };
 const RULES = {
   'key-press': ['view', (ctx) => inKey(ctx, "() => ask('a')"), entered],
   'webview-key-press': ['webview', (ctx) => inKey(ctx, "() => ask('a')"), entered],
-  'late-same-window': ['view', (ctx) => askLate(ctx, false), { ...entered, windowActive: true }],
-  'late-other-window': ['view', (ctx) => askLate(ctx, true), { outcome: 'rejected', error: 'not granted', element: null, windowActive: false }],
-  'webview-late-same-window': ['webview', (ctx) => askLate(ctx, false), { ...entered, windowActive: true }],
-  'webview-late-other-window': ['webview', (ctx) => askLate(ctx, true), { outcome: 'rejected', error: 'not granted', element: null, windowActive: false }],
+  'late-same-window': ['view', (ctx) => askLate(ctx, false), { ...entered, windowActive: true, otherActive: false }],
+  'late-other-window': ['view', (ctx) => askLate(ctx, true), { outcome: 'rejected', error: 'not granted', element: null, windowActive: false, otherActive: true }],
+  'webview-late-same-window': ['webview', (ctx) => askLate(ctx, false), { ...entered, windowActive: true, otherActive: false }],
+  'webview-late-other-window': ['webview', (ctx) => askLate(ctx, true), { outcome: 'rejected', error: 'not granted', element: null, windowActive: false, otherActive: true }],
 };
 
 app.on('window-all-closed', () => {});
