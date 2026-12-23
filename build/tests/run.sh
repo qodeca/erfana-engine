@@ -205,10 +205,12 @@ PY
 # 11. macOS and Linux crash files: the kept symbols must be those of the built binary; an earlier set of the same tag stays
 python3 - "$W" <<'PY'
 import sys, zipfile
-with zipfile.ZipFile(sys.argv[1] + '/symbols.zip', 'w') as z: z.writestr('breakpad_symbols/My App/AAAA0/My App.sym', 'MODULE x')
+with zipfile.ZipFile(sys.argv[1] + '/symbols.zip', 'w') as z:
+    z.writestr('breakpad_symbols/My App/AAAA0/My App.sym', 'MODULE x'); z.writestr('breakpad_symbols/My App/CCCC0/My App.sym', '')
 PY
 passes "11 crash files: symbols of the built binary" guard_crash_files "$W/symbols.zip" "My App" AAAA0
-refuses "11 crash files: symbols of another build only" "has no symbols for the built My App (module id BBBB0)" guard_crash_files "$W/symbols.zip" "My App" BBBB0
+refuses "11 crash files: symbols of another build only" "$W/symbols.zip has no symbols for the built My App (module id BBBB0)" guard_crash_files "$W/symbols.zip" "My App" BBBB0
+refuses "11 crash files: the symbols of the built binary are empty" "$W/symbols.zip: the symbols for the built My App (module id CCCC0) are empty – to make them again, delete $W/gen/electron/electron_*_sym*.stamp, then run --only build and --only package" guard_crash_files "$W/symbols.zip" "My App" CCCC0
 refuses "11 crash files: module id not readable" "cannot read the module id" guard_crash_files "$W/symbols.zip" "My App" ""
 refuses "11 crash files: no zip" "cannot read" guard_crash_files "$W/nosuch.zip" "My App" AAAA0
 keep_twice() {
@@ -391,9 +393,10 @@ if command -v pwsh >/dev/null; then
       Refuses "11 crash files: the packer leaves a PDB out" "left helper.dll.pdb out of pdb.zip" { Step-Symbols }
       ${function:Run} = $packAll; $symDir = Join-Path $Out "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011"
       [IO.File]::WriteAllBytes((Join-Path $symDir "electron.exe.sym"), [byte[]]@())
-      Refuses "11 crash files: the Breakpad file is empty" "electron.exe.sym in $Out is empty" { Step-Symbols }
+      $again = " - to make it again, delete $(Join-Path $Out "gen\electron\electron_app_symbols.stamp"), then run -Only build and -Only symbols"
+      Refuses "11 crash files: the Breakpad file is empty" "electron.exe.sym in $Out is empty$again" { Step-Symbols }
       Remove-Item -Recurse -Force $symDir
-      Refuses "11 crash files: only an old Breakpad file" "electron.exe.sym is not in $Out" { Step-Symbols }
+      Refuses "11 crash files: only an old Breakpad file" "electron.exe.sym is not in $Out$again" { Step-Symbols }
     } else { "skip ps1 11 the whole step (build-windows.ps1 only runs on Windows)" }
     "PSFAILS=$script:fails"
   ' > "$W/ps.out" 2>&1
