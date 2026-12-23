@@ -16,3 +16,5 @@ content/public/browser/web_contents_observer.h
 content/public/browser/web_contents.h
 ?components/surface_embed/browser/surface_embed_handle.h
 third_party/blink/renderer/platform/runtime_enabled_features.json5
+content/public/browser/permission_descriptor_util.h
+content/public/browser/permission_controller.h

@@ -98,5 +98,7 @@ api components/surface_embed/common/BUILD.gn '("common")' "gn target //component
 api components/surface_embed/renderer/BUILD.gn '("renderer")' "gn target //components/surface_embed/renderer"
 api components/guest_contents/browser/BUILD.gn '("browser")' "gn target //components/guest_contents/browser"
 api third_party/blink/renderer/platform/runtime_enabled_features.json5 'name: "SuppressFullscreenFromUnfocusedView"' "blink::features::kSuppressFullscreenFromUnfocusedView (fix 11)"
+api content/public/browser/permission_descriptor_util.h "CreatePermissionDescriptorForPermissionType(" "PermissionDescriptorUtil::CreatePermissionDescriptorForPermissionType (fix 14)"
+api content/public/browser/permission_controller.h "GetPermissionStatusForCurrentDocument(" "PermissionController::GetPermissionStatusForCurrentDocument (fix 14)"
 echo "INFO|scratch|$scratch"
 exit $rc
