@@ -1,0 +1,124 @@
+{
+  "electron": "44.9.3",
+  "chrome": "152.0.7977.167",
+  "platform": "darwin-arm64",
+  "cases": {
+    "click": {
+      "element": "a",
+      "outcome": "entered"
+    },
+    "no-click": {
+      "outcome": "rejected",
+      "error": "Permissions check failed",
+      "element": null
+    },
+    "one-click-used-twice": {
+      "first": {
+        "element": "a",
+        "outcome": "entered"
+      },
+      "second": {
+        "element": "a",
+        "error": "Permissions check failed",
+        "outcome": "rejected"
+      }
+    },
+    "one-click-used-twice-after-exit": {
+      "exit": "left",
+      "first": {
+        "element": "a",
+        "outcome": "entered"
+      },
+      "second": {
+        "element": null,
+        "error": "Permissions check failed",
+        "outcome": "rejected"
+      }
+    },
+    "expired-click": {
+      "element": null,
+      "error": "Permissions check failed",
+      "outcome": "rejected"
+    },
+    "frame-with-permission-click": {
+      "element": "a",
+      "outcome": "entered"
+    },
+    "frame-with-permission-no-click": {
+      "element": null,
+      "error": "Permissions check failed",
+      "outcome": "rejected"
+    },
+    "frame-without-permission-click": {
+      "element": null,
+      "error": "Disallowed by permissions policy",
+      "outcome": "rejected"
+    },
+    "no-click-right-after-exit": {
+      "first": {
+        "element": "a",
+        "outcome": "entered"
+      },
+      "exit": "left",
+      "second": {
+        "outcome": "rejected",
+        "error": "Permissions check failed",
+        "element": null
+      }
+    },
+    "new-click-right-after-exit": {
+      "first": {
+        "element": "a",
+        "outcome": "entered"
+      },
+      "exit": "left",
+      "second": {
+        "element": "b",
+        "outcome": "entered"
+      }
+    },
+    "webview-click": {
+      "element": "a",
+      "outcome": "entered"
+    },
+    "webview-no-click": {
+      "outcome": "rejected",
+      "error": "Permissions check failed",
+      "element": null
+    },
+    "unfocused-click": {
+      "element": "a",
+      "outcome": "entered"
+    },
+    "unfocused-no-click": {
+      "outcome": "rejected",
+      "error": "Permissions check failed",
+      "element": null
+    },
+    "unfocused-one-click-used-twice": {
+      "first": {
+        "element": "a",
+        "outcome": "entered"
+      },
+      "second": {
+        "element": "a",
+        "error": "Permissions check failed",
+        "outcome": "rejected"
+      }
+    },
+    "unfocused-expired-click": {
+      "element": null,
+      "error": "Permissions check failed",
+      "outcome": "rejected"
+    },
+    "unfocused-webview-click": {
+      "element": "a",
+      "outcome": "entered"
+    },
+    "unfocused-webview-no-click": {
+      "outcome": "rejected",
+      "error": "Permissions check failed",
+      "element": null
+    }
+  }
+}

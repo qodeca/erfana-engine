@@ -13,7 +13,8 @@ compile on Electron's tree:
 - feat_add_support_for_missing_dialog_features_to_shell_dialogs.patch adds
   three pure virtuals to ui::SelectFileDialog (SetButtonLabel,
   SetOverwriteConfirmationShown, SetMultipleSelectionsAllowed). The three
-  fake dialogs in file_system_chooser_test_helpers.cc get empty overrides.
+  fake dialogs in file_system_chooser_test_helpers.cc get empty overrides,
+  on Linux only: the other platforms do not have the three functions.
 - fix_plumb_the_requesting_frame_through_pointer_lock_requests.patch adds a
   requesting frame token to WidgetInputHandlerHost::RequestMouseLock.
   FakeRenderWidgetHost, MockInputRouterClient and blink's
@@ -65,36 +66,50 @@ index 85cd97be21401..bad41e4bd74a3 100644
                          RequestMouseLockCallback callback) override;
  
 diff --git a/content/public/test/file_system_chooser_test_helpers.cc b/content/public/test/file_system_chooser_test_helpers.cc
-index 499b239025ea9..56205f9719268 100644
+index 499b239025ea9..863d5d22f83b6 100644
 --- a/content/public/test/file_system_chooser_test_helpers.cc
 +++ b/content/public/test/file_system_chooser_test_helpers.cc
-@@ -71,6 +71,9 @@ class CancellingSelectFileDialog : public ui::SelectFileDialog {
+@@ -10,6 +10,7 @@
+ #include "base/check_op.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
++#include "build/build_config.h"
+ #include "ui/shell_dialogs/select_file_dialog.h"
+ #include "ui/shell_dialogs/selected_file_info.h"
+ #include "url/gurl.h"
+@@ -71,6 +72,11 @@ class CancellingSelectFileDialog : public ui::SelectFileDialog {
      return false;
    }
    void ListenerDestroyed() override { listener_ = nullptr; }
++#if BUILDFLAG(IS_LINUX)
 +  void SetButtonLabel(const std::string&) override {}
 +  void SetOverwriteConfirmationShown(bool) override {}
 +  void SetMultipleSelectionsAllowed(bool) override {}
++#endif
    bool HasMultipleFileTypeChoicesImpl() override { return false; }
  
   private:
-@@ -136,6 +139,9 @@ class FakeSelectFileDialog : public ui::SelectFileDialog {
+@@ -136,6 +142,11 @@ class FakeSelectFileDialog : public ui::SelectFileDialog {
      return false;
    }
    void ListenerDestroyed() override { listener_ = nullptr; }
++#if BUILDFLAG(IS_LINUX)
 +  void SetButtonLabel(const std::string&) override {}
 +  void SetOverwriteConfirmationShown(bool) override {}
 +  void SetMultipleSelectionsAllowed(bool) override {}
++#endif
    bool HasMultipleFileTypeChoicesImpl() override { return false; }
  
   private:
-@@ -172,6 +178,9 @@ class ObservableSelectFileDialog : public ui::SelectFileDialog {
+@@ -172,6 +183,11 @@ class ObservableSelectFileDialog : public ui::SelectFileDialog {
      return false;
    }
    void ListenerDestroyed() override { listener_ = nullptr; }
++#if BUILDFLAG(IS_LINUX)
 +  void SetButtonLabel(const std::string&) override {}
 +  void SetOverwriteConfirmationShown(bool) override {}
 +  void SetMultipleSelectionsAllowed(bool) override {}
++#endif
    bool HasMultipleFileTypeChoicesImpl() override { return false; }
  
   private:
