@@ -698,7 +698,10 @@ function Step-Symbols {
   $built = Get-Content -LiteralPath (Join-Path $stage "BUILD-INFO-$Plat-$Arch.json") -Raw | ConvertFrom-Json
   if ($built.tag -ne $tag) { Die "BUILD-INFO in $stage is for $($built.tag), not $tag" }
   $sym = "breakpad_symbols\$($exe.pdb)\$($exe.id)\electron.exe.sym"
-  if (-not (Test-Path -LiteralPath (Join-Path $Out $sym))) { Die "no Breakpad file for this electron.exe: $sym is not in $Out" }
+  # The build watches only the stamp of the target that writes this file, not the file (electron/build/extract_symbols.gni).
+  $again = " - to make it again, delete $(Join-Path $Out 'gen\electron\electron_app_symbols.stamp'), then run -Only build and -Only symbols"
+  if (-not (Test-Path -LiteralPath (Join-Path $Out $sym))) { Die "no Breakpad file for this electron.exe: $sym is not in $Out$again" }
+  if ((Get-Item -LiteralPath (Join-Path $Out $sym)).Length -eq 0) { Die "the Breakpad file of this electron.exe: $sym in $Out is empty$again" }
   New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $work $sym) -Parent) | Out-Null
   $pdbs = @($files | Where-Object { $_.pdb } | ForEach-Object { $_.pdb } | Sort-Object -Unique)
   foreach ($n in $pdbs + 'LICENSE', 'LICENSES.chromium.html', 'version', $sym) {
