@@ -904,10 +904,10 @@ index 0000000..fd863c9
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_INSPECTOR_INSPECTOR_PERSISTENT_OUTLINE_H_
 diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline_test.cc b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_test.cc
 new file mode 100644
-index 0000000..8419d13
+index 0000000..14b7a21
 --- /dev/null
 +++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_test.cc
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,368 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -920,6 +920,7 @@ index 0000000..8419d13
 +#include "third_party/blink/renderer/core/dom/element.h"
 +#include "third_party/blink/renderer/core/frame/local_frame.h"
 +#include "third_party/blink/renderer/core/frame/local_frame_view.h"
++#include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/layout/layout_object.h"
 +#include "third_party/blink/renderer/core/paint/fragment_data.h"
@@ -1249,6 +1250,11 @@ index 0000000..8419d13
 +    <style>body { margin: 0 }</style>
 +    <iframe style="width: 300px; height: 200px; border: 0"></iframe>
 +  )HTML");
++  // This fixture's frame client makes no child frames, so make this one here.
++  ASSERT_FALSE(GetFrame().Tree().FirstChild());
++  MakeGarbageCollected<SingleChildLocalFrameClient>()->CreateFrame(
++      g_empty_atom, To<HTMLFrameOwnerElement>(QuerySelector("iframe")));
++  ASSERT_TRUE(GetFrame().Tree().FirstChild());
 +  SetChildFrameHTML(R"HTML(
 +    <style>body { margin: 0 }</style>
 +    <div style="height: 500px"></div>
