@@ -15,7 +15,7 @@ Each agent prints a `=== ERFANA-ENGINE BUILD REPORT ===` block for the owner. It
 | STATUS | What happens next |
 |---|---|
 | `OK` | Verify (section 3) |
-| `FAILED-TESTS` | The agent explains each failing test. The owner decides: accept it (a re-run with `--from test` and `ALLOW_TEST_FAILURES=1`, section 4, and a line in the release notes) or treat it as BLOCKED |
+| `FAILED-TESTS` | The agent explains each failing test. The owner decides: accept it (a re-run with `--from test --no-upload` and `ALLOW_TEST_FAILURES=1`, section 4, and a line in the release notes) or treat it as BLOCKED |
 | `BLOCKED` | Admin, licence or key → the owner acts. The series does not apply → the agent the owner names fixes it per UPDATE.md, through a pull request, then the builds re-run. Anything else → the same agent diagnoses it from the log tail and proposes the fix |
 
 **New public keys.** On a machine's first build its agent creates that machine's minisign key pair (BUILD.md § 4), commits `build/keys/<platform>.pub` on the branch `reports/<platform>-key`, opens its pull request and stops before the build, because preflight refuses a key that is not on `main`. Its report has the status `BLOCKED` and names the secret key's path. Then:
@@ -62,9 +62,9 @@ Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` 
 
 The owner sends the same prompt with one extra line at the top of the parameters, for example:
 
-- `RESUME: run the script with --from test (Windows -From test); ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
-- `RESUME: series fixed in <commit>; git pull, then run with --from checkout`
-- `RESUME: re-publish only: --only publish`
+- `RESUME: run the script with --from test --no-upload (Windows -From test -NoUpload), then the checks on the finished build, then --only publish; ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
+- `RESUME: series fixed in <commit>; git pull, then run again from part 1 of § 5 of your prompt`
+- `RESUME: re-publish only: --only publish (the files are still the checked ones)`
 
 The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch. A changed series on the same Electron version means a new `REV`, so all three platforms rebuild (`--from checkout`).
 

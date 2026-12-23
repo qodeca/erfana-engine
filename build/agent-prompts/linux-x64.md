@@ -62,20 +62,21 @@ Run the script detached so it survives your session, with output to a file in th
 cd ~/src/erfana-engine
 # export ERFANA_MINISIGN_KEY=<path>      # only if the key is not at the default .local/keys path
 mkdir -p .local
-nohup bash -c 'for s in preflight tools checkout init sync; do build/build-linux.sh --ref "$1" --rev "$2" --only $s || exit 1; done' _ "$REF" "$REV" > .local/run-$REV.out 2>&1 &
+REF=v46.0.0-beta.7; REV=1      # the parameters above; set them again in every new shell
+( trap '' HUP; for s in preflight tools checkout init sync; do build/build-linux.sh --ref "$REF" --rev "$REV" --only $s || exit 1; done; echo "PART 1 OK" ) > .local/run-$REV-part1.out 2>&1 < /dev/null &
 echo $! > .local/run-$REV.pid
 ```
-If the build stops for missing system libraries after the sync, ask the owner to run `install-build-deps.sh` (above), then resume with `--from build`.
-The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2 in the same detached way: `build/build-linux.sh --ref "$REF" --rev "$REV" --from build --no-upload`.
-When the tests are green, do all checks of that section. Only when all pass, run part 3, `--only publish`. If a check fails, publish nothing and report it.
+If the build stops for missing system libraries after the sync, ask the owner to run `install-build-deps.sh` (above), then resume with `--from build --no-upload`.
+The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local/run-$REV-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `nohup build/build-linux.sh --ref "$REF" --rev "$REV" --from build --no-upload > .local/run-$REV-part2.out 2>&1 &`. Every run except part 1 and `--only publish` has `--no-upload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
+When part 2 ends with `DONE` and the tests are green, do all checks of that section. Only when all pass, run part 3, `--only publish`. If a check fails, publish nothing and report it.
 
-All parts together run preflight → tools → checkout → init → sync → build → package → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `--from <step>` – never wipe the root.
+All parts together run preflight → tools → checkout → init → sync → build → package → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `--from <step> --no-upload` – never wipe the root.
 - Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
 - The publish step uploads only this platform's files plus `SHASUMS256-linux-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/linux-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
 - G1 runs under `xvfb-run` (virtual screen); no desktop needed.
 
 ## 6. Report
-Write the report below and print it as your final message. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+Write the report below and print it as your final message. Each run has its own folder in `<root>/logs/`, with its own `REPORT-draft.md` and `timings.txt`: take the timings from all of them, the tests from part 2 and the files from the publish run. Fill the other fields from `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
 
 Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
 
