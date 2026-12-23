@@ -25,7 +25,7 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 | `sync` | `e sync -- --no-history --reset`: shallow `gclient sync` of Chromium and all dependencies (about 33 GB), resetting them first (no `-D`: on a reused root it deletes `src/electron` once gclient checks `src` out again), then Electron's hook applies Electron's patches and ours |
 | `build` | `e build --target electron:release_build electron:electron_chromedriver_zip` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
 | `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/` |
-| `symbols` (Windows only so far) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `C:\erfana-symbols\<tag>\` (§ 8) |
+| `symbols` (Windows only so far) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `.local\crash-files\<tag>-windows-x64\` of this clone (§ 8) |
 | `test` | The test gates in section 5 |
 | `publish` | Checks BUILD-INFO, the licence notices and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
 
@@ -242,7 +242,7 @@ Useful options: `--no-upload` (build and test only), `--from build` (resume afte
 | `--clean-out` (`-CleanOut`) | Deletes the build output `<root>/electron/src/out/Release` at the start of the build step, for a build from zero on a kept checkout. Allowed only when the run includes the build step (not with `--only package/test/publish` or `--from package` and later) |
 | `--drop <dir>` (`-Drop <dir>`) | Deletes an old, stale build root and exits; `--ref`/`--rev` are not needed. It refuses the current root (`--root`, default `C:\b` on Windows), anything inside it, this repository, the home folder and their parents, a link, junction or subst drive, and a folder without `electron/.gclient` or `electron/src/out` |
 | `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
-| `-SymbolsDir <dir>` (Windows only) | Where the `symbols` step keeps the crash files; default `C:\erfana-symbols`. It must be outside the build root |
+| `-SymbolsDir <dir>` (Windows only) | Where the `symbols` step keeps the crash files; default `.local\crash-files` of this clone. It must be outside the build root |
 
 ### Guards
 
@@ -297,7 +297,7 @@ A crash report (`.dmp`) holds only addresses. The crash files of the **same buil
 
 ### Windows x64
 
-**Where:** `C:\erfana-symbols\<tag>\` on the Windows build machine, for example `C:\erfana-symbols\v46.0.0-beta.6-erfana.1\` (about 0.9 GB per build).
+**Where:** `.local\crash-files\<tag>-windows-x64\` in the clone on the Windows build machine, for example `.local\crash-files\v46.0.0-beta.6-erfana.1-windows-x64\` (about 0.9 GB per build). Git ignores this folder, so `git clean -x` or deleting the clone deletes the crash files too.
 
 | File | What |
 |---|---|
@@ -313,7 +313,7 @@ A crash report (`.dmp`) holds only addresses. The crash files of the **same buil
 $tag = 'v46.0.0-beta.6-erfana.1'; $zip = 'C:\b\release\v46.0.0-beta.6-erfana.1\electron-v46.0.0-beta.6-win32-x64.zip'
 $dmp = '<path of the report>.dmp'
 $d = "$PWD\.local\crash\$tag"
-Expand-Archive "C:\erfana-symbols\$tag\pdb.zip" "$d\pdb" -Force; Expand-Archive $zip "$d\engine" -Force
+Expand-Archive ".local\crash-files\$tag-windows-x64\pdb.zip" "$d\pdb" -Force; Expand-Archive $zip "$d\engine" -Force
 & "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -sins -y "$d\pdb" -i "$d\engine" -z $dmp -c '.ecxr; kn 30; lmvm electron; q'
 ```
 

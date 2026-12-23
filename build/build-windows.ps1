@@ -12,9 +12,10 @@ param(
   # Never the drive root, a subst drive or a junction; no node_modules in any parent.
   [string]$Root = $(if ($env:ERFANA_BUILD_ROOT) { $env:ERFANA_BUILD_ROOT } else { 'C:\b' }),
   [string]$Version = '',
-  # Where the symbols step keeps the crash files, one folder per release tag. Outside the build root, so that
-  # -CleanOut, -Drop or a deleted root cannot take them (BUILD.md § 8).
-  [string]$SymbolsDir = 'C:\erfana-symbols',
+  # Where the symbols step keeps the crash files, one folder per release tag and platform. Default:
+  # .local\crash-files of this clone. Outside the build root, so that -CleanOut, -Drop or a deleted root
+  # cannot take them (BUILD.md § 8).
+  [string]$SymbolsDir = '',
   [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish')][string]$From = '',
   [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish')][string]$Only = '',
   [switch]$SkipTests,
@@ -34,6 +35,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (-not $SymbolsDir) { $SymbolsDir = Join-Path $Repo '.local\crash-files' }
 $BuildToolsRepo = 'https://github.com/electron/build-tools.git'
 $BuildToolsCommit = 'ed66b88160bda3f2297af1fbb610e505ee144e76'
 $ElectronGit = 'https://github.com/electron/electron.git'
@@ -631,12 +633,12 @@ function Get-ShippedSymbols([string]$zip, [string]$tmp) {
   } finally { $z.Dispose() }
 }
 
-# Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>. That script
+# Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>-<platform>. That script
 # packs everything it finds in a build folder, and out\Release keeps the Breakpad files of older builds. So it runs on
 # a folder of hard links to only the files that match the release.
 function Step-Symbols {
   Assert-SymbolsDir
-  $ver = Electron-Version; $tag = Tag-Name; $dest = Join-Path $SymbolsDir $tag; $part = "$dest.partial"
+  $ver = Electron-Version; $tag = Tag-Name; $dest = Join-Path $SymbolsDir "$tag-$KeyPlat"; $part = "$dest.partial"
   $work = Join-Path $State "symbols-$tag"; $tmp = Join-Path $State "symbols-$tag-bin"
   foreach ($d in $work, $tmp, $part) { if (Test-Path $d) { Remove-Item -Recurse -Force $d }; New-Item -ItemType Directory -Force -Path $d | Out-Null }
   $files = @(Get-ShippedSymbols (Join-Path (Stage-Dir) "electron-v$ver-$Plat-$Arch.zip") $tmp)

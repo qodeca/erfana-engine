@@ -300,14 +300,14 @@ if command -v pwsh >/dev/null; then
     Passes "11 crash files: kept outside the build root" { Assert-SymbolsDir }
     if ($IsWindows) {
       # The whole step, with a stub in place of python: like zip-symbols.py, it packs all that the folder holds.
-      $script:State = J "sym/state"; $Plat = "win32"; $script:Version = "1.2.3"; $Src = $W
+      $script:State = J "sym/state"; $Plat = "win32"; $KeyPlat = "windows-x64"; $script:Version = "1.2.3"; $Src = $W
       New-Item -ItemType Directory -Force $script:State, (Stage-Dir) | Out-Null; Set-Content (Join-Path $script:State "electron-head") "abc"
       $stage = Join-Path (Stage-Dir) "electron-v1.2.3-win32-x64.zip"; Copy-Item (J "sym/good.zip") $stage
       function Run([string]$n, [string]$exe, [string[]]$argv, [string]$cwd) {
         $d = $argv[-1]; Compress-Archive (Join-Path $d "breakpad_symbols") (Join-Path $d "symbols.zip"); Compress-Archive (Join-Path $d "*.pdb") (Join-Path $d "pdb.zip"); return $true
       }
       function Names([string]$zip) { $z = [IO.Compression.ZipFile]::OpenRead($zip); try { ($z.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName -replace "\\", "/" } | Sort-Object) -join " " } finally { $z.Dispose() } }
-      $kept = Join-Path $SymbolsDir "v1.2.3-erfana.0"
+      $kept = Join-Path $SymbolsDir "v1.2.3-erfana.0-windows-x64"
       Passes "11 crash files: the step" { Step-Symbols }
       Is "11 crash files: only the matching Breakpad file" (Names (Join-Path $kept "symbols.zip")) "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011/electron.exe.sym"
       Is "11 crash files: only PDBs of shipped files" (Names (Join-Path $kept "pdb.zip")) "electron.exe.pdb helper.dll.pdb"
