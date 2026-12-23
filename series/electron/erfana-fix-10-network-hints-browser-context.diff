@@ -1,0 +1,55 @@
+diff --git a/shell/browser/network_hints_handler_impl.cc b/shell/browser/network_hints_handler_impl.cc
+index bc6a6bb4d2..92b2560981 100644
+--- a/shell/browser/network_hints_handler_impl.cc
++++ b/shell/browser/network_hints_handler_impl.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <utility>
+ 
++#include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/render_process_host.h"
+@@ -19,7 +20,8 @@ NetworkHintsHandlerImpl::NetworkHintsHandlerImpl(
+     content::RenderFrameHost* frame_host)
+     : network_hints::SimpleNetworkHintsHandlerImpl(frame_host->GetGlobalId()),
+       render_frame_host_id_(frame_host->GetGlobalId()),
+-      browser_context_(frame_host->GetProcess()->GetBrowserContext()) {}
++      browser_context_(
++          frame_host->GetProcess()->GetBrowserContext()->GetWeakPtr()) {}
+ 
+ NetworkHintsHandlerImpl::~NetworkHintsHandlerImpl() = default;
+ 
+@@ -31,7 +33,7 @@ void NetworkHintsHandlerImpl::Preconnect(const url::SchemeHostPort& url,
+     return;
+   }
+   gin::WeakCell<electron::api::Session>* session =
+-      electron::api::Session::FromBrowserContext(browser_context_);
++      electron::api::Session::FromBrowserContext(browser_context_.get());
+   if (session && session->Get()) {
+     session->Get()->Emit(
+         "preconnect", url.GetURL(), allow_credentials,
+diff --git a/shell/browser/network_hints_handler_impl.h b/shell/browser/network_hints_handler_impl.h
+index 75b9d97198..b8a565d029 100644
+--- a/shell/browser/network_hints_handler_impl.h
++++ b/shell/browser/network_hints_handler_impl.h
+@@ -5,7 +5,7 @@
+ #ifndef ELECTRON_SHELL_BROWSER_NETWORK_HINTS_HANDLER_IMPL_H_
+ #define ELECTRON_SHELL_BROWSER_NETWORK_HINTS_HANDLER_IMPL_H_
+ 
+-#include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "components/network_hints/browser/simple_network_hints_handler_impl.h"
+ #include "content/public/browser/global_routing_id.h"
+ 
+@@ -32,7 +32,9 @@ class NetworkHintsHandlerImpl
+   explicit NetworkHintsHandlerImpl(content::RenderFrameHost*);
+ 
+   const content::GlobalRenderFrameHostId render_frame_host_id_;
+-  raw_ptr<content::BrowserContext> browser_context_ = nullptr;
++  // Weak: the mojo pipe owns this object, so at app exit it can outlive the
++  // browser context.
++  base::WeakPtr<content::BrowserContext> browser_context_;
+ };
+ 
+ #endif  // ELECTRON_SHELL_BROWSER_NETWORK_HINTS_HANDLER_IMPL_H_

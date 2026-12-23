@@ -313,9 +313,10 @@ The first two were added on 2026-12-21, after the updates above.
 | 6 | `electron/erfana-fix-6-webview-fullscreen-mirror.diff` | Makes the `<webview>` element fullscreen with its guest |
 | 7 | `electron/erfana-fix-7-fullscreen-resync-after-transition.diff` | See above |
 | 9 | `electron/erfana-fix-9-webview-attach-specs.diff` | Tests only: rewrites the specs that called the removed `attachToIframe` |
+| 10 | `electron/erfana-fix-10-network-hints-browser-context.diff` | Stops a stock Electron helper from keeping a pointer to a deleted browser context when the app exits. This was the cause of the "race20" failure; the touch fix (5) was not |
 | No number | `electron/erfana-tests-surface-embed-fixes.diff` | Tests only: specs for Chromium fixes 1, 2, 4 and 5 |
 | No number | `chromium/erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` | See above |
 
-`tools/port.sh` applies fix 7 right after fix 6 (`STEP|erfana-fix-7-fullscreen-resync`). Fix 9 and our own specs come after it. The series is now 12 commits. `chromium/testing/` holds a patch for Testing builds only; it is not part of the series ([BUILD.md § 5](../build/BUILD.md#5-test-gates)).
+`tools/port.sh` applies fix 7 right after fix 6 (`STEP|erfana-fix-7-fullscreen-resync`). Fix 9, fix 10 and our own specs come after it. The series is now 13 commits. `chromium/testing/` holds a patch for Testing builds only; it is not part of the series ([BUILD.md § 5](../build/BUILD.md#5-test-gates)).
 
 **Port check.** `tools/port-check.sh v46.0.0-beta.7` (Chromium 160.0.8195.45, 2026-12-22): PASS. All five Chromium patches apply.
