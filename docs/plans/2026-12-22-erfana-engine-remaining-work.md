@@ -89,6 +89,7 @@ Linux only:
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
+- **Limit (fix 14, in work):** a page is refused when its window is not the active one, also just after a click. Spec 027 of qodeca/erfana asks for this (027-FR-021).
 - **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). Fix 13 has not run on macOS or Windows yet; the final build checks it there.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
@@ -150,4 +151,4 @@ All planned tests are written.
 
 ## Small cleanup
 
-- Engine issue #2 (embedded pages shrink in phone and tablet mode) can be closed. The fix is in the engine, and its tests passed on all 3 systems.
+- Engine issue #2 (embedded pages in phone and tablet mode) stays open. The size is fixed, but an embedded page still reports the pixel ratio of the real display (spec 027 of qodeca/erfana, § Out of scope).
