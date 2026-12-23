@@ -248,6 +248,58 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Testing --no-show-results -
 
 It must say `All 10 tests ran as expected`. Checked on macOS arm64 on 2026-12-23.
 
+### Checks on the finished build, before publishing
+
+Each platform does these checks on the program from its own release zip, after the test step and before the publish step (spec 027 of qodeca/erfana, 027-AC-005, 006, 015, 017, 022 and 026). So a release build runs in three parts:
+
+1. **Up to the source.** Run the steps `preflight`, `tools`, `checkout`, `init` and `sync` one by one with `--only <step>` (`-Only`), **without** `--no-upload`, so that preflight also checks the signing key. Use a new, empty build root. Then save the state of the source; nobody can check it later:
+
+```bash
+mkdir -p .local/finished
+{ git rev-parse HEAD; git -C "$ROOT/electron/src" status --porcelain; echo "--- electron"; git -C "$ROOT/electron/src/electron" status --porcelain; echo "--- patches"; grep 'STEP|' "$ROOT"/logs/*/port.log; } > .local/finished/source-state.txt
+```
+
+   Both lists of changes must be empty, or hold only what the series and Electron's own sync make; write the reason for each line in the report. Nothing from `series/chromium/testing/` may be in it.
+
+2. **Build and test:** `--from build --no-upload` (`-From build -NoUpload`).
+3. **The checks below, then** `--only publish` (`-Only publish`), only when all of them pass. When one fails, publish nothing: report it.
+
+The checks open windows. On macOS and Windows they need an unlocked desktop that nobody uses meanwhile. On macOS and Linux:
+
+```bash
+TAG=v46.0.0-beta.7-erfana.1
+ZIP=$(ls "$ROOT/release/$TAG"/electron-v*-darwin-arm64.zip)
+CHECK=$PWD/.local/finished/$TAG
+mkdir -p "$CHECK/app"
+unzip -q "$ZIP" -d "$CHECK/app"
+APP=$CHECK/app/Electron.app/Contents/MacOS/Electron
+"$APP" research/fullscreen-activation --out="$CHECK/clicks.json" --user-data-dir="$CHECK/profile-1"
+node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$CHECK/clicks.json"
+"$APP" research/fullscreen-activation --rules --out="$CHECK/rules.json" --user-data-dir="$CHECK/profile-2"; echo "rules: exit $?"
+"$APP" research/crash-check --dumps="$CHECK/dumps"
+```
+
+On Linux, use `linux-x64` in `ZIP`, set `APP=$CHECK/app/electron`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Windows, in PowerShell 7 (`$Root` is the build root):
+
+```powershell
+$Tag = 'v46.0.0-beta.7-erfana.1'
+$Check = "$PWD\.local\finished\$Tag"
+Expand-Archive (Get-Item "$Root\release\$Tag\electron-v*-win32-x64.zip") "$Check\app"
+$App = "$Check\app\electron.exe"
+Start-Process -Wait $App 'research/fullscreen-activation', "--out=$Check\clicks.json", "--user-data-dir=$Check\profile-1"
+node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$Check\clicks.json"
+$r = Start-Process -Wait -PassThru $App 'research/fullscreen-activation', '--rules', "--out=$Check\rules.json", "--user-data-dir=$Check\profile-2"; "rules: exit $($r.ExitCode)"
+Start-Process -Wait $App 'research/crash-check', "--dumps=$Check\dumps"
+```
+
+| Check | Pass |
+|---|---|
+| Clicks (027-AC-005, 006) | `compare.js` says `0 different of 18`. Many lines with `case-timeout` mean that the desktop was locked or in use: this run does not count, unlock and repeat it |
+| Key press and second window (027-AC-005, 026) | `rules: exit 0` |
+| Crash (027-AC-015) | Read the `.dmp` file in `dumps` as § 8 says: line `0` names `electron::ElectronBindings::Crash`. Read it once more without the crash files (macOS, Linux: the reader with the report only; Windows: `-y` on an empty folder): this name is not there |
+
+Put the output of each check, with the time, in the build report. **Checked:** the macOS commands on 2026-12-24 with the program of `v46.0.0-beta.6-erfana.2` on a locked desktop: the crash check passed; the full screen checks ran, but do not count. Not run yet: the Linux and Windows commands.
+
 ### Showing that a new spec can fail
 
 [SDLC.md](../SDLC.md) asks for a recorded failing run of each new test. For a spec of our Chromium fixes 1, 2, 4 or 5 you do not need to compile: release `pr54314-ci-builds-2026-12-17` holds CI builds of PR #54314 without our fixes (Electron 46 nightly, Chromium 155.0.8046.0).
