@@ -367,9 +367,11 @@ The `package` step packs the files with Electron's `script/zip-symbols.py`.
 | `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
 | `BUILD-INFO-<platform>.json` | Which build the files belong to |
 
-**Read a report.** For a report from a user, first copy the whole folder `.local/crash-files` and the report to the virtual machine (see the warning above), and run the commands there. A report of your own test crash can stay on the build machine. Work in a new, empty folder, so that nothing changes in the only copy of the crash files.
+**Read a report.** For a report from a user, first copy the whole folder `.local/crash-files` and the report to the virtual machine (see the warning above), and run the commands there. A report of your own test crash can stay on the build machine. The commands use a work folder of their own, so that nothing changes in the only copy of the crash files.
 
-1. **Prepare.** Put a copy of the report in the work folder and name it `report.dmp`: do not type a file name that the sender chose. `NAME` is the program file that holds the engine: `Electron Framework` on macOS, `electron` on Linux (or the name that the app gave to that file).
+Run all steps in one terminal, from the clone folder (on the virtual machine: from the folder that holds the copied `.local`). Start without an old `.local/crash-read`.
+
+1. **Prepare.** The copy of the report gets the name `report.dmp`: do not type a file name that the sender chose. On Linux, change the line `NAME`. It is the program file that holds the engine: `Electron Framework` on macOS, `electron` on Linux (or the name that the app gave to that file).
 
 ```bash
 PACKS=$PWD/.local/crash-files
@@ -379,12 +381,12 @@ mkdir -p "$WORK"
 cp <report> "$WORK/report.dmp"
 ```
 
-2. **Find the crash files of the same build.** The report holds the ID of the build. The first command prints it, and the loop prints each folder that has crash files for it. The version of the app is not needed.
+2. **Find the crash files of the same build.** The report holds the ID of the build. The second line prints it, and the loop prints each folder that has crash files for it. The name of the folder is the tag of the build and the platform. You do not need the version of the app.
 
 ```bash
 READER=$(ls "$PACKS"/*/minidump_stackwalk | head -1)
 ID=$("$READER" -m "$WORK/report.dmp" 2>/dev/null | awk -F'|' -v n="$NAME" '$1=="Module" && $2==n {print $5}'); echo "ID: $ID"
-for z in "$PACKS"/*/symbols.zip; do unzip -l "$z" "breakpad_symbols/*/${ID:-none}/*.sym" >/dev/null && echo "$z"; done
+for z in "$PACKS"/*/symbols.zip; do unzip -l "$z" "breakpad_symbols/*/${ID:-none}/*.sym" >/dev/null && echo "${z%/symbols.zip}"; done
 ```
 
    - An empty ID: stop. The report cannot be read, or `NAME` is wrong. `"$READER" -m "$WORK/report.dmp"` shows the errors and, in its `Module` lines, the names of all program files.
@@ -398,7 +400,7 @@ C="$PACKS/<tag>-<key platform>"
 unzip -q "$C/symbols.zip" "breakpad_symbols/*/$ID/*" -d "$WORK"
 "$C/minidump_stackwalk" "$WORK/report.dmp" "$WORK/breakpad_symbols" > "$WORK/report.txt" 2> "$WORK/reader.log"
 grep -E '^Crash|\(crashed\)' "$WORK/report.txt"
-grep -A 60 '(crashed)' "$WORK/report.txt" | grep -E '^ ?[0-9]+  '
+awk '/\(crashed\)/ {p=1} p && /^$/ {exit} p' "$WORK/report.txt" | grep -E '^ ?[0-9]+  '
 ```
 
 On Linux, when the app renamed `electron`, the lines show only an address such as `erfana + 0x6746464`, because the reader looks for symbols with the new name. Give them that name, then run the last three commands of step 3 again:
@@ -408,9 +410,9 @@ mkdir -p "$WORK/breakpad_symbols/$NAME/$ID"
 ln -s "../../electron/$ID/electron.sym" "$WORK/breakpad_symbols/$NAME/$ID/$NAME.sym"
 ```
 
-The line ` 0` names the function, the source file and the line. The lines after it are the calls that led there. Lines with only an address are normal: system libraries and JavaScript code have no names. Delete the work folder when you are done: it holds memory of the app.
+The line ` 0` names the function, the source file and the line. The lines after it are the calls that led there. Lines with only an address are normal: system libraries and JavaScript code have no names. A line after ` 0` can show an odd function name, because the compiler joins functions with the same code. When you are done, delete the work folder, because it holds memory of the app: `rm -r "$WORK"`.
 
-**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, also when the program file was renamed to `erfana` (2026-12-23). **Not run yet:** the step inside a full Linux package run.
+**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, and `erfana!electron::ElectronBindings::Crash()` when the program file was renamed to `erfana`. **Not run yet:** the step inside a full Linux package run.
 
 ### Windows
 
@@ -424,22 +426,22 @@ The `symbols` step keeps about 0.9 GB per build in `.local\crash-files\<tag>-win
 
 `d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of **every** `.exe` and `.dll` in the published Electron zip; `electron.exe` alone is not enough. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
 
-**Read a report.** Work in one new, empty folder with about 6 GB of free space, for example `.local\crash-read`. A report of your own test crash can stay on the build machine. For a report from a user, do all steps in the virtual machine or the sandbox (see the warning above), and copy the whole folder `.local\crash-files` there too.
+**Read a report.** Work in one new, empty folder with about 6 GB of free space, for example `.local\crash-read`. A report of your own test crash can stay on the build machine. For a report from a user, do all steps in the virtual machine or the sandbox (see the warning above), and copy these there first, because it has no network: the whole folder `.local\crash-files`, the folder `x64` of step 1, and the `electron-v<ver>-win32-x64.zip` of each release that the report can come from.
 
 1. **Prepare.** Put two things in the folder:
 
 - the report, renamed to `report.dmp`;
 - a copy of the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), with the name `x64`.
 
-2. **Find the crash files of the same build.** The ID of a program file is its GUID, then its age. The report holds it, and `SYMBOLS-INFO.json` lists it for each pack. These lines read it from the bytes of the report and open no other file. In PowerShell 7, in that folder; set `$Packs` to the folder with the crash files:
+2. **Find the crash files of the same build.** The ID of a program file is its GUID, then its age. The report holds it, and `SYMBOLS-INFO.json` lists it for each pack. These lines read it from the bytes of the report and open no other file. In PowerShell 5.1 or 7, in that folder; set `$Packs` to the folder with the crash files:
 
 ```powershell
 $Packs = '<clone folder>\.local\crash-files'
-$b = [IO.File]::ReadAllBytes("$PWD\report.dmp"); $t = [Text.Encoding]::Latin1.GetString($b)
+$b = [IO.File]::ReadAllBytes("$PWD\report.dmp"); $t = [Text.Encoding]::GetEncoding(28591).GetString($b)
 $m = [regex]::Match($t, '(?s)RSDS(.{16})(.{4})electron\.exe\.pdb\x00')
 if (-not $m.Success) { 'no electron.exe ID in this report' } else {
   $ID = [guid]::new([byte[]]$b[($m.Index+4)..($m.Index+19)]).ToString('N').ToUpper() + [BitConverter]::ToUInt32($b, $m.Index+20).ToString('X'); "ID: $ID"
-  Get-ChildItem "$Packs\*\SYMBOLS-INFO.json" | Where-Object { (Get-Content $_ -Raw) -match "`"$ID`"" } | ForEach-Object DirectoryName
+  Get-ChildItem "$Packs\*\SYMBOLS-INFO.json" | Where-Object { (Get-Content $_.FullName -Raw) -match "`"$ID`"" } | ForEach-Object DirectoryName
 }
 ```
 
@@ -447,7 +449,7 @@ if (-not $m.Success) { 'no electron.exe ID in this report' } else {
    - More than one folder (for example one with `.old-<time>`): each of them works.
    - The ID is the same when the app renamed `electron.exe`.
 
-3. **Read it.** Copy `pdb.zip` from the folder that the last command printed. Also copy `electron-v<ver>-win32-x64.zip` of the same tag, renamed to `electron.zip`: it is in the GitHub release, and on the build machine in `<root>\release\<tag>\`. Then:
+3. **Read it.** Copy `pdb.zip` from the folder that the last command printed. Also copy `electron-v<ver>-win32-x64.zip` of the same tag, renamed to `electron.zip`: it is in the GitHub release, and on the build machine in `<root>\release\<tag>\`. In PowerShell 5.1, unpacking can take more than 10 minutes. Then:
 
 ```powershell
 Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
