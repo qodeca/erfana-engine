@@ -89,7 +89,7 @@ Linux only:
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
-- **Check together with this patch:** on Linux, the Escape key at random does not leave full screen (6 of 30 test runs on our build, 0 of 32 on official Electron). The cause is not proven (engine issue #26). On macOS, with fixes 10, 11 and 12, it passed 30 of 30 runs without retries (2026-12-23, on a Testing build, not a release build). That says nothing about Linux.
+- **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). Fix 13 has not run on macOS or Windows yet; the final build checks it there.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
 ### 3. Find the cause of the "race20" failure

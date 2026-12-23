@@ -277,6 +277,26 @@ else
   die erfana-fix-12-webview-fullscreen-focus-check "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix12.err" | tr '\n' ';')"
 fi
 
+# --- Erfana fix 13 (Electron side) -------------------------------------------
+fix13="$here/series/electron/erfana-fix-13-late-guest-fullscreen-mirror.diff"
+if g apply --3way --index "$fix13" >/dev/null 2>"$here/.local/scratch/fix13.err"; then
+  g commit -q --no-verify -m "fix: refuse a late mirror request after a <webview> guest left full screen
+
+When a <webview> guest goes full screen, its embedder requests full screen
+too, to mirror it. That request comes from the embedder's renderer. When the
+guest left full screen (Escape) before it arrived, the browser took it for a
+new request and put the window back into full screen.
+
+Remember that a mirror request is due, and refuse it when the embedder is no
+longer in full screen. An app that answers the permission request only after
+the guest left gets the same result.
+
+Erfana fix 13 on top of fix 6, erfana-engine issue #26." || die fix13 "commit failed"
+  echo "STEP|erfana-fix-13-late-guest-fullscreen-mirror|OK|applied"
+else
+  die erfana-fix-13-late-guest-fullscreen-mirror "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix13.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject; do

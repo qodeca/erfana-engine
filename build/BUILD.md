@@ -20,7 +20,7 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 |---|---|
 | `preflight` | Refuses to run under a folder with a `node_modules` ancestor; checks tools, versions, free disk, `gh auth`, this machine's signing key and its `build/keys/<platform>.pub`, that this repo is a clean checkout of a pushed commit (§ 6 Guards); writes the build-only git config `<root>/gitconfig-build` (see § 3 Git config) |
 | `tools` | Installs [`electron/build-tools`](https://github.com/electron/build-tools) (the `e` command) at a pinned commit into `<root>/build-tools`, auto-update off |
-| `checkout` | Clones `electron/electron` into `<root>/electron/src/electron`, checks that `--ref` is an upstream branch or tag, checks it out as branch `erfana-build`, and applies our series with [`tools/port.sh`](../tools/port.sh): PR #54314's commits (pinned in `series/electron/pr54314.bundle`), Erfana fixes 3, 6, 7, 9, 10, 11 and 12, our own specs, and our Chromium patches appended to `patches/chromium/.patches` |
+| `checkout` | Clones `electron/electron` into `<root>/electron/src/electron`, checks that `--ref` is an upstream branch or tag, checks it out as branch `erfana-build`, and applies our series with [`tools/port.sh`](../tools/port.sh): PR #54314's commits (pinned in `series/electron/pr54314.bundle`), Erfana fixes 3, 6, 7, 9, 10, 11, 12 and 13, our own specs, and our Chromium patches appended to `patches/chromium/.patches` |
 | `init` | `e init erfana-release -i release -o Release --remote-build none --use-https`, then writes the gn args (below) into the build-tools config; with `--remote-cache` it switches the config to `siso` (§ 6 Guards) |
 | `sync` | `e sync -- --no-history --reset`: shallow `gclient sync` of Chromium and all dependencies (about 33 GB), resetting them first (no `-D`: on a reused root it deletes `src/electron` once gclient checks `src` out again), then Electron's hook applies Electron's patches and ours |
 | `build` | `e build --target electron:release_build electron:electron_chromedriver_zip third_party/breakpad:minidump_stackwalk` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols; and, on macOS and Linux, the crash report reader – § 8); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
@@ -209,11 +209,7 @@ The run counts when each test fails on its own check, not at start-up. The spec 
 | `chromium.spec.ts:2151` `File System Access permission scope > applies Chrome's local UNC path rules` | Windows hosts where the spec run cannot create a network share (`net share` needs an administrator; the build runs as a normal user) | Host rights: the spec shares a local folder to get a UNC path. Our series has no UNC code |
 | `api-web-contents.spec.ts` `unresponsive event > is not followed by responsive just because the window is hidden` | Intermittently on macOS in the full subset run (seen once: 90 s timeout, v46.0.0-beta.6-erfana.0, macOS arm64, display on) | Timing-sensitive upstream spec (#53529, since 46 alpha.1): it waits for a second hang report after hide/show of a real window. Our series does not touch the hang monitor or window visibility (only `CancelTouch` → `CancelTouchForView` in `render_widget_host_impl.cc`). Re-run alone it passed 5/5, with its group 3/3 and in the full `api-web-contents.spec.ts` file 1/1 (about 34 s each) |
 
-**Open G1 failures** – not explained, so they are not a reason to set `ALLOW_TEST_FAILURES=1`:
-
-| Test | When | State |
-|---|---|---|
-| `webview.spec.ts` `requestFullscreen from webview > pressing ESC should unfullscreen window` | At random on Linux x64 (v46.0.0-beta.7-erfana.0): 6 of 30 runs without retries. Official Electron 46.0.0-beta.7: 0 of 32 | Open bug, cause not proven; the numbers point to our build ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)). `CI=1` turns on retries, which can hide it: look for `[retried]` in the log |
+**Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): none known. `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed the last one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
 
 **Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22:
 
@@ -251,7 +247,7 @@ Useful options: `--no-upload` (build and test only), `--from build` (resume afte
 
 ### Guards
 
-Each guard stops the run with a message that names the fix. `bash build/tests/run.sh` runs one forced-failure test per guard for both scripts (the PowerShell half needs `pwsh`; guard 11 is only in the Windows script).
+Each guard stops the run with a message that names the fix. `bash build/tests/run.sh` runs one forced-failure test per guard for both scripts (the PowerShell half needs `pwsh`).
 
 | # | Guard | Where | Stops when |
 |---|---|---|---|
@@ -300,9 +296,9 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 
 A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. They cannot be made again later: a new build has other IDs. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only.
 
-**Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder.
+**Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder. Packs that the Mac made before 2026-12-23 end in `-darwin-arm64`: rename them by hand.
 
-- The folder is outside the build root, so a new build or a drop of the root does not delete it. Git ignores it: `git clean -x` or deleting the clone deletes the crash files too. Before you delete a clone, copy the folder to a safe place: without it nobody can read the crash reports of the builds that users have.
+- The folder is outside the build root, so a new build or a drop of the root does not delete it. Only the Windows script checks this: on macOS and Linux, do not set a folder inside the build root. Git ignores it: `git clean -x` or deleting the clone deletes the crash files too. Before you delete a clone, copy the folder to a safe place: without it nobody can read the crash reports of the builds that users have.
 - An older pack of the same tag is never deleted: it gets the ending `.old-<time>`. Delete it by hand only when you are sure that it is not the pack of the published build. If in doubt, keep both.
 
 > **A report from a user is untrusted input.** The reader parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy the report and the crash files to a virtual machine (or Windows Sandbox) with the network off, and read it there. A report also holds memory of the user's app, so never commit it or attach it to an issue.
@@ -319,12 +315,12 @@ The `package` step packs the files with Electron's `script/zip-symbols.py`.
 | `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
 | `BUILD-INFO-<platform>.json` | Which build the files belong to |
 
-**Read a report** (from the root of the clone; the reader takes the unpacked folder):
+**Read a report** (from the root of the clone; the reader takes the unpacked folder). For a report from a user, first copy the folder with the crash files and the report to the virtual machine, and set `C` to the copied folder. Always rename the report to `report.dmp`: do not type a file name that the sender chose.
 
 ```bash
 C=.local/crash-files/<tag>-<key platform>
 unzip -q "$C/symbols.zip" 'breakpad_symbols/*' -d "$C"
-"$C/minidump_stackwalk" <report>.dmp "$C/breakpad_symbols" 2>/dev/null | less
+"$C/minidump_stackwalk" report.dmp "$C/breakpad_symbols" 2>/dev/null | less
 ```
 
 Look for `Thread <n> (crashed)`: its line ` 0` names the function, the source file and the line. Names are missing when the files are of another build: compare the tag with the version of the app that crashed.

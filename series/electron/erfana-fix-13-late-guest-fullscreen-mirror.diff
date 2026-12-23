@@ -1,0 +1,201 @@
+diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
+index 6d5170775f..790d74c876 100644
+--- a/shell/browser/api/electron_api_web_contents.cc
++++ b/shell/browser/api/electron_api_web_contents.cc
+@@ -1076,6 +1076,11 @@ class WebContents::NativeLifecycle final
+     if (auto* contents = contents_.Get())
+       contents->ContentsZoomChange(zoom_in);
+   }
++  bool CanEnterFullscreenModeForTab(content::RenderFrameHost* frame) override {
++    if (auto* contents = contents_.Get())
++      return contents->CanEnterFullscreenModeForTab(frame);
++    return false;
++  }
+   void EnterFullscreenModeForTab(
+       content::RenderFrameHost* frame,
+       const blink::mojom::FullscreenOptions& options) override {
+@@ -2680,15 +2685,31 @@ bool WebContents::IsExclusiveAccessBubbleDisplayed() const {
+   return false;
+ }
+ 
++bool WebContents::CanEnterFullscreenModeForTab(
++    content::RenderFrameHost* requesting_frame) {
++  // The guest left fullscreen (Escape) before the embedder's mirror request
++  // arrived. Granting it now would put the window back into fullscreen. The
++  // mirror request always comes from the main frame.
++  if (guest_fullscreen_mirror_pending_ && !requesting_frame->GetParent() &&
++      !is_html_fullscreen()) {
++    guest_fullscreen_mirror_pending_ = false;
++    return false;
++  }
++  return true;
++}
++
+ void WebContents::EnterFullscreenModeForTab(
+     content::RenderFrameHost* requesting_frame,
+     const blink::mojom::FullscreenOptions& options) {
++  const bool mirrors_guest =
++      !requesting_frame->GetParent() &&
++      std::exchange(guest_fullscreen_mirror_pending_, false);
+   auto* source = content::WebContents::FromRenderFrameHost(requesting_frame);
+   auto* permission_helper =
+       WebContentsPermissionHelper::FromWebContents(source);
+-  auto callback =
+-      base::BindOnce(&WebContents::OnEnterFullscreenModeForTab, WeakRef(),
+-                     requesting_frame->GetGlobalFrameToken(), options);
++  auto callback = base::BindOnce(
++      &WebContents::OnEnterFullscreenModeForTab, WeakRef(),
++      requesting_frame->GetGlobalFrameToken(), options, mirrors_guest);
+   permission_helper->RequestFullscreenPermission(requesting_frame,
+                                                  std::move(callback));
+ }
+@@ -2696,10 +2717,15 @@ void WebContents::EnterFullscreenModeForTab(
+ void WebContents::OnEnterFullscreenModeForTab(
+     const content::GlobalRenderFrameHostToken& frame_token,
+     const blink::mojom::FullscreenOptions& options,
++    bool mirrors_guest,
+     bool allowed) {
+   if (!allowed || !owner_window())
+     return;
+ 
++  // The guest left fullscreen while the app decided on the permission.
++  if (mirrors_guest && !is_html_fullscreen())
++    return;
++
+   auto* requesting_frame =
+       content::RenderFrameHost::FromFrameToken(frame_token);
+   if (!requesting_frame)
+@@ -3649,6 +3675,9 @@ void WebContents::DidFinishNavigation(
+   // document that just went away (a reload does not run the element's
+   // disconnectedCallback). Let guest-view-manager know.
+   if (!navigation_handle->IsSameDocument()) {
++    // The document that owed the mirror request is gone.
++    if (navigation_handle->IsInPrimaryMainFrame())
++      guest_fullscreen_mirror_pending_ = false;
+     Emit("-frame-document-replaced",
+          navigation_handle->GetFrameTreeNodeId().value(),
+          navigation_handle->IsInPrimaryMainFrame());
+@@ -6629,8 +6658,12 @@ void WebContents::UpdateHtmlApiFullscreen(bool fullscreen) {
+     // its plugin element before the embedder is granted fullscreen below - the
+     // counterpart of the WillEnterFullscreen() message content sends to the
+     // outer frame of an inner WebContents.
+-    if (fullscreen)
++    if (fullscreen) {
++      // An embedder in fullscreen already sends no request of its own.
++      if (!embedder->is_html_fullscreen())
++        embedder->guest_fullscreen_mirror_pending_ = true;
+       Emit("-will-enter-html-full-screen");
++    }
+     embedder->SetHtmlApiFullscreen(fullscreen);
+   }
+ 
+diff --git a/shell/browser/api/electron_api_web_contents.h b/shell/browser/api/electron_api_web_contents.h
+index c49dc853ec..bc25c3c575 100644
+--- a/shell/browser/api/electron_api_web_contents.h
++++ b/shell/browser/api/electron_api_web_contents.h
+@@ -379,6 +379,7 @@ class WebContents final : public gin::Wrappable<WebContents>,
+   void OnEnterFullscreenModeForTab(
+       const content::GlobalRenderFrameHostToken& frame_token,
+       const blink::mojom::FullscreenOptions& options,
++      bool mirrors_guest,
+       bool allowed);
+ 
+   // Returns the web preferences of current WebContents.
+@@ -662,6 +663,8 @@ class WebContents final : public gin::Wrappable<WebContents>,
+       content::WebContents* source,
+       const input::NativeWebKeyboardEvent& event) override;
+   void ContentsZoomChange(bool zoom_in) override;
++  bool CanEnterFullscreenModeForTab(
++      content::RenderFrameHost* requesting_frame) override;
+   void EnterFullscreenModeForTab(
+       content::RenderFrameHost* requesting_frame,
+       const blink::mojom::FullscreenOptions& options) override;
+@@ -964,6 +967,10 @@ class WebContents final : public gin::Wrappable<WebContents>,
+   // Whether window is fullscreened by HTML5 api.
+   bool html_fullscreen_ = false;
+ 
++  // Set on an embedder when a <webview> guest went fullscreen and the
++  // embedder's own request, which mirrors it, has not arrived yet.
++  bool guest_fullscreen_mirror_pending_ = false;
++
+   // Whether window is fullscreened by window api.
+   bool native_fullscreen_ = false;
+ 
+diff --git a/spec/webview.spec.ts b/spec/webview.spec.ts
+index 499d27a460..5cac7ca134 100644
+--- a/spec/webview.spec.ts
++++ b/spec/webview.spec.ts
+@@ -715,6 +715,73 @@ describe('<webview> tag', () => {
+       await close;
+     });
+ 
++    // Erfana fix 13: the embedder's own request, which mirrors the guest, must not bring fullscreen back after Escape.
++    describe('when the mirror request is late', () => {
++      const enterThenEscape = async (w: BrowserWindow, webview: WebContents) => {
++        const enterFullScreen = once(w, 'enter-full-screen');
++        await webview.executeJavaScript('document.getElementById("div").requestFullscreen()', true);
++        await enterFullScreen;
++        const leaveFullScreen = once(w, 'leave-full-screen');
++        webview.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
++        await leaveFullScreen;
++      };
++
++      it('stays out of fullscreen when the embedder was busy', async () => {
++        const [w, webview] = await loadWebViewWindow();
++        // A synchronous message holds the embedder page until the guest has left fullscreen.
++        const held = once(ipcMain, 'hold-embedder') as Promise<[Electron.IpcMainEvent]>;
++        const embedderFree = w.webContents.executeJavaScript(
++          "require('electron').ipcRenderer.sendSync('hold-embedder')"
++        );
++        const [hold] = await held;
++        await enterThenEscape(w, webview);
++        let entered = 0;
++        w.on('enter-full-screen', () => entered++);
++        hold.returnValue = 0;
++        await embedderFree;
++        await setTimeout(1000);
++        expect(entered).toBe(0);
++        expect(w.isFullScreen()).toBe(false);
++        expect(await w.webContents.executeJavaScript('document.fullscreenElement === null')).toBe(true);
++
++        // The refusal is for that one request: the embedder page itself can go fullscreen, and then the guest again.
++        await w.webContents.executeJavaScript('document.body.requestFullscreen().then(() => {})', true);
++        expect(await w.webContents.executeJavaScript('document.fullscreenElement === document.body')).toBe(true);
++        const leaveOwn = once(w, 'leave-full-screen');
++        await w.webContents.executeJavaScript('document.exitFullscreen().then(() => {})');
++        await leaveOwn;
++        const enterAgain = once(w, 'enter-full-screen');
++        await webview.executeJavaScript('document.getElementById("div").requestFullscreen()', true);
++        await enterAgain;
++        await waitUntil(() => w.webContents.executeJavaScript('isIframeFullscreen()'));
++      });
++
++      it('stays out of fullscreen when the app allowed it late', async () => {
++        const [w, webview] = await loadWebViewWindow();
++        const { session } = w.webContents;
++        let allowEmbedder: (() => void) | undefined;
++        session.setPermissionRequestHandler((contents, permission, done) => {
++          if (contents === w.webContents) allowEmbedder = () => done(true);
++          else done(true);
++        });
++        defer(() => session.setPermissionRequestHandler(null));
++        const enterFullScreen = once(w, 'enter-full-screen');
++        await webview.executeJavaScript('document.getElementById("div").requestFullscreen()', true);
++        await enterFullScreen;
++        await waitUntil(() => allowEmbedder !== undefined);
++        const leaveFullScreen = once(w, 'leave-full-screen');
++        webview.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
++        await leaveFullScreen;
++        let entered = 0;
++        w.on('enter-full-screen', () => entered++);
++        allowEmbedder!();
++        await setTimeout(1000);
++        expect(entered).toBe(0);
++        expect(w.isFullScreen()).toBe(false);
++        expect(await w.webContents.executeJavaScript('document.fullscreenElement === null')).toBe(true);
++      });
++    });
++
+     it('pressing ESC should emit the leave-html-full-screen event', async () => {
+       // Shown, so that the webview can be focused below.
+       const w = new BrowserWindow({

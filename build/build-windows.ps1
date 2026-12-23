@@ -2,7 +2,8 @@
 #   pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1        (see BUILD.md)
 #   pwsh -File build\build-windows.ps1 -Drop <old build root>            (delete a stale root and exit)
 # Toolchain: Electron's packaged Windows toolchain by default (as stock Electron); -UseLocalVs uses the installed VS 2026.
-# Same steps as build/lib/common.sh (macOS/Linux); keep the two in step.
+# Same steps as build/lib/common.sh (macOS/Linux); keep the two in step. One difference: `symbols` is a step here, so that
+# -Only symbols can pack a build that is packaged already; macOS and Linux keep the crash files inside `package`.
 # Needs PowerShell 7 (pwsh): Windows PowerShell 5.1 turns native stderr into errors.
 #Requires -Version 7.2
 param(
