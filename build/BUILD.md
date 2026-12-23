@@ -228,11 +228,11 @@ node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content
 
 `e` elsewhere in this guide means `node <root>/build-tools/src/e`. Run each test binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
 
-**Web tests of our fixes (after step 3).** Two of our Chromium patches also hold a web test. Chromium's runner needs a few more small targets, and it starts a web server on the ports 8000, 8080 and 8443. On Linux, add `dump_syms` to the targets; without it the runner stops with `Unable to find dump_syms`:
+**Web tests of our fixes (after step 3).** Two of our Chromium patches also hold a web test. Chromium's runner needs a few more small targets, and it starts a web server on the ports 8000, 8080 and 8443. On Linux, end the command with `content_shell image_diff minidump_stackwalk dump_syms`; without the last one the runner stops with `Unable to find dump_syms`:
 
 ```bash
 cd "$ROOT/electron/src" &&
-node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing content_shell image_diff minidump_stackwalk   # on Linux, add: dump_syms
+node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing content_shell image_diff minidump_stackwalk
 ```
 
 On Linux, the runner starts Xvfb itself and needs the program `xdpyinfo` for that (§ 3: package `xdpyinfo` on Fedora, `x11-utils` on Ubuntu). It brings its own web server, so `httpd` is not needed.
