@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the proof of the full screen patch (2), the freeze and the publishing. Open: the Linux work, the Windows step for the crash files, and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the freeze and the publishing. The full screen patch (2) is proved on macOS. Open: the Linux work, the Windows step for the crash files, and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -31,13 +31,13 @@ There are 3 sets. The Mac takes the shared work, except the part that only the L
 
 Shared work:
 - [x] Fix the Select outline (1).
-- [ ] Write the patch for full screen only after a click (2). Written and built on macOS, not tested on our engine yet. The tests need an unlocked screen; the owner moved them to just before the release (2026-12-23).
+- [x] Write the patch for full screen only after a click (2). Tested on macOS on 2026-12-23: all 18 cases match Electron 44.9.3. The test build also needed fix 12, a correction of a wrong debug check for `<webview>`.
 - [x] Write the test that checks that the outline moves when the page scrolls, together with the outline fix (1, 4).
-- [ ] Write the test for full screen only after a click, together with its patch (2).
+- [x] Write the test for full screen only after a click, together with its patch (2). It fails without the patch and passes with it.
 - [x] Merge the engine tests from Linux into the main branch (4).
 - [x] Add one step to the macOS and Linux build scripts: pack the crash files and copy them out of the build folder (5).
 - [x] Write in `build/BUILD.md` where the files are and how to read a crash report (5).
-- [ ] Before the release: run the full screen tests on the unlocked Mac (2). They must pass before the release.
+- [x] Before the release: run the full screen tests on the unlocked Mac (2). All passed on 2026-12-23.
 - [ ] Choose the `erfana.<n>` number of the final build and freeze the code (6). Suggested: `v46.0.0-beta.7-erfana.1`, the first number for a new Electron version (`erfana.0` was a Linux test build).
 - [ ] Publish the test build with its source code. After Erfana's checks and the owner's yes, make it the normal release (6).
 
@@ -114,7 +114,7 @@ Most tests are written and on the main branch. What is left: repair one outline 
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - The outline test `NodeInASameProcessIframe` crashes because of a mistake in the test.
-- **Write new:** `inspector_persistent_outline_scroll_test.cc` is done. `spec/erfana-fullscreen-activation.spec.ts` is written, but it has not had a valid run yet (item 2).
+- **Write new:** `inspector_persistent_outline_scroll_test.cc` is done. `spec/erfana-fullscreen-activation.spec.ts` is done: it fails without fix 11 and passes with it (item 2).
 - **Not needed:** new engine tests for the 2 older full screen fixes.
 - **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux.
 

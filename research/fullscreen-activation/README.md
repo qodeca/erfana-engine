@@ -16,7 +16,7 @@ It opens real windows, so it needs an unlocked desktop that nobody uses meanwhil
 | Stock 44.9.3 | The expected values: a click works once, for 5 s; without a click, and in a frame without permission, it is refused |
 | Stock 46.0.0-beta.7 | 16 of 18 cases are the same. A click in a view **without keyboard focus** is refused with "not granted" (`unfocused-click`, `unfocused-one-click-used-twice`) |
 
-**Our patched engine: not measured yet** (2026-12-23). The owner moved this run to just before the release, because it needs an unlocked screen.
+**Our patched engine** (46.0.0-beta.7 with fixes 11 and 12, Testing build, 2026-12-23): all 18 cases are the same as on 44.9.3 (`out/patched-46.0.0-beta.7-macos-arm64.json`). Without fix 12 a Testing build stops in `webview-click` and `unfocused-webview-click` on a wrong debug check; a release build does not have that check.
 
 **Cause:** Chromium 160 turns on `SuppressFullscreenFromUnfocusedView` (`RenderFrameHostImpl::EnterFullscreen`). Allowing `automatic-fullscreen` hid this, because it skips the whole check. Fix 11 turns the feature off.
 

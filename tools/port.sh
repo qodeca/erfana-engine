@@ -238,6 +238,26 @@ else
   die erfana-fix-11-fullscreen-after-click "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix11.err" | tr '\n' ';')"
 fi
 
+# --- Erfana fix 12 (Electron side) -------------------------------------------
+fix12="$here/series/electron/erfana-fix-12-webview-fullscreen-focus-check.diff"
+if g apply --3way --index "$fix12" >/dev/null 2>"$here/.local/scratch/fix12.err"; then
+  g commit -q --no-verify -m "fix: allow the focus to be in the guest when a <webview> goes full screen
+
+When a focused <webview> guest goes full screen, its embedder requests full
+screen too, to mirror it. OnEnterFullscreenModeForTab() then checks that the
+requesting frame is the focused one. The focus is in the guest, which since
+electron/electron#54314 is a WebContents of its own, so the check failed and
+stopped every build that has DCHECKs on. Release builds do not contain it.
+
+Skip the comparison only when the focused frame belongs to another
+WebContents.
+
+Erfana fix 12 on top of electron/electron#54314." || die fix12 "commit failed"
+  echo "STEP|erfana-fix-12-webview-fullscreen-focus-check|OK|applied"
+else
+  die erfana-fix-12-webview-fullscreen-focus-check "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix12.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject; do
