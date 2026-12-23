@@ -87,7 +87,7 @@ Linux only:
 ### 2. Full screen only after a click
 - **Problem:** Electron 46 blocks a site's full-screen button unless Erfana also lets pages go full screen with no click. Erfana allows that today, and the owner accepted it for now.
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
-- **Where:** engine issue #1. The patch is `series/electron/erfana-fix-10-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
+- **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
@@ -114,7 +114,7 @@ Most tests are written and on the main branch. What is left: repair one outline 
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - The outline test `NodeInASameProcessIframe` crashes because of a mistake in the test.
-- **Write new:** done, `inspector_persistent_outline_scroll_test.cc` and `spec/erfana-fullscreen-activation.spec.ts`.
+- **Write new:** `inspector_persistent_outline_scroll_test.cc` is done. `spec/erfana-fullscreen-activation.spec.ts` is written, but it has not had a valid run yet (item 2).
 - **Not needed:** new engine tests for the 2 older full screen fixes.
 - **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux.
 

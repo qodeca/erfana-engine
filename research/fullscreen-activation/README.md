@@ -18,6 +18,6 @@ It opens real windows, so it needs an unlocked desktop that nobody uses meanwhil
 
 **Our patched engine: not measured yet** (2026-12-23). The owner moved this run to just before the release, because it needs an unlocked screen.
 
-**Cause:** Chromium 160 turns on `SuppressFullscreenFromUnfocusedView` (`RenderFrameHostImpl::EnterFullscreen`). Allowing `automatic-fullscreen` hid this, because it skips the whole check. Fix 10 turns the feature off.
+**Cause:** Chromium 160 turns on `SuppressFullscreenFromUnfocusedView` (`RenderFrameHostImpl::EnterFullscreen`). Allowing `automatic-fullscreen` hid this, because it skips the whole check. Fix 11 turns the feature off.
 
 **Limits:** the clicks are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. Windows and Linux were not measured with this probe.

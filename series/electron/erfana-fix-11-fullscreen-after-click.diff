@@ -26,7 +26,7 @@ index c039bd8a31..68d7b2dec9 100644
    // This feature causes the following sandbox failure on Windows:
 diff --git a/spec/erfana-fullscreen-activation.spec.ts b/spec/erfana-fullscreen-activation.spec.ts
 new file mode 100644
-index 0000000000..15bb82631b
+index 0000000000..c94a5b5f23
 --- /dev/null
 +++ b/spec/erfana-fullscreen-activation.spec.ts
 @@ -0,0 +1,83 @@
@@ -44,8 +44,8 @@ index 0000000000..15bb82631b
 +
 +import type { AddressInfo } from 'node:net';
 +
-+// Erfana fix 10: a page may go full screen after a user click, and only then, when the app's permission check denies
-+// 'automatic-fullscreen'. The click test fails without the fix; the no-click test is a guard that passes both ways.
++// Erfana fix 11: a page may go full screen after a user click, and only then, when the app's permission check denies
++// 'automatic-fullscreen'. The click test is meant to fail without the fix; the no-click test is a guard that passes both ways.
 +
 +const page = `<body style="margin:0"><div id="a" style="width:200px;height:100px">a</div><script>
 +  const ask = () => document.getElementById('a').requestFullscreen().then(() => 'entered', (error) => 'rejected: ' + error.message);

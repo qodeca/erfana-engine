@@ -216,9 +216,9 @@ else
   die erfana-tests-surface-embed-fixes "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fixtests.err" | tr '\n' ';')"
 fi
 
-# --- Erfana fix 10 (Electron side) -------------------------------------------
-fix10="$here/series/electron/erfana-fix-10-fullscreen-after-click.diff"
-if g apply --3way --index "$fix10" >/dev/null 2>"$here/.local/scratch/fix10.err"; then
+# --- Erfana fix 11 (Electron side) -------------------------------------------
+fix11="$here/series/electron/erfana-fix-11-fullscreen-after-click.diff"
+if g apply --3way --index "$fix11" >/dev/null 2>"$here/.local/scratch/fix11.err"; then
   g commit -q --no-verify -m "fix: let a page go full screen after a click when its view has no focus
 
 Chromium 160 refuses element.requestFullscreen() with 'not granted' when the
@@ -229,12 +229,13 @@ site's full-screen button back by allowing 'automatic-fullscreen', which also
 lets a page go full screen with no click.
 
 Turn the feature off, so the click alone decides again. A page without a
-click is still refused.
+click is still refused when the app's permission check refuses
+'automatic-fullscreen'.
 
-Erfana fix 10, erfana-engine issue #1." || die fix10 "commit failed"
-  echo "STEP|erfana-fix-10-fullscreen-after-click|OK|applied"
+Erfana fix 11, erfana-engine issue #1." || die fix11 "commit failed"
+  echo "STEP|erfana-fix-11-fullscreen-after-click|OK|applied"
 else
-  die erfana-fix-10-fullscreen-after-click "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix10.err" | tr '\n' ';')"
+  die erfana-fix-11-fullscreen-after-click "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix11.err" | tr '\n' ';')"
 fi
 
 # --- Chromium patches into patches/chromium ----------------------------------
