@@ -478,7 +478,7 @@ e3c58fad82133495f99dcd03a1d9cdf686de28283623d5345c5efb1415d08ac7  surface-embed-
 5dc67157f58fc28def5aa721314502ae5cd8cf0fcea462801eb6eb2a1477c7b7  surface-embed-pr54314/fixes/2-focus-return-to-host.patch
 d18160c3a2fbf947ccd1ae7f148caba315d9968713fcde842fc7d3aa123303cf  surface-embed-pr54314/fixes/3-guest-lifetime-on-embedder-reload.patch
 48c896a46888e3fabde52aaaad6b97c22f39c16d0e5fdc010a121c60ca651da5  surface-embed-pr54314/fixes/4-select-outline-layer/4-select-outline-layer.patch
-4a348bde7701deebb2c2d1d6d6d225c41a104ed91196d55478d57cba10d7aee1  surface-embed-pr54314/fixes/4-select-outline-layer/README.md
+04d0cf9d06f8c9ab79238ef326b2c8803e4296a725d0d822b1716cf6074be6bf  surface-embed-pr54314/fixes/4-select-outline-layer/README.md
 866600333aa27308643708b75d8da911fc9ec2db22792c81962c6d40960dc0cb  surface-embed-pr54314/fixes/4-select-outline-layer/electron/patches/chromium/.patches.addition
 171169668f8471152e76b6ac67281e12b8ad5cddf642d3aad5cb2e434f53f2c2  surface-embed-pr54314/fixes/4-select-outline-layer/electron/patches/chromium/feat_overlay_persistent_outline.patch
 76b16d346182a1812105e44c40e2a4323e1384815d56ef6f3e38d6a7e77973a2  surface-embed-pr54314/fixes/4-select-outline-layer/erfana-glue/selectOutline.sketch.ts
