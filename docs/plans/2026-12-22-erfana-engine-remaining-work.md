@@ -84,14 +84,15 @@ Linux only:
 ### 2. Full screen only after a click
 - **Problem:** Electron 46 blocks a site's full-screen button unless Erfana also lets pages go full screen with no click. Erfana allows that today, and the owner accepted it for now.
 - **Where:** engine issue #1. No patch exists yet.
+- **Check together with this patch:** on Linux, the Escape key at random does not leave full screen (6 of 30 test runs on our build, 0 of 32 on official Electron). The cause is not proven (engine issue #26).
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
 ### 3. Find the cause of the "race20" failure
 - **Problem:** this repeated test logged `Check failed: !errors.` in all 12 runs that finished.
 - **Cause:** a stock Electron helper, `NetworkHintsHandlerImpl`, kept a direct pointer to the browser context (the data of a session). When the app exits, the context can be deleted before the helper. The touch fix is not the cause: a small app with two `<webview>` pages and no touch emulation failed in the same way.
 - **Fix:** `series/electron/erfana-fix-10-network-hints-browser-context.diff`. The pointer now empties itself when the context is deleted.
-- **Proof (Linux, 2026-12-23):** the small app failed in 4 of 8 runs before the fix and in 0 of 24 runs after it. The unchanged `race20.sh` had 0 failed runs of 20.
-- **Limit:** the test exists only on the Linux machine, so no test in the repo catches this bug if it comes back.
+- **Proof (Linux, 2026-12-23):** with simulated mouse clicks, the small app failed in 4 of 8 runs before the fix and in 0 of 24 runs after it. Without clicks it did not fail. The unchanged `race20.sh` had 0 failed runs of 20.
+- **Limit:** the test and the small app exist only on the Linux machine, so no test in the repo catches this bug if it comes back.
 
 ### 4. Finish the engine tests
 
