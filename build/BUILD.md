@@ -176,7 +176,57 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 
 **How G1 runs, and why.** The spec run gets `CI=1` on all three platforms, so Electron's own CI skip rules apply (for example specs guarded by `hasCapturableScreen()`); without it a spec can run on a host it was never meant for and fail for reasons unrelated to our build. On Linux the run is wrapped in `env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`: this keeps Electron off the live desktop (a run from a GNOME Wayland session drew on the real desktop instead of Xvfb; unsetting `WAYLAND_DISPLAY` alone is not enough, because with `XDG_SESSION_TYPE=wayland` Chromium still finds the default `wayland-0` socket – check that `test.log` has no `--ozone-platform=wayland` line), and the screen matches Electron CI (`pipeline-segment-electron-test.yml`) – Fedora's `xvfb-run` otherwise starts a 640x480x24 screen. The G1 summary parser has a self-test: `bash build/tests/run.sh` (it also checks the PowerShell copy when `pwsh` is installed).
 
-**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutline*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build: after `e sync`, apply `series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch` in `src` with `git apply`, set `out/Testing/args.gn` to `import("//electron/build/args/testing.gn")`, build `electron content_browsertests content_unittests blink_unittests` with `e d autoninja -C out/Testing`, and run each binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
+**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutline*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build. These commands make one on macOS or Linux, from a fresh clone in a folder with no `node_modules` in any parent. First do § 3 for your machine.
+
+**Step 1 – get the source and apply the series.** This makes no Release build, signs nothing and uploads nothing. On macOS, use `build/build-macos.sh` in the second line.
+
+```bash
+git clone https://github.com/qodeca/erfana-engine.git <clone folder> && cd <clone folder>
+SCRIPT=build/build-linux.sh
+REPO=$PWD
+ROOT=$REPO/.local/build
+for step in preflight tools checkout init sync; do
+  "$SCRIPT" --ref v46.0.0-beta.7 --rev 0 --root "$ROOT" --no-upload --only "$step" || break
+done
+```
+
+Go on only when each of the five steps ends with a `DONE` line. If a step says `FAILED`, repair the cause and run the loop again. On Ubuntu, now install the build packages (§ 3 Linux x64: `install-build-deps.sh`, needs an administrator).
+
+**Step 2 – prepare**, in the same terminal. In a new terminal, set `REPO` and `ROOT` again first.
+
+```bash
+export GIT_CONFIG_GLOBAL=$ROOT/gitconfig-build
+cd "$ROOT/electron/src" &&
+git apply "$REPO/series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch" &&
+mkdir -p out/Testing &&
+echo 'import("//electron/build/args/testing.gn")' > out/Testing/args.gn
+```
+
+On macOS only, also use the SDK that Electron pins (`sync` downloaded it), and allow more open files:
+
+```bash
+SDK=$(basename "$ROOT"/build-tools/third_party/SDKs/MacOSX*.sdk)
+cd "$ROOT/electron/src" &&
+test -f out/Testing/args.gn &&
+mkdir -p out/Testing/xcode_links/electron &&
+ln -sfn "$ROOT/build-tools/third_party/SDKs/$SDK" "out/Testing/xcode_links/electron/$SDK" &&
+echo "mac_sdk_path = \"//out/Testing/xcode_links/electron/$SDK\"" >> out/Testing/args.gn
+ulimit -n 10000
+```
+
+**Step 3 – build.** Go on only when step 2 showed no error.
+
+```bash
+cd "$ROOT/electron/src" &&
+test -f out/Testing/args.gn &&
+node "$ROOT/build-tools/src/e" d gn gen out/Testing &&
+node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content_browsertests content_unittests blink_unittests
+```
+
+- `-j 10` limits the parallel jobs for a machine with about 32 GB of memory; with more memory, leave it out. `ERFANA_BUILD_JOBS` works only in the build scripts, not here.
+- To build again after a stop, run only the last command. `git apply` fails when the patch is already in.
+
+`e` elsewhere in this guide means `node <root>/build-tools/src/e`. Run each test binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
 
 ### Showing that a new spec can fail
 
@@ -221,11 +271,13 @@ The run counts when each test fails on its own check, not at start-up. The spec 
 ## 6. Run it
 
 ```bash
-git clone https://github.com/qodeca/erfana-engine.git <clone folder>     # no node_modules in any parent
+# no node_modules in any parent of the clone folder
+git clone https://github.com/qodeca/erfana-engine.git <clone folder>
 cd <clone folder>
 # ERFANA_MINISIGN_KEY defaults to .local/keys/erfana-electron-<platform>.key; set it only if the key is elsewhere
 # ERFANA_BUILD_JOBS limits parallel compile jobs (macOS/Linux), e.g. 14 on a 32 GB machine; unset = build-tools default
-build/build-macos.sh --ref v46.0.0-beta.5 --rev 1          # or build/build-linux.sh
+# on Linux: build/build-linux.sh
+build/build-macos.sh --ref v46.0.0-beta.5 --rev 1
 ```
 
 ```powershell
