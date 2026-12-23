@@ -308,7 +308,7 @@ The first two were added on 2026-12-21, after the updates above.
 | 1 | `chromium/surface_embed_size_the_child_to_the_untransformed_embed_box.patch` | Gives the embedded page the right size when the host page is scaled |
 | 2 | `chromium/surface_embed_return_focus_to_the_parent_when_the_embed_element_blurs.patch` | Gives keyboard focus back to the host page |
 | 3 | `electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff` | Destroys the guests when the host page reloads |
-| 4 | `chromium/feat_overlay_persistent_outline.patch` | Adds the Select outline (`Overlay.setPersistentOutline`). It asks Chromium to keep the paint position of each outlined element (through `LinkHighlight`, as for the tap highlight), so the outline of an ordinary element scrolls and is cut off with it |
+| 4 | `chromium/feat_overlay_persistent_outline.patch` | Adds the Select outline (`Overlay.setPersistentOutline`). It asks Chromium to keep the paint position of each outlined element (through `LinkHighlight`, as for the tap highlight), so the outline of an ordinary element scrolls and is cut off with it. **Scroll tests (macOS arm64, Testing build, 2026-12-23):** without that part all 3 fail with no crash, two of them on the drawn position (the outline stays at `18,298 104x54`; expected for example `18,48 104x54` after a scroll); with it all 16 outline tests pass |
 | 5 | `chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch` | Keeps touch emulation inside the embedded page |
 | 6 | `electron/erfana-fix-6-webview-fullscreen-mirror.diff` | Makes the `<webview>` element fullscreen with its guest |
 | 7 | `electron/erfana-fix-7-fullscreen-resync-after-transition.diff` | See above |
