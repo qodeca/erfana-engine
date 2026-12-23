@@ -185,4 +185,8 @@ Every change below is in all copies: `5-touch-emulation-scope.chromium-155.patch
 
 **What `race20.sh` checks.** Each run must end with exit code 0, log no line that matches `(DCHECK|Check) failed`, and have the right input in every step: touch in a page in phone or tablet mode, mouse everywhere else. It stops at the first bad run. It refuses a build without DCHECKs.
 
-**Does the older timing race in `scrollable_area.cc` still exist? Not known for macOS.** The code is still there: `SetScrollbarsHiddenIfOverlay()`, now line 904 (line 916 on 155). The check fails only when `BlinkControlsOverlayVisibility()` is false. Only the macOS scrollbar theme returns false (`scrollbar_theme_mac.h:53`), so, from the code, this check cannot fail on Linux or Windows. The 20 Linux runs show no such line, but they do not answer the question. It needs 20 runs on a macOS Testing build. `race20.sh` stops at the first failure, so start it 20 times with 1 run to count them.
+**Does the older timing race in `scrollable_area.cc` still exist? Not seen in 20 macOS runs.** The check is still in the code: `SetScrollbarsHiddenIfOverlay()`, now line 904 (line 916 on 155). It fails only when `BlinkControlsOverlayVisibility()` is false. Only the macOS scrollbar theme returns false (`scrollbar_theme_mac.h:53`), so, from the code, it cannot fail on Linux or Windows, and only macOS runs count.
+
+- **Result (macOS arm64, 2026-12-23):** 20 starts of `race20.sh` with 1 run each: 0 failures, 0 lines that match `(DCHECK|Check) failed`. Testing build of v46.0.0-beta.7 with fixes 10 to 14. Electron ran through a small wrapper that only adds `-ApplePersistenceIgnoreState YES`, so that macOS does not ask to reopen windows.
+- **Before:** 2 of 5 runs failed on Chromium 155 with the same delay (§ 9.3).
+- **Limit:** this does not prove that the race is gone. No build that shows the race was run next to it, so it is not known if the script can still show it, or what change removed it.

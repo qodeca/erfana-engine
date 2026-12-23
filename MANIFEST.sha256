@@ -514,7 +514,7 @@ c7de113c10d4833aa4f67efcd71f0e1a6f1f80afb0ebf45b14b11b97970f8609  surface-embed-
 e0a614ef85bd1d24df95e8a19d41c5be9d1c8ebe9c6c48aeceb6b661914b9c05  surface-embed-pr54314/fixes/4-select-outline-layer/src/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline.js
 7c4a38c1c19ed2b24fd5d3640ef4b58b214790a8495082023564f02e3b935748  surface-embed-pr54314/fixes/5-touch-emulation-scope/5-touch-emulation-scope.chromium-155.patch
 0ab41143573c16e26c5aeeb6a3cd97f77b7ce5b962d235218d8c70776b530b73  surface-embed-pr54314/fixes/5-touch-emulation-scope/5-touch-emulation-scope.patch
-7fad4142afb337af9f7948f1172c8ff430e52dc020e4d3f4728964f3c6d6e72e  surface-embed-pr54314/fixes/5-touch-emulation-scope/README.md
+ff73cba448d4408faccce4c3cb05d0ce2d7fb0796b1fd078ba3e1a2e502e7f1d  surface-embed-pr54314/fixes/5-touch-emulation-scope/README.md
 8b79404f58bf014ebea9e74bac5fa92d1767c0874910c22c65308494fe37cda5  surface-embed-pr54314/fixes/5-touch-emulation-scope/electron/patches/chromium/.patches.addition
 0315cff04afd7a427e1f90db13a139f74388b3a18cd90dcddf5a3992f5673ed6  surface-embed-pr54314/fixes/5-touch-emulation-scope/electron/patches/chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch
 64c4c3c7002c2a2718f1544c4a213b170312f259c76481eb1a267c852a04a398  surface-embed-pr54314/fixes/5-touch-emulation-scope/orig/content/browser/devtools/protocol/emulation_handler.cc
