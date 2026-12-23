@@ -16,11 +16,13 @@ die() { echo "race20: ERROR: $*" >&2; exit 1; }
 [ $# -ge 1 ] || die "usage: race20.sh <Electron binary> [runs] [output folder]"
 BIN=$1; RUNS=${2:-20}; OUT=${3:-$ROOT/.local/race20}
 [ -x "$BIN" ] || die "no such program: $BIN"
-case $RUNS in ''|0|*[!0-9]*) die "runs must be a number above 0: $RUNS" ;; esac
+case $RUNS in ''|*[!0-9]*) die "runs must be a number above 0: $RUNS" ;; esac
+[ "$RUNS" -ge 1 ] || die "runs must be a number above 0: $RUNS"
 command -v node >/dev/null || die "node is not installed"
 
 # args.gn sits in the build's out folder; on macOS that is some levels above the binary.
 DIR=$(cd "$(dirname "$BIN")" && pwd); ARGS=
+BIN=$DIR/$(basename "$BIN")   # a bare name would run another program from PATH
 while [ "$DIR" != / ]; do
   [ -f "$DIR/args.gn" ] && { ARGS=$DIR/args.gn; break; }
   DIR=$(dirname "$DIR")
@@ -28,6 +30,7 @@ done
 [ -n "$ARGS" ] || die "no args.gn above $BIN, so nothing shows that DCHECKs are on"
 grep -qE '^[[:space:]]*(import\("//electron/build/args/testing\.gn"\)|dcheck_always_on *= *true)' "$ARGS" ||
   die "$ARGS is not a build with DCHECKs"
+grep -qE '^[[:space:]]*dcheck_always_on *= *false' "$ARGS" && die "$ARGS turns DCHECKs off"
 
 # Reads every step from the result file itself, so a change in the probe's own verdict cannot hide a wrong tap.
 check_taps() {

@@ -169,7 +169,7 @@ Every change below is in all copies: `5-touch-emulation-scope.chromium-155.patch
 |---|---|
 | The check that fails | `CHECK(!errors)`, `base/allocator/partition_alloc_support.cc:792`, at app exit |
 | The object | `electron::ElectronBrowserContext`, the data of a session |
-| The line that frees it | `map.clear()` in `ElectronBrowserContext::DestroyAllContexts()`, `shell/browser/electron_browser_context.cc:381`, called from `ElectronBrowserMainParts::PostMainMessageLoopRun()`, `electron_browser_main_parts.cc:735` |
+| The line that frees it | In `ElectronBrowserContext::DestroyAllContexts()`, `shell/browser/electron_browser_context.cc`: `std::erase_if(map, …)` at line 378 for the sessions with a partition (the two `<webview>` pages of the probe), and `map.clear()` at line 381 for the default session (the host page). The logs show both. Called from `ElectronBrowserMainParts::PostMainMessageLoopRun()`, `electron_browser_main_parts.cc:735` |
 | The line that still points at it | The member `raw_ptr<content::BrowserContext> browser_context_` of `NetworkHintsHandlerImpl`, `shell/browser/network_hints_handler_impl.h:35` before the repair |
 
 `NetworkHintsHandlerImpl::Create()` gives the handler to its mojo pipe (`MakeSelfOwnedReceiver`), so the handler goes away only when the UI thread handles the closing of the pipe. At app exit the message loop can end before that. The handler then outlives the session. A build with `enable_backup_ref_ptr_instance_tracer = true` named this member in every report. The code is stock Electron. A small app with two `<webview>` pages, mouse clicks and no touch emulation failed in the same way (4 of 8 runs), so touch emulation is not needed.

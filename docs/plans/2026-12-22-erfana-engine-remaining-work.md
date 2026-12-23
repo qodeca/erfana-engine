@@ -98,7 +98,7 @@ Linux only:
 - **Cause:** a stock Electron helper, `NetworkHintsHandlerImpl`, kept a direct pointer to the browser context (the data of a session). When the app exits, the context can be deleted before the helper. The touch fix is not the cause: a small app with two `<webview>` pages and no touch emulation failed in the same way.
 - **Fix:** `series/electron/erfana-fix-10-network-hints-browser-context.diff`. The pointer now empties itself when the context is deleted.
 - **Proof (Linux, 2026-12-23):** with simulated mouse clicks, the small app failed in 4 of 8 runs before the fix and in 0 of 24 runs after it. Without clicks it did not fail. The unchanged `race20.sh` had 0 failed runs of 20.
-- **Test in the repo:** `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh`. It stops in its first run on a Testing build without fix 10. You start it by hand; it is not part of a build check. The full cause is in the README of the touch fix, § 9.6.
+- **Test in the repo:** `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh`. On a Testing build without fix 10 it stopped in its first run; the failure depends on timing, so it can need more runs. You start it by hand; it is not part of a build check. The full cause is in the README of the touch fix, § 9.6.
 
 ### 4. Finish the engine tests
 
