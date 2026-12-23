@@ -122,10 +122,10 @@ index c49dc853ec..bc25c3c575 100644
    bool native_fullscreen_ = false;
  
 diff --git a/spec/webview.spec.ts b/spec/webview.spec.ts
-index 499d27a460..d8a8d9526b 100644
+index 499d27a460..5cac7ca134 100644
 --- a/spec/webview.spec.ts
 +++ b/spec/webview.spec.ts
-@@ -715,6 +715,71 @@ describe('<webview> tag', () => {
+@@ -715,6 +715,73 @@ describe('<webview> tag', () => {
        await close;
      });
  
@@ -156,6 +156,7 @@ index 499d27a460..d8a8d9526b 100644
 +        await setTimeout(1000);
 +        expect(entered).toBe(0);
 +        expect(w.isFullScreen()).toBe(false);
++        expect(await w.webContents.executeJavaScript('document.fullscreenElement === null')).toBe(true);
 +
 +        // The refusal is for that one request: the embedder page itself can go fullscreen, and then the guest again.
 +        await w.webContents.executeJavaScript('document.body.requestFullscreen().then(() => {})', true);
@@ -191,6 +192,7 @@ index 499d27a460..d8a8d9526b 100644
 +        await setTimeout(1000);
 +        expect(entered).toBe(0);
 +        expect(w.isFullScreen()).toBe(false);
++        expect(await w.webContents.executeJavaScript('document.fullscreenElement === null')).toBe(true);
 +      });
 +    });
 +
