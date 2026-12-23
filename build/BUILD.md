@@ -232,7 +232,7 @@ node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content
 
 ```bash
 cd "$ROOT/electron/src" &&
-node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing content_shell image_diff minidump_stackwalk
+node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing content_shell image_diff minidump_stackwalk   # on Linux, add: dump_syms
 ```
 
 On Linux, the runner starts Xvfb itself and needs the program `xdpyinfo` for that (§ 3: package `xdpyinfo` on Fedora, `x11-utils` on Ubuntu). It brings its own web server, so `httpd` is not needed.
@@ -248,7 +248,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Testing --no-show-results -
   inspector-protocol/overlay/overlay-persistent-outline.js
 ```
 
-It must say `All 10 tests ran as expected`. Checked on macOS arm64 and on Linux x64 (Fedora 45) on 2026-12-23.
+It must say `All 10 tests ran as expected`. Checked on macOS arm64 and on Linux x64 (Fedora 45) on 2026-12-23. On Linux, `xdpyinfo` came from the unpacked Fedora package; the install command in § 3 was not run.
 
 ### Showing that a new spec can fail
 
