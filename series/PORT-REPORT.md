@@ -330,7 +330,7 @@ The first two were added on 2026-12-21, after the updates above.
 | 1 | `spec/erfana-surface-embed-fixes.spec.ts`: "lays out a scaled `<webview>` guest at the untransformed element size" | 1 | 0 |
 | 2 | Same file: "returns focus to the embedder when script moves focus off the `<webview>`" | 1 | 0 |
 | 3 | `spec/webview.spec.ts`, group "guest lifetime" | 2 | 0 |
-| 4 | `InspectorPersistentOutlineTest.*` (13) and `InspectorPersistentOutlineScrollTest.*` (3) in `blink_unittests`; `spec/erfana-surface-embed-fixes.spec.ts`: "tracks persistent outlines through Overlay.setPersistentOutline without touching the page" | 17 | 0 |
+| 4 | `InspectorPersistentOutlineTest.*` (13) and `InspectorPersistentOutlineScrollTest.*` (3) in `blink_unittests`; `spec/erfana-surface-embed-fixes.spec.ts`: "tracks persistent outlines through Overlay.setPersistentOutline without touching the page". The scroll tests as changed in `6ca58fa` ran again on Linux, 5 times each way: without the paint position part all 3 fail with no crash, two of them on the drawn position (`18,298 104x54`); with it all 16 gtests pass | 17 | 0 |
 | 5 | `SurfaceEmbedConnectorImplBrowserTest.TouchEmulationFromMouseStaysInChild` in `content_browsertests`; `spec/erfana-surface-embed-fixes.spec.ts`: "keeps touch emulation of a `<webview>` guest out of the embedder"; Chromium's own `TouchEmulatorTest.*` (17) in `content_unittests` as a guard | 19 | 0 |
 | 6 | `spec/webview.spec.ts`: "should make parent frame element fullscreen too" (Electron's own test) | 1 | 0 |
 | 7 | None on Linux. The fix is inside `#if BUILDFLAG(IS_MAC)`, so it is not in a Linux or Windows build. No test in this repo covers it; it needs a full screen exit during the macOS animation | 0 | – |
@@ -339,7 +339,7 @@ The first two were added on 2026-12-21, after the updates above.
 | 11 | `spec/erfana-fullscreen-activation.spec.ts`. The click test fails without the fix with "rejected: not granted" (release build, and Testing build without fixes 10 and 11); the test without a click is a guard. Since fix 14 the click test also needs the active window | 2 | 0 |
 | 12 | No test of its own. The fix corrects a `DCHECK`, so the group "requestFullscreen from webview" in `spec/webview.spec.ts` covers it, but only on a Testing build: 5 of 5 group runs pass there | 0 | – |
 | 13 | `spec/webview.spec.ts`, group "when the mirror request is late" | 2 | 0 (30 of 30 runs) |
-| 14 | `spec/erfana-fullscreen-activation.spec.ts`: "refuses full screen after a click when the user went to another window" and "stays out of full screen when the app allows it after the user went to another window" fail without the fix; the same steps in one window are two guards | 4 | 0 |
+| 14 | `spec/erfana-fullscreen-activation.spec.ts`: "refuses full screen after a click when the user went to another window" and "stays out of full screen when the app allows it after the user went to another window" fail without the fix; the same steps in one window are two guards. The probe `research/fullscreen-activation --rules` also gives 6 of 6 expected results on Linux, 1 run each on a release and a Testing build | 4 | 0 |
 | No number: `erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` | The patch extends Chromium's web test `http/tests/inspector-protocol/emulation/emulation-oopifs.js`. It was not run on Linux: web tests need `content_shell`, which our builds do not make | 1, not run | – |
 
 **Port check.** `tools/port-check.sh v46.0.0-beta.7` (Chromium 160.0.8195.45, 2026-12-23): PASS. All five Chromium patches apply.
