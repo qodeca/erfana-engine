@@ -261,7 +261,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
 | 10 | Source tag (PLAN E8) | publish, before the release is made | The patched Electron commit gets the release tag `v<version>-erfana.<n>` in the build checkout, and its tree must equal `BUILD-INFO`'s `electron_patched_tree`. With `ERFANA_SOURCE_GIT` set (the source fork), the tag is pushed there; when another platform pushed it first, its tree is checked instead (same tree, other commit is accepted). Without it the tag is only made and checked locally. The scripts have no default; the planned fork is `qodeca/electron` ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6) |
-| 11 | Crash files of this build | macOS, Linux: package. Windows: start of the run; symbols; publish, before the source tag | **macOS, Linux:** `symbols.zip` has no symbols with the module id of the built engine binary (a reused root also holds symbols of older builds). The BUILD-INFO hash is recorded after this step, so publish refuses a build whose crash files were not kept. **Windows:** `-SymbolsDir` is inside the build root (or holds it). Symbols: a program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `zip-symbols.py` left a file out. Publish: the kept crash files are missing, damaged, or of another build than the Electron zip |
+| 11 | Crash files of this build | macOS, Linux: package. Windows: start of the run; symbols; publish, before the source tag | **macOS, Linux:** `symbols.zip` has no symbols with the module id of the built engine binary (a reused root also holds symbols of older builds). The BUILD-INFO hash is recorded after this step, so publish refuses a build whose crash files were not kept. **Windows:** `-SymbolsDir` is inside the build root (or holds it). Symbols: a program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`, or that file is empty; `zip-symbols.py` left a file out. Publish: the kept crash files are missing, damaged, or of another build than the Electron zip |
 
 `ERFANA_ALLOW_DIRTY_SOURCE=1` skips guard 1's clean-and-pushed check of this repository. It is only for testing the scripts; a build for release never sets it.
 
@@ -296,7 +296,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 
 A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. They cannot be made again later: a new build has other IDs. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only.
 
-**Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder. Packs that the Mac made before 2026-12-23 end in `-darwin-arm64`: rename them by hand.
+**Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder. Packs that the Mac made before this change of name end in `-darwin-arm64`: rename them by hand.
 
 - The folder is outside the build root, so a new build or a drop of the root does not delete it. Only the Windows script checks this: on macOS and Linux, do not set a folder inside the build root. Git ignores it: `git clean -x` or deleting the clone deletes the crash files too. Before you delete a clone, copy the folder to a safe place: without it nobody can read the crash reports of the builds that users have.
 - An older pack of the same tag is never deleted: it gets the ending `.old-<time>`. Delete it by hand only when you are sure that it is not the pack of the published build. If in doubt, keep both.
@@ -315,12 +315,12 @@ The `package` step packs the files with Electron's `script/zip-symbols.py`.
 | `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
 | `BUILD-INFO-<platform>.json` | Which build the files belong to |
 
-**Read a report** (from the root of the clone; the reader takes the unpacked folder). For a report from a user, first copy the folder with the crash files and the report to the virtual machine, and set `C` to the copied folder. Always rename the report to `report.dmp`: do not type a file name that the sender chose.
+**Read a report** (from the root of the clone; the reader takes the unpacked folder). For a report from a user, first copy the folder with the crash files and the report to the virtual machine, and set `C` to the copied folder. Put the report in the folder `C`. Always rename it to `report.dmp`: do not type a file name that the sender chose.
 
 ```bash
 C=.local/crash-files/<tag>-<key platform>
 unzip -q "$C/symbols.zip" 'breakpad_symbols/*' -d "$C"
-"$C/minidump_stackwalk" report.dmp "$C/breakpad_symbols" 2>/dev/null | less
+"$C/minidump_stackwalk" "$C/report.dmp" "$C/breakpad_symbols" 2>/dev/null | less
 ```
 
 Look for `Thread <n> (crashed)`: its line ` 0` names the function, the source file and the line. Names are missing when the files are of another build: compare the tag with the version of the app that crashed.

@@ -327,7 +327,10 @@ if command -v pwsh >/dev/null; then
     $rows = @(Get-ShippedSymbols (J "sym/good.zip") $bin)
     Is "11 crash files: each shipped file with its PDB and ID" (($rows | ForEach-Object { "$($_.file)=$($_.pdb)/$($_.id)" }) -join " ") "electron.exe=electron.exe.pdb/000000000000000000000000000000011 helper.dll=helper.dll.pdb/000000000000000000000000000000021 d3dcompiler_47.dll=/"
     Refuses "11 crash files: PDB of another build" "belongs to another build" { $null = Get-ShippedSymbols (J "sym/stale.zip") $bin }
-    Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in" { $null = Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
+    Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in $Out" { $null = Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
+    [IO.File]::WriteAllBytes((Join-Path $Out "gone.dll.pdb"), [byte[]]@())
+    Refuses "11 crash files: PDB empty" "$(Join-Path $Out "gone.dll.pdb") is not a PDB file" { $null = Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
+    Remove-Item (Join-Path $Out "gone.dll.pdb")
     Refuses "11 crash files: program file without a PDB name" "names no PDB" { Get-ShippedSymbols (J "sym/noid.zip") $bin }
     Is "11 crash files: a file that is not a PDB has no ID" (Get-PdbGuid (J "sym/notapdb.pdb")) ""
     Refuses "11 crash files: release not packaged" "run -From package" { Get-ShippedSymbols (J "sym/none.zip") $bin }
@@ -386,8 +389,11 @@ if command -v pwsh >/dev/null; then
       $script:Rev = "0"; $packAll = ${function:Run}
       function Run([string]$n, [string]$exe, [string[]]$argv, [string]$cwd) { Remove-Item (Join-Path $argv[-1] "helper.dll.pdb"); & $packAll $n $exe $argv $cwd }
       Refuses "11 crash files: the packer leaves a PDB out" "left helper.dll.pdb out of pdb.zip" { Step-Symbols }
-      Remove-Item -Recurse -Force (Join-Path $Out "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011")
-      Refuses "11 crash files: only an old Breakpad file" "no Breakpad file for this electron.exe" { Step-Symbols }
+      ${function:Run} = $packAll; $symDir = Join-Path $Out "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011"
+      [IO.File]::WriteAllBytes((Join-Path $symDir "electron.exe.sym"), [byte[]]@())
+      Refuses "11 crash files: the Breakpad file is empty" "electron.exe.sym in $Out is empty" { Step-Symbols }
+      Remove-Item -Recurse -Force $symDir
+      Refuses "11 crash files: only an old Breakpad file" "electron.exe.sym is not in $Out" { Step-Symbols }
     } else { "skip ps1 11 the whole step (build-windows.ps1 only runs on Windows)" }
     "PSFAILS=$script:fails"
   ' > "$W/ps.out" 2>&1
