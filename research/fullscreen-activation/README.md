@@ -33,4 +33,6 @@ Six cases with their expected values in `main.js`; the exit code is 1 when a res
 | Fixes 10 to 14 | 6 of 6 as expected (`out/rules-patched-46.0.0-beta.7-macos-arm64.json`) |
 | Without fixes 13 and 14 | The 2 cases where the second window is active go full screen, so they are wrong; the other 4 are as expected |
 
-**Limits:** the clicks and key presses are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows and Linux were not measured with this probe.
+On Linux x64 (2026-12-23), fixes 10 to 14 give the same 6 results, 1 run each on a release build and on a Testing build, under Xvfb (`out/rules-patched-46.0.0-beta.7-linux-x64.json`, release build). The finished build was not measured yet.
+
+**Limits:** the clicks and key presses are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows was not measured with this probe, and Linux only with `--rules`.
