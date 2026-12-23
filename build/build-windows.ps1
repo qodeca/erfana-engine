@@ -2,7 +2,8 @@
 #   pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1        (see BUILD.md)
 #   pwsh -File build\build-windows.ps1 -Drop <old build root>            (delete a stale root and exit)
 # Toolchain: Electron's packaged Windows toolchain by default (as stock Electron); -UseLocalVs uses the installed VS 2026.
-# Same steps as build/lib/common.sh (macOS/Linux); keep the two in step.
+# Same steps as build/lib/common.sh (macOS/Linux); keep the two in step. One difference: `symbols` is a step here, so that
+# -Only symbols can pack a build that is packaged already; macOS and Linux keep the crash files inside `package`.
 # Needs PowerShell 7 (pwsh): Windows PowerShell 5.1 turns native stderr into errors.
 #Requires -Version 7.2
 param(
@@ -12,8 +13,12 @@ param(
   # Never the drive root, a subst drive or a junction; no node_modules in any parent.
   [string]$Root = $(if ($env:ERFANA_BUILD_ROOT) { $env:ERFANA_BUILD_ROOT } else { 'C:\b' }),
   [string]$Version = '',
-  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish')][string]$From = '',
-  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish')][string]$Only = '',
+  # Where the symbols step keeps the crash files, one folder per release tag and platform. Default:
+  # .local\crash-files of this clone. Outside the build root, so that -CleanOut, -Drop or a deleted root
+  # cannot take them (BUILD.md § 8).
+  [string]$SymbolsDir = '',
+  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish')][string]$From = '',
+  [ValidateSet('', 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish')][string]$Only = '',
   [switch]$SkipTests,
   [switch]$SkipG3,
   [switch]$NoUpload,
@@ -31,11 +36,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (-not $SymbolsDir) { $SymbolsDir = Join-Path $Repo '.local\crash-files' }
+# .NET and PowerShell can have different current folders: make a relative path absolute once, here.
+$SymbolsDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SymbolsDir)
 $BuildToolsRepo = 'https://github.com/electron/build-tools.git'
 $BuildToolsCommit = 'ed66b88160bda3f2297af1fbb610e505ee144e76'
 $ElectronGit = 'https://github.com/electron/electron.git'
 $GhRepo = 'qodeca/erfana-engine'
-$Steps = 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'test', 'publish'
+$Steps = 'preflight', 'tools', 'checkout', 'init', 'sync', 'build', 'package', 'symbols', 'test', 'publish'
 $MinFreeGB = 200
 $Plat = 'win32'; $Arch = 'x64'; $ZipOs = 'win'
 $KeyPlat = 'windows-x64'   # names build\keys\<KeyPlat>.pub, the default key path and SHASUMS256-<KeyPlat>.txt
@@ -147,7 +155,7 @@ function Find-NodeModulesAncestor([string]$dir) {
 function Electron-Version { if ($script:Version) { return $script:Version }; $f = "$State\version"; if (Test-Path $f) { return (Get-Content $f -Raw).Trim() }; return $null }
 function Tag-Name { "v$(Electron-Version)-erfana.$Rev" }
 function Stage-Dir { Join-Path $Root "release\$(Tag-Name)" }
-function Sha256([string]$f) { (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLower() }
+function Sha256([string]$f) { (Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower() }
 
 # The root must be a short, real folder (see "Long paths" above). Runs in preflight and, when a run skips
 # preflight (-From/-Only), before its first step.
@@ -562,6 +570,163 @@ function Step-Package {
   Log "package OK: $st"
 }
 
+# --- symbols: keep the crash files (PDBs and the Breakpad file) of the shipped program files (BUILD.md § 8) ---
+
+# The PDB name and ID that a program file asks for (its CodeView debug entry), or $null when it has none.
+function Get-ImageDebugId([string]$file) {
+  $fs = [IO.File]::OpenRead($file)
+  try {
+    $pe = [Reflection.PortableExecutable.PEReader]::new($fs)
+    foreach ($d in $pe.ReadDebugDirectory()) {
+      if ($d.Type -ne [Reflection.PortableExecutable.DebugDirectoryEntryType]::CodeView) { continue }
+      $cv = $pe.ReadCodeViewDebugDirectoryData($d)
+      return [pscustomobject]@{ Pdb = ($cv.Path -split '[\\/]')[-1]; Guid = $cv.Guid.ToString('N').ToUpper(); Age = $cv.Age }
+    }
+  } finally { $fs.Dispose() }
+  return $null
+}
+# The ID inside a PDB: a PDB is an MSF container (LLVM docs, PDB/MsfFile), and its stream 1 starts with version,
+# signature, age and the GUID. Read directly: the Windows SDK's symbol tools are not a build requirement, and the
+# tests need no toolchain this way (Chromium's llvm-pdbutil would need one).
+function Get-PdbGuid([string]$file) {
+  $fs = [IO.File]::OpenRead($file); $br = [IO.BinaryReader]::new($fs)
+  try {
+    $magic = [Text.Encoding]::ASCII.GetString($br.ReadBytes(32))
+    if (-not $magic.StartsWith('Microsoft C/C++ MSF 7.00')) { return $null }
+    $size = [long]$br.ReadUInt32(); $null = $br.ReadBytes(8); $dirBytes = [long]$br.ReadUInt32(); $null = $br.ReadUInt32(); $map = [long]$br.ReadUInt32()
+    $fs.Position = $map * $size
+    $dirBlocks = @(for ($i = 0; $i -lt [Math]::Ceiling($dirBytes / $size); $i++) { [long]$br.ReadUInt32() })
+    $dir = [IO.MemoryStream]::new()
+    foreach ($b in $dirBlocks) { $fs.Position = $b * $size; $buf = $br.ReadBytes([int]$size); $dir.Write($buf, 0, $buf.Length) }
+    $dir.Position = 0; $dr = [IO.BinaryReader]::new($dir)
+    $streams = $dr.ReadUInt32(); $len0 = [long]$dr.ReadUInt32()
+    if ($len0 -eq [uint32]::MaxValue) { $len0 = 0 }
+    $dir.Position = 4 + 4 * [long]$streams + 4 * [Math]::Ceiling($len0 / $size)   # first block of stream 1
+    $fs.Position = [long]$dr.ReadUInt32() * $size + 12
+    return ([guid]::new($br.ReadBytes(16))).ToString('N').ToUpper()
+  } finally { $br.Dispose() }
+}
+# The real folder of a path that may not exist yet: its nearest existing parent with links and junctions resolved.
+function Get-RealFolder([string]$path) {
+  $rest = ''; $p = [IO.Path]::GetFullPath($path)
+  while (-not (Test-Path -LiteralPath $p)) { $up = Split-Path $p -Parent; if (-not $up) { return $path }; $rest = Join-Path (Split-Path $p -Leaf) $rest; $p = $up }
+  if ($IsWindows) { $real = [ErfanaBuild.RealPath]::Get($p); if ($real) { $p = $real } }
+  if ($rest) { return (Join-Path $p $rest) }
+  return $p
+}
+# A pack must survive the build root, so it may not lie inside it (or hold it). <clone>\.local\build can be a
+# junction to the root (BUILD.md § 3), so real folders are compared.
+function Assert-SymbolsDir {
+  $d = (Get-RealFolder $SymbolsDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  $b = (Get-RealFolder $Root).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  if ($d.StartsWith($b, 'OrdinalIgnoreCase') -or $b.StartsWith($d, 'OrdinalIgnoreCase')) { Die "-SymbolsDir $SymbolsDir and the build root $Root must be separate folders: the crash files must outlive the build" }
+}
+# Every .exe and .dll of the release's Electron zip with its crash file. Stops when one that we build has no crash
+# file, or one of another build: such a pack cannot read a crash report.
+function Get-ShippedSymbols([string]$zip, [string]$tmp) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  if (-not (Test-Path $zip)) { Die "no $zip - run -From package" }
+  $notOurs = 'd3dcompiler_47.dll'   # Microsoft's, copied from the Windows SDK: its PDB is only on Microsoft's symbol server
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    foreach ($e in @($z.Entries | Where-Object { $_.Name -match '\.(exe|dll)$' })) {
+      $f = Join-Path $tmp $e.Name; [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $f, $true)
+      $row = [ordered]@{ file = $e.FullName; sha256 = (Sha256 $f); pdb = $null; id = $null; built_by_us = ($e.Name -notin $notOurs) }
+      if ($row.built_by_us) {
+        $id = Get-ImageDebugId $f
+        if (-not $id) { Die "$($e.Name) names no PDB: its crashes could not be read" }
+        $pdb = Join-Path $Out $id.Pdb
+        if (-not (Test-Path $pdb)) { Die "$($e.Name): its crash file $($id.Pdb) is not in $Out" }
+        $have = Get-PdbGuid $pdb
+        if (-not $have) { Die "$($e.Name): $pdb is not a PDB file" }
+        if ($have -ne $id.Guid) { Die "$($e.Name): $($id.Pdb) in $Out belongs to another build (ID $have, the release needs $($id.Guid))" }
+        $row.pdb = $id.Pdb; $row.id = '{0}{1:X}' -f $id.Guid, $id.Age
+      }
+      [pscustomobject]$row
+    }
+  } finally { $z.Dispose() }
+}
+
+# One line per program file (name and sha256), to compare two builds.
+function Get-FileKey($files) { (@($files | ForEach-Object { "$($_.file)=$($_.sha256)" }) | Sort-Object) -join '|' }
+function Get-ZipNames([string]$zip) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try { return @($z.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }) } finally { $z.Dispose() }
+}
+function Symbols-Pack { Join-Path $SymbolsDir "$(Tag-Name)-$KeyPlat" }
+# Why <pack> does not hold the crash files of exactly the program files in <zip>, undamaged; $null when it does.
+function Get-CrashFilesFault([string]$pack, [string]$zip) {
+  $f = Join-Path $pack 'SYMBOLS-INFO.json'
+  if (-not (Test-Path -LiteralPath $f)) { return "the crash files of this build are not kept in $pack" }
+  try {
+    $info = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+    if (-not $info.files -or -not $info.packs) { throw 'no files or packs' }
+  } catch { return "$f cannot be read" }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    $want = Get-FileKey @($z.Entries | Where-Object { $_.Name -match '\.(exe|dll)$' } | ForEach-Object {
+        $e = $_; $st = $e.Open(); try { [pscustomobject]@{ file = $e.FullName; sha256 = (Get-FileHash -Algorithm SHA256 -InputStream $st).Hash.ToLower() } } finally { $st.Dispose() } })
+  } finally { $z.Dispose() }
+  if ((Get-FileKey $info.files) -ne $want) { return "the crash files in $pack belong to another build than $(Split-Path $zip -Leaf)" }
+  foreach ($p in $info.packs) {
+    $q = Join-Path $pack $p.name
+    if (-not (Test-Path -LiteralPath $q) -or (Sha256 $q) -ne $p.sha256) { return "$q is missing or damaged" }
+  }
+  return $null
+}
+function Assert-CrashFiles([string]$pack, [string]$zip) {
+  $fault = Get-CrashFilesFault $pack $zip
+  if ($fault) { Die "$fault; run -Only symbols while the output folder of this build is still there (or pass the -SymbolsDir it was kept in)" }
+}
+
+# Packs the crash files with Electron's own script/zip-symbols.py and copies them to <SymbolsDir>\<tag>-<platform>.
+# That script packs everything it finds in a build folder, and out\Release keeps the Breakpad files of older builds.
+# So it runs on a folder of hard links to only the files that match the release.
+function Step-Symbols {
+  Assert-SymbolsDir
+  $ver = Electron-Version; $tag = Tag-Name; $dest = Symbols-Pack; $part = "$dest.partial"; $stage = Stage-Dir
+  $zip = Join-Path $stage "electron-v$ver-$Plat-$Arch.zip"
+  if ((Test-Path -LiteralPath $zip) -and -not (Get-CrashFilesFault $dest $zip)) { Log "symbols OK: $dest already keeps the crash files of this build"; return }
+  $work = Join-Path $State "symbols-$tag"; $tmp = Join-Path $State "symbols-$tag-bin"
+  foreach ($d in $work, $tmp, $part) { if (Test-Path -LiteralPath $d) { Remove-Item -Recurse -Force -LiteralPath $d }; New-Item -ItemType Directory -Force -Path $d | Out-Null }
+  $files = @(Get-ShippedSymbols $zip $tmp)
+  $exe = $files | Where-Object { $_.file -eq 'electron.exe' }
+  if (-not $exe) { Die 'the Electron zip has no electron.exe' }
+  # What was built comes from the packaged build, not from state\: a later checkout changes state\.
+  $built = Get-Content -LiteralPath (Join-Path $stage "BUILD-INFO-$Plat-$Arch.json") -Raw | ConvertFrom-Json
+  if ($built.tag -ne $tag) { Die "BUILD-INFO in $stage is for $($built.tag), not $tag" }
+  $sym = "breakpad_symbols\$($exe.pdb)\$($exe.id)\electron.exe.sym"
+  if (-not (Test-Path -LiteralPath (Join-Path $Out $sym))) { Die "no Breakpad file for this electron.exe: $sym is not in $Out" }
+  New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $work $sym) -Parent) | Out-Null
+  $pdbs = @($files | Where-Object { $_.pdb } | ForEach-Object { $_.pdb } | Sort-Object -Unique)
+  foreach ($n in $pdbs + 'LICENSE', 'LICENSES.chromium.html', 'version', $sym) {
+    New-Item -ItemType HardLink -Path (Join-Path $work $n) -Target (Join-Path $Out $n) | Out-Null
+  }
+  if (-not (Run 'symbols' 'python' @('electron/script/zip-symbols.py', '-b', $work) $Src)) { Die 'zip-symbols.py' }
+  # Electron's script chooses what it packs (it has a list of PDBs to leave out), so look at the result.
+  foreach ($c in @(@('symbols.zip', @($sym -replace '\\', '/')), @('pdb.zip', $pdbs))) {
+    $names = Get-ZipNames (Join-Path $work $c[0])
+    foreach ($n in $c[1]) { if ($n -notin $names) { Die "zip-symbols.py left $n out of $($c[0])" } }
+    Copy-Item -LiteralPath (Join-Path $work $c[0]) $part
+    if ((Sha256 (Join-Path $part $c[0])) -ne (Sha256 (Join-Path $work $c[0]))) { Die "the copy of $($c[0]) in $part differs from the original" }
+  }
+  $info = [ordered]@{ tag = $tag; electron_patched_commit = $built.electron_patched_commit; files = $files
+    packs = @('symbols.zip', 'pdb.zip' | ForEach-Object { [ordered]@{ name = $_; sha256 = (Sha256 (Join-Path $part $_)) } }) }
+  [IO.File]::WriteAllText((Join-Path $part 'SYMBOLS-INFO.json'), ($info | ConvertTo-Json -Depth 5))
+  # The crash files of a build cannot be made again, so an older pack of this tag is set aside, never deleted.
+  # Directory.Move moves all or nothing; Move-Item leaves half a pack behind when one of its files is open.
+  if (Test-Path -LiteralPath $dest) {
+    $aside = "$dest.old-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
+    [IO.Directory]::Move($dest, $aside); Log "an older pack of this tag is now $aside"
+  }
+  [IO.Directory]::Move($part, $dest)
+  Remove-Item -Recurse -Force -LiteralPath $work, $tmp
+  Assert-CrashFiles $dest $zip
+  Log "symbols OK: $dest"
+}
+
 # G1 summary of one vitest run log (Electron's spec runner), the same rules as g1_summary in build/lib/common.sh:
 # Failed/Passed from the last "Tests  N failed | M passed (T)" line (a missing count is 0; both '?' without a
 # summary line); Names from the " FAIL " / "FAIL |project|" lines, or the "×" lines when there are none.
@@ -638,6 +803,7 @@ function Step-Publish {
   if (-not (& git -C $Repo branch -r --contains $head)) { Die "series commit $head is not on GitHub; the release tag must point at a pushed commit" }
   Assert-BuildInfoHash "$st\BUILD-INFO-$Plat-$Arch.json" (BuildInfo-HashFile)
   Assert-EveryZipLicensed $st
+  Assert-CrashFiles (Symbols-Pack) "$st\electron-v$ver-$Plat-$Arch.zip"
   Publish-SourceTag $tag "$st\BUILD-INFO-$Plat-$Arch.json"
   Assert-PreRelease $tag
   & gh release view $tag -R $GhRepo *> $null
@@ -701,6 +867,7 @@ function Write-Report {
 if ($Drop) { Log "erfana-engine: -Drop $Drop (current root $Root)"; Remove-StaleRoot $Drop; exit 0 }
 Log "erfana-engine build: $Plat-$Arch ref=$Ref rev=$Rev root=$Root logs=$LogDir toolchain=$ToolchainMode"
 Assert-CleanOut
+Assert-SymbolsDir
 Set-KeepAwake
 # Every step, including --From/--Only runs that skip preflight, uses the build-only git config.
 if (-not (Test-Path -PathType Leaf $BuildGitConfig)) { Write-BuildGitConfig }
@@ -719,7 +886,8 @@ foreach ($s in $Steps) {
   elseif ($From -and -not $started) { if ($s -ne $From) { continue } }
   $started = $true
   $t0 = Get-Date; Log "== step $s"
-  & "Step-$((Get-Culture).TextInfo.ToTitleCase($s))"
+  # An unexpected error (a full disk, a locked file) must reach main.log and the report too.
+  try { & "Step-$((Get-Culture).TextInfo.ToTitleCase($s))" } catch { Die "step ${s}: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" }
   Add-Content "$LogDir\timings.txt" ("{0}: {1:N0} min" -f $s, ((Get-Date) - $t0).TotalMinutes)
 }
 Write-Report

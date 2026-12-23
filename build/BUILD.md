@@ -25,8 +25,9 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 | `sync` | `e sync -- --no-history --reset`: shallow `gclient sync` of Chromium and all dependencies (about 33 GB), resetting them first (no `-D`: on a reused root it deletes `src/electron` once gclient checks `src` out again), then Electron's hook applies Electron's patches and ours |
 | `build` | `e build --target electron:release_build electron:electron_chromedriver_zip third_party/breakpad:minidump_stackwalk` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols; and, on macOS and Linux, the crash report reader – § 8); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
 | `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/`. On macOS and Linux it also packs the crash files and keeps them outside the build root (§ 8) |
+| `symbols` (Windows only) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `.local\crash-files\<tag>-windows-x64\` of this clone (§ 8); macOS and Linux do this inside `package` |
 | `test` | The test gates in section 5 |
-| `publish` | Checks BUILD-INFO, the licence notices and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
+| `publish` | Checks BUILD-INFO, the licence notices, on Windows the kept crash files, and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
 
 **gn args** (same release settings as stock Electron):
 
@@ -242,6 +243,7 @@ Useful options: `--no-upload` (build and test only), `--from build` (resume afte
 | `--clean-out` (`-CleanOut`) | Deletes the build output `<root>/electron/src/out/Release` at the start of the build step, for a build from zero on a kept checkout. Allowed only when the run includes the build step (not with `--only package/test/publish` or `--from package` and later) |
 | `--drop <dir>` (`-Drop <dir>`) | Deletes an old, stale build root and exits; `--ref`/`--rev` are not needed. It refuses the current root (`--root`, default `C:\b` on Windows), anything inside it, this repository, the home folder and their parents, a link, junction or subst drive, and a folder without `electron/.gclient` or `electron/src/out` |
 | `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
+| `-SymbolsDir <dir>` (Windows only) | Where the `symbols` step keeps the crash files; default `.local\crash-files` of this clone. It must be outside the build root |
 
 ### Guards
 
@@ -259,7 +261,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
 | 10 | Source tag (PLAN E8) | publish, before the release is made | The patched Electron commit gets the release tag `v<version>-erfana.<n>` in the build checkout, and its tree must equal `BUILD-INFO`'s `electron_patched_tree`. With `ERFANA_SOURCE_GIT` set (the source fork), the tag is pushed there; when another platform pushed it first, its tree is checked instead (same tree, other commit is accepted). Without it the tag is only made and checked locally. The scripts have no default; the planned fork is `qodeca/electron` ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6) |
-| 11 | Matching crash files | package (macOS, Linux) | `symbols.zip` has no symbols with the module id of the built engine binary (a reused root also holds symbols of older builds). The BUILD-INFO hash is recorded after this step, so publish refuses a build whose crash files were not kept. `build-windows.ps1` does not keep crash files yet (remaining work, item 5) |
+| 11 | Crash files of this build | macOS, Linux: package. Windows: start of the run; symbols; publish, before the source tag | **macOS, Linux:** `symbols.zip` has no symbols with the module id of the built engine binary (a reused root also holds symbols of older builds). The BUILD-INFO hash is recorded after this step, so publish refuses a build whose crash files were not kept. **Windows:** `-SymbolsDir` is inside the build root (or holds it). Symbols: a program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `zip-symbols.py` left a file out. Publish: the kept crash files are missing, damaged, or of another build than the Electron zip |
 
 `ERFANA_ALLOW_DIRTY_SOURCE=1` skips guard 1's clean-and-pushed check of this repository. It is only for testing the scripts; a build for release never sets it.
 
@@ -292,9 +294,20 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 
 ## 8. Crash files: read a crash report
 
-A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only. Before you delete a clone, copy its `.local/crash-files/` to a safe place: without it nobody can read the crash reports of the builds that users have.
+A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. They cannot be made again later: a new build has other IDs. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only.
 
-**Where they are.** The package step packs them with Electron's `script/zip-symbols.py` and copies them to `.local/crash-files/<tag>-<platform>/` of this clone, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-darwin-arm64/`. `ERFANA_CRASH_FILES_DIR` names another folder. The folder is outside the build root, so a new build or `--drop` does not delete it. A second package run of the same tag renames the earlier folder to `….old-<date>`; delete old ones by hand.
+**Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder. Packs that the Mac made before 2026-12-23 end in `-darwin-arm64`: rename them by hand.
+
+- The folder is outside the build root, so a new build or a drop of the root does not delete it. Only the Windows script checks this: on macOS and Linux, do not set a folder inside the build root. Git ignores it: `git clean -x` or deleting the clone deletes the crash files too. Before you delete a clone, copy the folder to a safe place: without it nobody can read the crash reports of the builds that users have.
+- An older pack of the same tag is never deleted: it gets the ending `.old-<time>`. Delete it by hand only when you are sure that it is not the pack of the published build. If in doubt, keep both.
+
+> **A report from a user is untrusted input.** The reader parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy the report and the crash files to a virtual machine (or Windows Sandbox) with the network off, and read it there. A report also holds memory of the user's app, so never commit it or attach it to an issue.
+
+The user finds the report in the folder `app.getPath('crashDumps')`: in `reports/` on Windows, in `pending/` or `completed/` on macOS and Linux. It exists only when the app started Electron's `crashReporter`.
+
+### macOS and Linux
+
+The `package` step packs the files with Electron's `script/zip-symbols.py`.
 
 | File | What it is |
 |---|---|
@@ -302,14 +315,43 @@ A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbol
 | `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
 | `BUILD-INFO-<platform>.json` | Which build the files belong to |
 
-**Read a report** (from the root of the clone; the reader takes the unpacked folder):
+**Read a report** (from the root of the clone; the reader takes the unpacked folder). For a report from a user, first copy the folder with the crash files and the report to the virtual machine, and set `C` to the copied folder. Always rename the report to `report.dmp`: do not type a file name that the sender chose.
 
 ```bash
-C=.local/crash-files/<tag>-<platform>
+C=.local/crash-files/<tag>-<key platform>
 unzip -q "$C/symbols.zip" 'breakpad_symbols/*' -d "$C"
-"$C/minidump_stackwalk" <report>.dmp "$C/breakpad_symbols" 2>/dev/null | less
+"$C/minidump_stackwalk" report.dmp "$C/breakpad_symbols" 2>/dev/null | less
 ```
 
-Look for `Thread <n> (crashed)`: its line ` 0` names the function, the source file and the line. Names are missing when the files are of another build: compare the tag with the version of the app that crashed. The user finds the report in the folder `app.getPath('crashDumps')`, in `pending/` or `completed/`; it exists only when the app started Electron's `crashReporter`.
+Look for `Thread <n> (crashed)`: its line ` 0` names the function, the source file and the line. Names are missing when the files are of another build: compare the tag with the version of the app that crashed.
 
-**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`. **Not run yet:** the step inside a full Linux package run. Windows has no such step yet.
+**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`. **Not run yet:** the step inside a full Linux package run.
+
+### Windows
+
+The `symbols` step keeps about 0.9 GB per build in `.local\crash-files\<tag>-windows-x64\`.
+
+| File | What |
+|---|---|
+| `pdb.zip` | The PDB of each `.exe` and `.dll` in the Electron zip that we build. `cdb` and WinDbg read these. `electron_wer.dll` uses `crashpad_wer.dll.pdb` |
+| `symbols.zip` | The Breakpad file of `electron.exe`, for tools such as `minidump_stackwalk` |
+| `SYMBOLS-INFO.json` | The tag, and the sha256, PDB name and ID of each program file |
+
+`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of **every** `.exe` and `.dll` in the published Electron zip; `electron.exe` alone is not enough. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
+
+**Read a report.** Put four things in one new, empty folder:
+
+- `pdb.zip` of the build, and the release's `electron-v<ver>-win32-x64.zip`, renamed to `electron.zip`;
+- the report, renamed to `report.dmp`;
+- a copy of the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), with the name `x64`.
+
+For a report from a user, copy this folder to the virtual machine or the sandbox first (see the warning above). Then, in PowerShell, in that folder:
+
+```powershell
+Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
+.\x64\cdb.exe -sins -sicv -y "$PWD\pdb" -i "$PWD\engine" -z "$PWD\report.dmp" -c '.ecxr; kn 30; lmvm electron; q'
+```
+
+The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
+
+**Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. **Not run yet:** the step inside a full build, and the commands inside a sandbox.

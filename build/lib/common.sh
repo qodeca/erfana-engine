@@ -467,7 +467,7 @@ EOF
 # Keeps the files that turn a crash report of this build into function names, on this machine only: never in the
 # release folder, never uploaded. An earlier set of the same tag is renamed, not deleted.
 keep_crash_files() { # <BUILD-INFO json>
-  local dir="$CRASH_ROOT/$(tag_name)-$PLAT-$ARCH" new="$CRASH_ROOT/.new-$(tag_name)-$PLAT-$ARCH"
+  local dir="$CRASH_ROOT/$(tag_name)-$KEYPLAT" new="$CRASH_ROOT/.new-$(tag_name)-$KEYPLAT"
   ( cd "$SRC" && run_logged package python3 electron/script/zip-symbols.py -b "$OUT" ) || die "zip-symbols.py failed"
   guard_crash_files "$OUT/symbols.zip" "$CRASH_MODULE" "$(platform_module_id)"
   rm -rf -- "$new"; mkdir -p "$new" || die "cannot make $new"

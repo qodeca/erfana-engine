@@ -57,7 +57,7 @@ fails=0
 W="$(mktemp -d "$T/guards.XXXXXX")"; trap 'rm -f "$tmp"; rm -rf "$W"' EXIT
 LOGDIR="$W/logs"; STATE="$W/state"; ROOT="$W/root"; BT="$W/bt"; OUT="$ROOT/electron/src/out/Release"
 mkdir -p "$LOGDIR" "$STATE" "$ROOT" "$BT/configs" "$OUT"
-PLAT=test; ARCH=x64; REV=0; VERSION=1.2.3
+PLAT=test; ARCH=x64; KEYPLAT=testkey; REV=0; VERSION=1.2.3
 refuses() { # refuses <what> <text the refusal must contain> <command...>
   local what="$1" want="$2" out rc; shift 2
   out="$( ( "$@" ) 2>&1 )"; rc=$?
@@ -167,7 +167,42 @@ passes "10 source tag: second platform, same tree, other commit" pst eb "$W/srcf
 refuses "10 source tag: fork's tag holds another tree" "the tag does not hold the source that was built" pst ec "$W/srcfork.git" "$W/bi-t2.json"
 check "10 source tag: publish checks the tag before the release exists" "$(declare -f step_publish | grep -A1 'guard_every_zip_licensed' | grep -c 'publish_source_tag')" 1
 
-# 11. crash files: the kept symbols must be those of the built binary; an earlier set of the same tag stays
+# 11. Windows crash files (the PowerShell half tests them): minimal program files and PDBs. sym/: a release zip, an
+#     out folder with the matching crash files, plus the Breakpad file of an older build, which must stay out of the pack.
+mkdir -p "$W/sym"
+"$(command -v python3 || command -v python)" - "$W/sym" <<'PY'
+import os, struct, sys, uuid, zipfile
+w = sys.argv[1]
+def guid(n): return uuid.UUID(int=n)
+def image(pdb, g):  # PE32+ with one section that holds a CodeView (RSDS) debug entry
+    cv = b'RSDS' + g.bytes_le + struct.pack('<I', 1) + pdb.encode() + b'\0'
+    sec = (struct.pack('<IIHHIIII', 0, 0, 0, 0, 2, len(cv), 0x101c, 0x21c) + cv).ljust(512, b'\0')
+    dirs = b''.join(struct.pack('<II', *((0x1000, 28) if i == 6 else (0, 0))) for i in range(16))
+    opt = struct.pack('<HBBIIIIIQIIHHHHHHIIIIHHQQQQII', 0x20b, 14, 0, 0, 512, 0, 0, 0x1000, 0x140000000, 0x1000, 512, 6, 0, 0, 0, 6, 0, 0, 0x2000, 512, 0, 3, 0, 0, 0, 0, 0, 0, 16) + dirs
+    head = b'MZ'.ljust(60, b'\0') + struct.pack('<I', 64) + b'PE\0\0' + struct.pack('<HHIIIHH', 0x8664, 1, 0, 0, 0, len(opt), 0x22) + opt
+    head += b'.rdata\0\0' + struct.pack('<IIIIIIHHI', 512, 0x1000, 512, 512, 0, 0, 0, 0, 0x40000040)
+    return head.ljust(512, b'\0') + sec
+def pdb(g):  # MSF 7.00, 512-byte blocks: 3 = directory map, 4 = directory, 5 = stream 0, 6 = stream 1 (PDB info)
+    b = [b''] * 7
+    b[0] = b'Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0' + struct.pack('<6I', 512, 1, 7, 20, 0, 3)
+    b[3] = struct.pack('<I', 4); b[4] = struct.pack('<5I', 2, 8, 28, 5, 6)
+    b[6] = struct.pack('<III', 20000404, 0, 1) + g.bytes_le
+    return b''.join(x.ljust(512, b'\0') for x in b)
+def put(name, data):
+    os.makedirs(os.path.dirname(w + '/' + name), exist_ok=True); open(w + '/' + name, 'wb').write(data)
+def release(name, exe, dll='helper.dll.pdb', tail=b''):
+    with zipfile.ZipFile(w + '/' + name, 'w') as z:
+        z.writestr('electron.exe', exe); z.writestr('helper.dll', image(dll, guid(2)) + tail); z.writestr('d3dcompiler_47.dll', image('D3DCompiler_47.pdb', guid(9)))
+exe = image('electron.exe.pdb', guid(1)); release('good.zip', exe)
+release('dll.zip', exe, 'helper.dll.pdb', b'relinked')
+release('stale.zip', image('electron.exe.pdb', guid(7))); release('nopdb.zip', exe, 'gone.dll.pdb')
+with zipfile.ZipFile(w + '/noid.zip', 'w') as z: z.writestr('electron.exe', image('x', guid(1)).replace(struct.pack('<II', 0x1000, 28), bytes(8)))
+put('notapdb.pdb', b'X' + pdb(guid(1))[1:]); put('out/electron.exe.pdb', pdb(guid(1))); put('out/helper.dll.pdb', pdb(guid(2))); put('out/buildtool.exe.pdb', pdb(guid(3)))
+for n in ('LICENSE', 'LICENSES.chromium.html', 'version'): put('out/' + n, b'x')
+for n in (1, 5): put('out/breakpad_symbols/electron.exe.pdb/%032X1/electron.exe.sym' % n, b'MODULE')
+PY
+
+# 11. macOS and Linux crash files: the kept symbols must be those of the built binary; an earlier set of the same tag stays
 python3 - "$W" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1] + '/symbols.zip', 'w') as z: z.writestr('breakpad_symbols/My App/AAAA0/My App.sym', 'MODULE x')
@@ -182,8 +217,8 @@ keep_twice() {
   keep_crash_files "$W/BUILD-INFO.json" && keep_crash_files "$W/BUILD-INFO.json"
 }
 passes "11 crash files: kept, then kept again" keep_twice
-check "11 crash files: files in the folder of the tag" "$(ls "$W/crash/v1.2.3-erfana.0-test-x64" | tr '\n' ' ')" "BUILD-INFO.json minidump_stackwalk symbols.zip "
-check "11 crash files: the earlier set is kept" "$(ls -d "$W/crash/v1.2.3-erfana.0-test-x64.old-"* | wc -l | tr -d ' ')" 1
+check "11 crash files: files in the folder of the tag" "$(ls "$W/crash/v1.2.3-erfana.0-testkey" | tr '\n' ' ')" "BUILD-INFO.json minidump_stackwalk symbols.zip "
+check "11 crash files: the earlier set is kept" "$(ls -d "$W/crash/v1.2.3-erfana.0-testkey.old-"* | wc -l | tr -d ' ')" 1
 keep_fails() { # keep_fails <module id of the built binary> <exit code of zip-symbols.py>
   local id="$1" rc="$2"; SRC="$W"; CRASH_ROOT="$W/crash-fail"; CRASH_MODULE="My App"
   platform_module_id() { echo "$id"; }; run_logged() { return "$rc"; }
@@ -214,7 +249,7 @@ if command -v pwsh >/dev/null; then
     function J([string]$n) { Join-Path $env:E3_W $n }
     function Die([string]$m) { throw "DIE: $m" }
     $W = $env:E3_W; $Root = $env:E3_ROOT; $Repo = $env:E3_REPO; $BT = $env:E3_BT; $State = $env:E3_STATE
-    $Steps = "preflight", "tools", "checkout", "init", "sync", "build", "package", "test", "publish"
+    $Steps = "preflight", "tools", "checkout", "init", "sync", "build", "package", "symbols", "test", "publish"
     $Plat = "test"; $Arch = "x64"; $Rev = "0"; $GhRepo = "x/y"; $Out = Join-Path $Root "electron/src/out/Release"; $LicenceMinProducts = 100
     $script:fails = 0
     function Refuses([string]$what, [string]$want, [scriptblock]$b) {
@@ -286,6 +321,74 @@ if command -v pwsh >/dev/null; then
     if ((git -C (J "srcfork.git") rev-parse "refs/tags/v1.2.3-erfana.ps^{tree}") -eq (git -C (J "ea") rev-parse "HEAD^{tree}")) { "ok   ps1 10 source tag: on the fork with the built tree" } else { "FAIL ps1 10 source tag: fork tree"; $script:fails++ }
     Passes "10 source tag: second platform, same tree, other commit" { Pst "eb" (J "srcfork.git") "bi-t1.json" }
     Refuses "10 source tag: the fork tag holds another tree" "the tag does not hold the source that was built" { Pst "ec" (J "srcfork.git") "bi-t2.json" }
+    # 11.
+    $Root = $env:E3_ROOT; $Out = J "sym/out"; $bin = J "sym/bin"; New-Item -ItemType Directory -Force $bin | Out-Null
+    function Is([string]$what, $got, $want) { if ("$got" -ceq "$want") { "ok   ps1 $what" } else { "FAIL ps1 ${what}: got [$got], want [$want]"; $script:fails++ } }
+    $rows = @(Get-ShippedSymbols (J "sym/good.zip") $bin)
+    Is "11 crash files: each shipped file with its PDB and ID" (($rows | ForEach-Object { "$($_.file)=$($_.pdb)/$($_.id)" }) -join " ") "electron.exe=electron.exe.pdb/000000000000000000000000000000011 helper.dll=helper.dll.pdb/000000000000000000000000000000021 d3dcompiler_47.dll=/"
+    Refuses "11 crash files: PDB of another build" "belongs to another build" { $null = Get-ShippedSymbols (J "sym/stale.zip") $bin }
+    Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in" { $null = Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
+    Refuses "11 crash files: program file without a PDB name" "names no PDB" { Get-ShippedSymbols (J "sym/noid.zip") $bin }
+    Is "11 crash files: a file that is not a PDB has no ID" (Get-PdbGuid (J "sym/notapdb.pdb")) ""
+    Refuses "11 crash files: release not packaged" "run -From package" { Get-ShippedSymbols (J "sym/none.zip") $bin }
+    $SymbolsDir = Join-Path $Root "kept"
+    Refuses "11 crash files: kept inside the build root" "must be separate folders" { Assert-SymbolsDir }
+    $SymbolsDir = Split-Path $Root -Parent
+    Refuses "11 crash files: kept in a folder that holds the build root" "must be separate folders" { Assert-SymbolsDir }
+    if ($IsWindows) {
+      New-Item -ItemType Junction -Path (J "sym/link") -Target $Root | Out-Null; $SymbolsDir = J "sym/link/kept"
+      Refuses "11 crash files: kept inside the build root through a junction" "must be separate folders" { Assert-SymbolsDir }
+      [IO.Directory]::Delete((J "sym/link"))
+    }
+    $SymbolsDir = J "sym/kept"
+    Passes "11 crash files: kept outside the build root" { Assert-SymbolsDir }
+    if ($IsWindows) {
+      # The whole step, with a stub in place of python: like zip-symbols.py, it packs all that the folder holds.
+      $script:State = J "sym/state"; $Plat = "win32"; $KeyPlat = "windows-x64"; $script:Version = "1.2.3"; $Src = $W
+      New-Item -ItemType Directory -Force $script:State, (Stage-Dir) | Out-Null; Set-Content (Join-Path $script:State "electron-head") "later-checkout"
+      Set-Content (Join-Path (Stage-Dir) "BUILD-INFO-win32-x64.json") "{""tag"":""v1.2.3-erfana.0"",""electron_patched_commit"":""abc""}"
+      $stage = Join-Path (Stage-Dir) "electron-v1.2.3-win32-x64.zip"; Copy-Item (J "sym/good.zip") $stage
+      function Run([string]$n, [string]$exe, [string[]]$argv, [string]$cwd) {
+        $d = $argv[-1]; Compress-Archive (Join-Path $d "breakpad_symbols") (Join-Path $d "symbols.zip"); Compress-Archive (Join-Path $d "*.pdb") (Join-Path $d "pdb.zip"); return $true
+      }
+      function Names([string]$zip) { $z = [IO.Compression.ZipFile]::OpenRead($zip); try { ($z.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName -replace "\\", "/" } | Sort-Object) -join " " } finally { $z.Dispose() } }
+      $kept = Join-Path $SymbolsDir "v1.2.3-erfana.0-windows-x64"
+      Passes "11 crash files: the step" { Step-Symbols }
+      Is "11 crash files: only the matching Breakpad file" (Names (Join-Path $kept "symbols.zip")) "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011/electron.exe.sym"
+      Is "11 crash files: only PDBs of shipped files" (Names (Join-Path $kept "pdb.zip")) "electron.exe.pdb helper.dll.pdb"
+      Is "11 crash files: the build folder still has its files" (@(Get-ChildItem $Out -Recurse -File).Count) 8
+      Is "11 crash files: the commit is the one of the packaged build" (Get-Content (Join-Path $kept "SYMBOLS-INFO.json") -Raw | ConvertFrom-Json).electron_patched_commit "abc"
+      Passes "11 crash files: same build again" { Step-Symbols }
+      Is "11 crash files: the same build is not packed twice" @(Get-ChildItem $SymbolsDir -Directory).Count 1
+      foreach ($broken in "", "{", "{}") {
+        Set-Content (Join-Path $kept "SYMBOLS-INFO.json") $broken
+        Refuses "11 publish: SYMBOLS-INFO.json holds [$broken]" "cannot be read" { Assert-CrashFiles $kept $stage }
+      }
+      Passes "11 crash files: the kept pack has a broken SYMBOLS-INFO.json" { Step-Symbols }
+      Is "11 crash files: the broken pack is set aside" "$(@(Get-ChildItem $SymbolsDir -Directory).Count) $(Get-CrashFilesFault $kept $stage)" "2 "
+      Get-ChildItem $SymbolsDir -Directory -Filter "*.old-*" | Remove-Item -Recurse -Force
+      Passes "11 publish: the crash files of this build are kept" { Assert-CrashFiles $kept $stage }
+      Refuses "11 publish: no crash files" "are not kept in" { Assert-CrashFiles (J "sym/nothing") $stage }
+      Refuses "11 publish: only a DLL differs" "belong to another build" { Assert-CrashFiles $kept (J "sym/dll.zip") }
+      Copy-Item (J "sym/dll.zip") $stage -Force
+      $open = [IO.File]::OpenRead((Join-Path $kept "symbols.zip")); $refused = $false
+      try { Step-Symbols } catch { $refused = $true } finally { $open.Dispose() }
+      Is "11 crash files: with a file of the old pack open, nothing is moved" "$refused $(@(Get-ChildItem $kept -File).Count) $(@(Get-ChildItem $SymbolsDir -Directory -Filter "*.old-*").Count)" "True 3 0"
+      Passes "11 crash files: a rebuild where only a DLL differs" { Step-Symbols }
+      $aside = @(Get-ChildItem $SymbolsDir -Directory -Filter "*.old-*")
+      Is "11 crash files: the pack of the first build is set aside" $aside.Count 1
+      Passes "11 crash files: the pack that was set aside is whole" { Assert-CrashFiles $aside[0].FullName (J "sym/good.zip") }
+      Add-Content (Join-Path $kept "pdb.zip") "x"
+      Refuses "11 publish: damaged pack" "is missing or damaged" { Assert-CrashFiles $kept $stage }
+      $script:Rev = "9"; New-Item -ItemType Directory -Force (Stage-Dir) | Out-Null; Copy-Item $stage (Stage-Dir)
+      Set-Content (Join-Path (Stage-Dir) "BUILD-INFO-win32-x64.json") "{""tag"":""v1.2.3-erfana.0"",""electron_patched_commit"":""abc""}"
+      Refuses "11 crash files: BUILD-INFO of another tag" "not v1.2.3-erfana.9" { Step-Symbols }
+      $script:Rev = "0"; $packAll = ${function:Run}
+      function Run([string]$n, [string]$exe, [string[]]$argv, [string]$cwd) { Remove-Item (Join-Path $argv[-1] "helper.dll.pdb"); & $packAll $n $exe $argv $cwd }
+      Refuses "11 crash files: the packer leaves a PDB out" "left helper.dll.pdb out of pdb.zip" { Step-Symbols }
+      Remove-Item -Recurse -Force (Join-Path $Out "breakpad_symbols/electron.exe.pdb/000000000000000000000000000000011")
+      Refuses "11 crash files: only an old Breakpad file" "no Breakpad file for this electron.exe" { Step-Symbols }
+    } else { "skip ps1 11 the whole step (build-windows.ps1 only runs on Windows)" }
     "PSFAILS=$script:fails"
   ' > "$W/ps.out" 2>&1
   # Strip Windows line ends portably: BSD sed (macOS) needs an argument after -i, GNU sed refuses one.
@@ -302,6 +405,9 @@ check "ps1 sync: no -D" "$(grep -E "E 'sync'" "$HERE/../build-windows.ps1" | gre
 # The Windows package and publish steps check every zip and record the licence count (E7).
 check "ps1 package writes licence_products" "$(grep -c 'licence_products = \$licences' "$HERE/../build-windows.ps1")" 1
 check "ps1 package+publish check every zip" "$(grep -c '^  Assert-EveryZipLicensed \$st' "$HERE/../build-windows.ps1")" 2
+# The crash files are kept after package and before test, and publish checks them first (group 11).
+check "ps1 steps: package, symbols, test" "$(grep '^[$]Steps = ' "$HERE/../build-windows.ps1" | grep -c "'package', 'symbols', 'test'")" 1
+check "ps1 publish checks the crash files before the source tag" "$(grep -A1 '^  Assert-CrashFiles (Symbols-Pack)' "$HERE/../build-windows.ps1" | grep -c '^  Publish-SourceTag \$tag')" 1
 # The Windows publish step makes and checks the source tag before the release exists (E8).
 check "ps1 publish checks the source tag" "$(grep -c '^  Publish-SourceTag \$tag' "$HERE/../build-windows.ps1")" 1
 # port.sh writes its logs only to .local/scratch, the one folder it creates (a fresh clone has no scratch/ at the root).

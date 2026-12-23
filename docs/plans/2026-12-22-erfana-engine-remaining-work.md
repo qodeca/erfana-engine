@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the freeze and the publishing. The full screen patch (2) is proved on macOS. Open: the Linux work, the Windows step for the crash files, and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the freeze and the publishing. The full screen patch (2) is proved on macOS. All 3 build scripts keep the crash files (5). Open: the rest of the Linux work and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -47,7 +47,7 @@ macOS only:
 
 ### Set 2 – Windows
 
-- [ ] Add one step to the Windows build script: pack the crash files and copy them out of the build folder (5).
+- [x] Add one step to the Windows build script: pack the crash files and copy them out of the build folder (5).
 - [ ] Build, check and sign the Windows version (6).
 - [ ] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 
@@ -113,7 +113,7 @@ All planned tests are written.
 | Full screen after a click | One spec file in the repo, with 2 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** done in pull request #17, with the helper repairs. The new tests have not run on macOS or Windows yet; they first run there in the build checks of the final build (item 6).
+- **Upload:** done in pull request #17, with the helper repairs. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - Done: the outline test `NodeInASameProcessIframe` had a mistake: it had no frame for its inner page. It now has one, and it passes with the scroll fix of item 1.
@@ -122,8 +122,8 @@ All planned tests are written.
 - **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux.
 
 ### 5. Keep the crash files of the final build
-- **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them, and no step in our build scripts keeps them.
-- **What we have:** the macOS and Linux scripts pack and keep the files (`build/BUILD.md` § 8). On macOS a crash on purpose of the beta.6 build was read with them and names the function. On Linux the step works when it is called alone on an existing build (2026-12-23); it has not run inside a full package run yet. Nobody has checked the Windows build folder for the files yet.
+- **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them.
+- **What we have:** all 3 build scripts pack and keep the files (`build/BUILD.md` § 8). On macOS a crash on purpose of the beta.6 build was read with them and names the function. On Linux the step works when it is called alone on an existing build (2026-12-23); it has not run inside a full package run yet. On Windows the `symbols` step keeps them, and a crash on purpose of the beta.6 build was read with them (2026-12-23); it has not run inside a full build yet.
 - **Work, and nothing more:**
   1. **Keep:** after the build, the build script packs the files and copies them to a folder for that version, outside the build folder. Each machine keeps the files of its own system.
   2. **Prove:** each machine crashes its finished build once on purpose and reads the report with the kept files.

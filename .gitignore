@@ -2,5 +2,7 @@
 *.key
 minisign*.sec
 *.password
+# Crash reports hold memory of a user's app
+*.dmp
 # Build roots (default <repo>/.local/build), tools/port-check.sh folders and every other temporary file
 .local/

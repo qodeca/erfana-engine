@@ -20,4 +20,4 @@ It opens real windows, so it needs an unlocked desktop that nobody uses meanwhil
 
 **Cause:** Chromium 160 turns on `SuppressFullscreenFromUnfocusedView` (`RenderFrameHostImpl::EnterFullscreen`). Allowing `automatic-fullscreen` hid this, because it skips the whole check. Fix 11 turns the feature off.
 
-**Limits:** the clicks are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. Windows and Linux were not measured with this probe.
+**Limits:** the clicks are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows and Linux were not measured with this probe.
