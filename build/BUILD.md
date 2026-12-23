@@ -108,7 +108,7 @@ Use **PowerShell 7** (`pwsh`) to start the script; the script runs `e` through `
 | Need | Version / command |
 |---|---|
 | Distro | Ubuntu 24.04 LTS x86-64 (what Chromium documents) |
-| Build packages (**admin**) | After the first `checkout` + `sync`: `sudo <root>/electron/src/build/install-build-deps.sh --no-prompt`. Before that, at least: `sudo apt-get install -y git curl python3 python3-pip zip unzip xz-utils lsb-release pkg-config build-essential xvfb libnotify-dev libgtk-3-dev libnss3-dev libxss1 libasound2-dev libxtst-dev gperf` |
+| Build packages (**admin**) | After the first `checkout` + `sync`: `sudo <root>/electron/src/build/install-build-deps.sh --no-prompt`. Before that, at least: `sudo apt-get install -y git curl python3 python3-pip zip unzip xz-utils lsb-release pkg-config build-essential xvfb libnotify-dev libgtk-3-dev libnss3-dev libxss1 libasound2-dev libxtst-dev gperf`. Only for the web tests in § 5: `x11-utils`, which holds `xdpyinfo` (from Ubuntu's package list for 24.04; not run on Ubuntu) |
 | Sysroot | Downloaded automatically by the sync (`script/sysroots.json`); nothing to do |
 | Kernel setting (**admin**) | `sudo sysctl -w vm.max_map_count=262144` (and add it to `/etc/sysctl.d/` to keep it) – release links need it |
 | Node.js | 22.18 or newer |
@@ -121,7 +121,7 @@ Proven on Fedora 45 Workstation (v46.0.0-beta.5-erfana.1). Chromium documents Ub
 | Need | Version / command |
 |---|---|
 | `install-build-deps.sh` | Does **not** work on Fedora (it uses `apt`/`dpkg` and refuses other distros). Use the `dnf` line below instead |
-| Build and test packages (**admin**) | `sudo dnf install -y alsa-lib-devel atk-devel bison bluez-libs-devel brlapi-devel bzip2-devel cairo-devel cups-devel dbus-devel dbus-glib-devel dejavu-sans-fonts expat-devel fontconfig-devel freetype-devel glib2-devel glibc.i686 gperf gtk3-devel libcap-devel libffi-devel libgcc.i686 libjpeg-turbo-devel libnotify-devel libstdc++.i686 libX11-devel libxkbcommon-x11-devel libXrandr-devel libXScrnSaver-devel libXtst-devel mesa-libgbm-devel minisign ncurses-compat-libs nspr-devel nss-devel pam-devel pango-devel pciutils-devel pulseaudio-libs-devel python3-dbusmock xorg-x11-server-Xvfb zlib-ng-compat.i686` – from Chromium's `docs/linux/build_instructions.md` § Fedora, minus its web-test server packages (`httpd`, `mod_ssl`, `php`), Java, `python-psutil` and `wdiff`, plus Electron's needs (`libnotify-devel`, `libXrandr-devel`, `mesa-libgbm-devel`), `python3-dbusmock` (G1's `script/dbus_mock.py`; pulls `dbus-x11`) and `minisign`. Already on Fedora Workstation: git, curl, zip, unzip, xz, gcc-c++, pkgconf |
+| Build and test packages (**admin**) | `sudo dnf install -y alsa-lib-devel atk-devel bison bluez-libs-devel brlapi-devel bzip2-devel cairo-devel cups-devel dbus-devel dbus-glib-devel dejavu-sans-fonts expat-devel fontconfig-devel freetype-devel glib2-devel glibc.i686 gperf gtk3-devel libcap-devel libffi-devel libgcc.i686 libjpeg-turbo-devel libnotify-devel libstdc++.i686 libX11-devel libxkbcommon-x11-devel libXrandr-devel libXScrnSaver-devel libXtst-devel mesa-libgbm-devel minisign ncurses-compat-libs nspr-devel nss-devel pam-devel pango-devel pciutils-devel pulseaudio-libs-devel python3-dbusmock xorg-x11-server-Xvfb zlib-ng-compat.i686` – from Chromium's `docs/linux/build_instructions.md` § Fedora, minus its web-test server packages (`httpd`, `mod_ssl`, `php`), Java, `python-psutil` and `wdiff`, plus Electron's needs (`libnotify-devel`, `libXrandr-devel`, `mesa-libgbm-devel`), `python3-dbusmock` (G1's `script/dbus_mock.py`; pulls `dbus-x11`) and `minisign`. Only for the web tests in § 5: `sudo dnf install -y xdpyinfo`. Already on Fedora Workstation: git, curl, zip, unzip, xz, gcc-c++, pkgconf |
 | `vm.max_map_count` | Fedora's default is already 1048576 – nothing to do |
 | Node.js, gh | Node 22.18+ (nvm is fine); `gh` from the Fedora repo, `gh auth login` |
 | Memory | 32 GB: build with `ERFANA_BUILD_JOBS=14` (no out-of-memory with 20 threads, 31 GiB RAM) |
@@ -228,12 +228,14 @@ node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content
 
 `e` elsewhere in this guide means `node <root>/build-tools/src/e`. Run each test binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
 
-**Web tests of our fixes (after step 3).** Two of our Chromium patches also hold a web test. Chromium's runner needs three more small targets, and it starts a web server on the ports 8000, 8080 and 8443:
+**Web tests of our fixes (after step 3).** Two of our Chromium patches also hold a web test. Chromium's runner needs a few more small targets, and it starts a web server on the ports 8000, 8080 and 8443. On Linux, end the command with `content_shell image_diff minidump_stackwalk dump_syms`; without the last one the runner stops with `Unable to find dump_syms`:
 
 ```bash
 cd "$ROOT/electron/src" &&
 node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing content_shell image_diff minidump_stackwalk
 ```
+
+On Linux, the runner starts Xvfb itself and needs the program `xdpyinfo` for that (§ 3: package `xdpyinfo` on Fedora, `x11-utils` on Ubuntu). It brings its own web server, so `httpd` is not needed.
 
 On macOS, now copy `libffmpeg.dylib` into `Content Shell.app` (the `cp` command above); a new build of `content_shell` can remove it. Then:
 
@@ -246,7 +248,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Testing --no-show-results -
   inspector-protocol/overlay/overlay-persistent-outline.js
 ```
 
-It must say `All 10 tests ran as expected`. Checked on macOS arm64 on 2026-12-23.
+It must say `All 10 tests ran as expected`. Checked on macOS arm64 and on Linux x64 (Fedora 45) on 2026-12-23. On Linux, `xdpyinfo` came from the unpacked Fedora package; the install command in § 3 was not run.
 
 ### Showing that a new spec can fail
 
