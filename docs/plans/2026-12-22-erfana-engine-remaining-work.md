@@ -97,7 +97,7 @@ Linux only:
 - **Cause:** a stock Electron helper, `NetworkHintsHandlerImpl`, kept a direct pointer to the browser context (the data of a session). When the app exits, the context can be deleted before the helper. The touch fix is not the cause: a small app with two `<webview>` pages and no touch emulation failed in the same way.
 - **Fix:** `series/electron/erfana-fix-10-network-hints-browser-context.diff`. The pointer now empties itself when the context is deleted.
 - **Proof (Linux, 2026-12-23):** with simulated mouse clicks, the small app failed in 4 of 8 runs before the fix and in 0 of 24 runs after it. Without clicks it did not fail. The unchanged `race20.sh` had 0 failed runs of 20.
-- **Limit:** the test and the small app exist only on the Linux machine, so no test in the repo catches this bug if it comes back.
+- **Test in the repo:** `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh`. It stops in its first run on a Testing build without fix 10. You start it by hand; it is not part of a build check. The full cause is in the README of the touch fix, § 9.6.
 
 ### 4. Finish the engine tests
 
@@ -113,7 +113,7 @@ All planned tests are written.
 | Full screen after a click | One spec file in the repo, with 2 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** done in pull request #17, with the helper repairs. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
+- **Upload:** done in pull request #17, with the helper repairs. On 2026-12-23 the Linux build folder was compared with `main`: the branch `test/e4-series-tests` (head `9cddcb2`) is part of `main`, and every line that the uncommitted test changes and helper repairs added is in `series/`. No test change exists only on Linux. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - Done: the outline test `NodeInASameProcessIframe` had a mistake: it had no frame for its inner page. It now has one, and it passes with the scroll fix of item 1.

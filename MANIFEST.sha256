@@ -31,7 +31,7 @@ cbf42a3be6061dbb266ffc6ff4f4f28fafd726bd7e211689f66fb790fd5ef504  build/reports/
 491d83668b1f7696e99ecc00d043d366cdbb0cee3287af9fa7fed0ffe75edf5b  build/tests/g1-vitest-fail.log
 1c1d06a0e17b0ff817ef0d90c3728d7c6b6d02fada19414045371774a08f7db3  build/tests/g1-vitest-pass.log
 ec40ca8d3803e07b1b2a6860160bd5cba7a96eaa78a4ee225832607fc1c9f6cd  build/tests/run.sh
-f768bc6fab1184a441348eece348a6a2c625ea353db3237d387882233251cebf  docs/plans/2026-12-22-erfana-engine-remaining-work.md
+d682b9d38c15d58fda70c1180c372332fa2cc46ff4d06cf7ca7c31d2012e5717  docs/plans/2026-12-22-erfana-engine-remaining-work.md
 0c199470b689862124e5440b8f80d55ba345fac4af16965777fd258fe9f097e9  docs/sdlc-details.md
 9a56be7ea13df6be56e383194d4a409f2db5e87f07aab5ce4ad01d4628e315eb  research/a0-probes/host.html
 0f0d990b1c15850a3d769dcd41e579f366afdef8bc73b8c4faca27f408c941e0  research/a0-probes/host.js
@@ -418,7 +418,7 @@ ec73ce24238cf32a239b902e80d7fc891a62de50be70b948a913205d93ed655c  research/selec
 28f29703b439e5b7c2db45d28b5201edad2fc7345f9a8b95d45a74d12089a14d  research/select-outline-without-page-injection/raw/isolated-render-layers.md
 34c71112c08997dd073d82036ee025a9268ad401bed07015fcb0456c8bd1857a  research/select-outline-without-page-injection/raw/webview-host-overlay.md
 bf30b4f70bb4cfde54d034bf3284282c16873227fc35353208438279e8f3e788  research/select-outline-without-page-injection/report.md
-f61b6a699491d8afd57fcf2f53b99f8051e520a246b93aa538e3f663839c0715  series/PORT-REPORT.md
+80f3f10af84ff5878239c7d8607984994b23d84bbad9413fabb93fc74546746c  series/PORT-REPORT.md
 4e3c2d4e7c655163371820abf7864e445599a69f555701b1e5d2cd6dddf25af2  series/chromium/erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch
 fc9b3f92675ad347ace31f9d3425c88e33f01de52aef8c8179e886cbfb41eaf0  series/chromium/feat_overlay_persistent_outline.patch
 074fa27b9b07ddf5f9486583ddb7921f6c7b88b1207155b5f6417cba761a41de  series/chromium/order.txt
@@ -514,7 +514,7 @@ c7de113c10d4833aa4f67efcd71f0e1a6f1f80afb0ebf45b14b11b97970f8609  surface-embed-
 e0a614ef85bd1d24df95e8a19d41c5be9d1c8ebe9c6c48aeceb6b661914b9c05  surface-embed-pr54314/fixes/4-select-outline-layer/src/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline.js
 7c4a38c1c19ed2b24fd5d3640ef4b58b214790a8495082023564f02e3b935748  surface-embed-pr54314/fixes/5-touch-emulation-scope/5-touch-emulation-scope.chromium-155.patch
 0ab41143573c16e26c5aeeb6a3cd97f77b7ce5b962d235218d8c70776b530b73  surface-embed-pr54314/fixes/5-touch-emulation-scope/5-touch-emulation-scope.patch
-1f9b6b3654f9ef75be624d17f9ed76e26cd30bcb1c5c2b0564453b23c961a49c  surface-embed-pr54314/fixes/5-touch-emulation-scope/README.md
+7fad4142afb337af9f7948f1172c8ff430e52dc020e4d3f4728964f3c6d6e72e  surface-embed-pr54314/fixes/5-touch-emulation-scope/README.md
 8b79404f58bf014ebea9e74bac5fa92d1767c0874910c22c65308494fe37cda5  surface-embed-pr54314/fixes/5-touch-emulation-scope/electron/patches/chromium/.patches.addition
 0315cff04afd7a427e1f90db13a139f74388b3a18cd90dcddf5a3992f5673ed6  surface-embed-pr54314/fixes/5-touch-emulation-scope/electron/patches/chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch
 64c4c3c7002c2a2718f1544c4a213b170312f259c76481eb1a267c852a04a398  surface-embed-pr54314/fixes/5-touch-emulation-scope/orig/content/browser/devtools/protocol/emulation_handler.cc
@@ -589,6 +589,7 @@ e8cbf0de84f52182735e870c533ea785f2a0779a3d5ce7636fa243c4eb324640  surface-embed-
 0efc9f8cc5125b7a0f955d7e063ee1eded327081c087b92cae4fd0f962117e7a  surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/package.json
 80f3f7abd92988f8fda1203331f75e37e75114e019e821fad604d60b414af3c4  surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/page/guest.html
 ed8be5995daab4456352dbad877b39fbbea9f0dc77bfa8a71da155734f1d5893  surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/page/host.html
+387a97463107b2180af3e69f0effed9a3e379f0c830a3f6efc4cfe4861fa9d76  surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh
 981d92968a71208920d9a871d3fcaf250c37e3bf3f53da4ef0c4060c4ffda18b  surface-embed-pr54314/fixes/5-touch-emulation-scope/src/content/browser/devtools/protocol/emulation_handler.cc
 aa01bd23020d9c94e3f855f9d7a80251e59ff1d12ea5c0fb1528d57b72b42325  surface-embed-pr54314/fixes/5-touch-emulation-scope/src/content/browser/renderer_host/input/touch_emulator_impl.cc
 fb577751030513dc28bd28627af029757263657f049f282be96d5c5fff5986b4  surface-embed-pr54314/fixes/5-touch-emulation-scope/src/content/browser/renderer_host/input/touch_emulator_impl.h

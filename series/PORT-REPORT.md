@@ -322,6 +322,24 @@ The first two were added on 2026-12-21, after the updates above.
 
 `tools/port.sh` applies fix 7 right after fix 6 (`STEP|erfana-fix-7-fullscreen-resync`). Fix 9, fix 10, our own specs, fix 11, fix 12 and fix 13 come after it. The series is now 16 commits. `chromium/testing/` holds a patch for Testing builds only; it is not part of the series ([BUILD.md § 5](../build/BUILD.md#5-test-gates)).
 
+**Tests of each fix (Linux x64, 2026-12-23).** One row for each file in `chromium/order.txt` and each `electron/erfana-fix-*.diff`. Specs ran on a release build, gtests on a Testing build, 5 runs of each test, on the series of commit `d5fccd5`. "Failures" counts tests with a failed run. The later commits of fix 13 changed only that fix and its specs; its row gives the runs of the final version.
+
+| Fix | Tests | Number of tests | Failures |
+|---|---|---|---|
+| 1 | `spec/erfana-surface-embed-fixes.spec.ts`: "lays out a scaled `<webview>` guest at the untransformed element size" | 1 | 0 |
+| 2 | Same file: "returns focus to the embedder when script moves focus off the `<webview>`" | 1 | 0 |
+| 3 | `spec/webview.spec.ts`, group "guest lifetime" | 2 | 0 |
+| 4 | `InspectorPersistentOutlineTest.*` (13) and `InspectorPersistentOutlineScrollTest.*` (3) in `blink_unittests`; `spec/erfana-surface-embed-fixes.spec.ts`: "tracks persistent outlines through Overlay.setPersistentOutline without touching the page" | 17 | 0 |
+| 5 | `SurfaceEmbedConnectorImplBrowserTest.TouchEmulationFromMouseStaysInChild` in `content_browsertests`; `spec/erfana-surface-embed-fixes.spec.ts`: "keeps touch emulation of a `<webview>` guest out of the embedder"; Chromium's own `TouchEmulatorTest.*` (17) in `content_unittests` as a guard | 19 | 0 |
+| 6 | `spec/webview.spec.ts`: "should make parent frame element fullscreen too" (Electron's own test) | 1 | 0 |
+| 7 | None on Linux. The fix is inside `#if BUILDFLAG(IS_MAC)`, so it is not in a Linux or Windows build. No test in this repo covers it; it needs a full screen exit during the macOS animation | 0 | – |
+| 9 | The fix is only tests: "ignores native updates after an externally owned webContents is destroyed" in `spec/api-web-contents-view.spec.ts`; "releases an attached guest and its embedder after their window is destroyed" and "disposes frame wrappers when an attached guest wrapper is destroyed" in `spec/cpp-heap.spec.ts` | 3 | 0 |
+| 10 | `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh`, 20 runs on a Testing build. Without the fix it stops in run 1 with `Check failed: !errors.` The cause is in the README of that folder, § 9.6 | 1 script | 0 |
+| 11 | `spec/erfana-fullscreen-activation.spec.ts`. The click test fails without the fix with "rejected: not granted" (release build, and Testing build without fixes 10 and 11); the test without a click is a guard | 2 | 0 |
+| 12 | No test of its own. The fix corrects a `DCHECK`, so the group "requestFullscreen from webview" in `spec/webview.spec.ts` covers it, but only on a Testing build: 3 of 3 group runs pass there | 0 | – |
+| 13 | `spec/webview.spec.ts`, group "when the mirror request is late" | 2 | 0 (30 of 30 runs) |
+| No number: `erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch` | The patch extends Chromium's web test `http/tests/inspector-protocol/emulation/emulation-oopifs.js`. It was not run on Linux: web tests need `content_shell`, which our builds do not make | 1, not run | – |
+
 **Port check.** `tools/port-check.sh v46.0.0-beta.7` (Chromium 160.0.8195.45, 2026-12-23): PASS. All five Chromium patches apply.
 
 **All fixes together** (macOS arm64, Testing build, 2026-12-23): 16 of 16 outline tests pass and all 18 full screen cases match Electron 44.9.3. With fix 10, the stop at exit (`Check failed: !errors.`) no longer happens in the full screen runs.

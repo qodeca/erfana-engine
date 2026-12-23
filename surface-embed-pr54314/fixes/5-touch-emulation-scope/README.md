@@ -144,7 +144,7 @@ Every change below is in all copies: `5-touch-emulation-scope.chromium-155.patch
 1. **A click on the host, then a tap in the page lost the tap and crashed the next one.** Debug logging in the emulator showed it: when focus moves from the host to the page on the page's `touchstart`, `RenderWidgetHostImpl::SetFocus(false)` of the **host** widget calls `CancelTouch()` on the shared emulator, which cancels the page's new touch. The page's `touchend` is then dropped, the page's renderer keeps a touch sequence open, and the next tap trips the same `input_handler.cc:2690` self-check. (The pre-fix build has this too – `tap-then-off-before.json`: `touchstart` 1, `touchend` 0 – but there the host clicks were touches anyway.) **Change:** new `TouchEmulatorImpl::CancelTouchForView(view)`; with a scope it cancels only a touch that this widget started. `RenderWidgetHostImpl::SetFocus(false)` and `LostCapture()` call it instead of `CancelTouch()` (+2 / −2 lines in `render_widget_host_impl.cc`, +8 in the emulator, +6 in its header).
 2. **Page B leaving device mode right after a tap while A stays in it** tripped a renderer self-check, `third_party/blink/renderer/core/scroll/scrollable_area.cc:916` (`GetPageScrollbarTheme().BlinkControlsOverlayVisibility()` – the overlay scrollbars of the mobile theme). Without a scope the emulator was simply disabled, which shuts its gesture recogniser down; with A still in scope it stayed alive. **Change:** `DisableForContents()` re-creates the gesture recogniser when other pages stay in scope (as `Enable()` does on a configuration change), so the leaving page's pending gestures are dropped (+13 lines).
 
-**Open – a timing race that remains.** After change 2 the same self-check still fired in **2 of 5** two-tab runs when B left device mode 0.3 s after its tap, and in **0 of 5** when it left 3 s after the tap (`two-*.log`, `two-delay-*.log`). B alone leaving device mode after taps: **0 of 5**. With no input at all: never. So it is a timer in the page's renderer (most likely the overlay-scrollbar fade started under the mobile theme and firing after the theme changed back), not input routing. A DCHECK exists only in test builds; a release build skips the check (inferred effect: at most a scrollbar shown or hidden at the wrong time). Not proven whether stock Chrome's device mode has the same race. Worth a Chromium bug if it shows up in a release build.
+**Open – a timing race that remains.** After change 2 the same self-check still fired in **2 of 5** two-tab runs when B left device mode 0.3 s after its tap, and in **0 of 5** when it left 3 s after the tap (`two-*.log`, `two-delay-*.log`). B alone leaving device mode after taps: **0 of 5**. With no input at all: never. So it is a timer in the page's renderer (most likely the overlay-scrollbar fade started under the mobile theme and firing after the theme changed back), not input routing. A DCHECK exists only in test builds; a release build skips the check (inferred effect: at most a scrollbar shown or hidden at the wrong time). Not proven whether stock Chrome's device mode has the same race. Worth a Chromium bug if it shows up in a release build. Later findings: § 9.6.
 
 **Size now:** 4 product files, 148 lines added, 7 removed (155 version); plus the browser test, 113 lines.
 
@@ -158,3 +158,31 @@ Every change below is in all copies: `5-touch-emulation-scope.chromium-155.patch
 ### 9.5 Port series
 
 `series/chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch` replaced, `tools/chromium-patch-files.txt` gained `content/browser/renderer_host/render_widget_host_impl.cc`. Local commits amended (author and committer `Qodeca <noreply@qodeca.com>`, not pushed): `erfana/46-x-y` `b2910ee27b`, `erfana/main` `9d9b4d9c1a` (the fix 4 commit before it was amended too, for the fix 4 test-file change: `348ebd2741` / `20ea63ea3d`). `./port-check.sh origin/46-x-y` → **PASS** (Electron `3234b44733`, Chromium 160.0.8195.20; this patch: all hunks match, 2 at shifted lines). `./port-check.sh origin/main` → **FAIL on the Electron side only**: upstream commit `5859457913` (#56291 "detach guest WebContents on dispose", merged 2026-12-17) conflicts with PR #54314's refactor in `shell/browser/api/electron_api_web_contents_impl.cc` – needs a person; all four Chromium patches still apply to 162.0.8220.0 (this one with 7 hunks at shifted lines). The series still passes on the previous main commit `680d2661dc`.
+
+### 9.6 The "race20" failure (2026-12-23, Chromium 160.0.8195.45)
+
+"race20" is the two-tab scenario of § 9.3, run 20 times: page B leaves device mode 0.3 s after its tap. On the Linux Testing build it failed with `Check failed: !errors.` This is a different failure from the timing race in § 9.3, and this fix (5) is not its cause. The repair is fix 10, `series/electron/erfana-fix-10-network-hints-browser-context.diff`.
+
+**Cause**
+
+| What | Where |
+|---|---|
+| The check that fails | `CHECK(!errors)`, `base/allocator/partition_alloc_support.cc:792`, at app exit |
+| The object | `electron::ElectronBrowserContext`, the data of a session |
+| The line that frees it | `map.clear()` in `ElectronBrowserContext::DestroyAllContexts()`, `shell/browser/electron_browser_context.cc:381`, called from `ElectronBrowserMainParts::PostMainMessageLoopRun()`, `electron_browser_main_parts.cc:735` |
+| The line that still points at it | The member `raw_ptr<content::BrowserContext> browser_context_` of `NetworkHintsHandlerImpl`, `shell/browser/network_hints_handler_impl.h:35` before the repair |
+
+`NetworkHintsHandlerImpl::Create()` gives the handler to its mojo pipe (`MakeSelfOwnedReceiver`), so the handler goes away only when the UI thread handles the closing of the pipe. At app exit the message loop can end before that. The handler then outlives the session. A build with `enable_backup_ref_ptr_instance_tracer = true` named this member in every report. The code is stock Electron. A small app with two `<webview>` pages, mouse clicks and no touch emulation failed in the same way (4 of 8 runs), so touch emulation is not needed.
+
+**Show the failure on the code before the repair**
+
+1. Take a build root with a finished Testing build (`build/BUILD.md` § 5).
+2. In `src/electron`, take the repair out: `git apply -R <repo>/series/electron/erfana-fix-10-network-hints-browser-context.diff`.
+3. In `src`, build again: `e d autoninja -C out/Testing electron`.
+4. From the repo root, run `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh <root>/electron/src/out/Testing/electron`. Run nothing else at the same time: a spec run at the same moment disturbed it.
+5. Expected: it stops with `Check failed: !errors.` Seen on Linux x64 in run 1 (the build also had no fix 11). In the first series of runs, 12 of 12 finished runs failed.
+6. Put the repair back with `git apply`, and build again. Expected: `race20: PASS, 20 of 20 runs` (seen on Linux x64, 2026-12-23, series of commit `ed07144`).
+
+**What `race20.sh` checks.** Each run must end with exit code 0, log no line that matches `(DCHECK|Check) failed`, and have the right input in every step: touch in a page in phone or tablet mode, mouse everywhere else. It stops at the first bad run. It refuses a build without DCHECKs.
+
+**Does the older timing race in `scrollable_area.cc` still exist? Not known for macOS.** The code is still there: `SetScrollbarsHiddenIfOverlay()`, now line 904 (line 916 on 155). The check fails only when `BlinkControlsOverlayVisibility()` is false. Only the macOS scrollbar theme returns false (`scrollbar_theme_mac.h:53`), so, from the code, this check cannot fail on Linux or Windows. The 20 Linux runs show no such line, but they do not answer the question. It needs 20 runs on a macOS Testing build. `race20.sh` stops at the first failure, so start it 20 times with 1 run to count them.
