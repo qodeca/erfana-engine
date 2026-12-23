@@ -89,7 +89,8 @@ Linux only:
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
-- **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). Fix 13 has not run on macOS or Windows yet; the final build checks it there.
+- **Limit (fix 14, tested on macOS only):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check allows it for a browser tab today, so fix 14 does nothing in Erfana until that changes. Spec 027 of qodeca/erfana asks for this (027-FR-021).
+- **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). On a macOS Testing build both new tests pass in 5 of 5 runs and the Escape test in 30 of 30. Fix 13 has not run on Windows yet.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
 ### 3. Find the cause of the "race20" failure
@@ -110,7 +111,7 @@ All planned tests are written.
 | Touch in phone mode | Two tests in the repo; they pass on Linux |
 | Page closes when Erfana reloads | In the repo |
 | Embedded pages in phone mode | In the repo |
-| Full screen after a click | One spec file in the repo, with 2 tests |
+| Full screen after a click | One spec file in the repo, with 6 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
 - **Upload:** done in pull request #17, with the helper repairs. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
@@ -150,4 +151,4 @@ All planned tests are written.
 
 ## Small cleanup
 
-- Engine issue #2 (embedded pages shrink in phone and tablet mode) can be closed. The fix is in the engine, and its tests passed on all 3 systems.
+- Engine issue #2 (embedded pages in phone and tablet mode) stays open. The size is fixed, but an embedded page still reports the pixel ratio of the real display (spec 027 of qodeca/erfana, § Out of scope).

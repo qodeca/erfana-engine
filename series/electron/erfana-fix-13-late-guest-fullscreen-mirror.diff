@@ -122,10 +122,10 @@ index c49dc853ec..bc25c3c575 100644
    bool native_fullscreen_ = false;
  
 diff --git a/spec/webview.spec.ts b/spec/webview.spec.ts
-index 499d27a460..5cac7ca134 100644
+index 499d27a460..115c2d9008 100644
 --- a/spec/webview.spec.ts
 +++ b/spec/webview.spec.ts
-@@ -715,6 +715,73 @@ describe('<webview> tag', () => {
+@@ -715,6 +715,76 @@ describe('<webview> tag', () => {
        await close;
      });
  
@@ -159,8 +159,11 @@ index 499d27a460..5cac7ca134 100644
 +        expect(await w.webContents.executeJavaScript('document.fullscreenElement === null')).toBe(true);
 +
 +        // The refusal is for that one request: the embedder page itself can go fullscreen, and then the guest again.
++        const enterOwn = once(w, 'enter-full-screen');
 +        await w.webContents.executeJavaScript('document.body.requestFullscreen().then(() => {})', true);
 +        expect(await w.webContents.executeJavaScript('document.fullscreenElement === document.body')).toBe(true);
++        // macOS animates the change, and an exit before its end can leave the window in fullscreen.
++        await enterOwn;
 +        const leaveOwn = once(w, 'leave-full-screen');
 +        await w.webContents.executeJavaScript('document.exitFullscreen().then(() => {})');
 +        await leaveOwn;

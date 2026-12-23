@@ -1,0 +1,186 @@
+diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
+index 790d74c876..7bd2f64015 100644
+--- a/shell/browser/api/electron_api_web_contents.cc
++++ b/shell/browser/api/electron_api_web_contents.cc
+@@ -76,6 +76,8 @@
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/navigation_entry_restore_context.h"
+ #include "content/public/browser/navigation_handle.h"
++#include "content/public/browser/permission_controller.h"
++#include "content/public/browser/permission_descriptor_util.h"
+ #include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/render_process_host.h"
+ #include "content/public/browser/render_view_host.h"
+@@ -187,11 +189,13 @@
+ #include "third_party/blink/public/common/messaging/transferable_message_mojom_traits.h"
+ #include "third_party/blink/public/common/page/page_zoom.h"
+ #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
++#include "third_party/blink/public/common/permissions/permission_utils.h"
+ #include "third_party/blink/public/common/tokens/tokens.h"
+ #include "third_party/blink/public/mojom/devtools/console_message.mojom.h"
+ #include "third_party/blink/public/mojom/frame/find_in_page.mojom.h"
+ #include "third_party/blink/public/mojom/frame/fullscreen.mojom.h"
+ #include "third_party/blink/public/mojom/messaging/transferable_message.mojom.h"
++#include "third_party/blink/public/mojom/permissions/permission_status.mojom.h"
+ #include "third_party/blink/public/mojom/renderer_preferences.mojom.h"
+ #include "ui/accessibility/platform/ax_platform.h"
+ #include "ui/base/cursor/cursor.h"
+@@ -936,6 +940,22 @@
+ 
+   return frame_host;
+ }
++
++// A click stays valid for some seconds. Refuse fullscreen when the user went to
++// another window meanwhile, unless the app allows fullscreen without a click.
++bool WindowAllowsFullscreen(NativeWindow* window,
++                            content::RenderFrameHost* requesting_frame) {
++  return !window || window->IsFocused() ||
++         requesting_frame->GetBrowserContext()
++                 ->GetPermissionController()
++                 ->GetPermissionStatusForCurrentDocument(
++                     content::PermissionDescriptorUtil::
++                         CreatePermissionDescriptorForPermissionType(
++                             blink::PermissionType::AUTOMATIC_FULLSCREEN),
++                     requesting_frame) ==
++             blink::mojom::PermissionStatus::GRANTED;
++}
++
+ }  // namespace
+ 
+ #if BUILDFLAG(ENABLE_ELECTRON_EXTENSIONS)
+@@ -2695,7 +2715,8 @@
+     guest_fullscreen_mirror_pending_ = false;
+     return false;
+   }
+-  return true;
++  return is_html_fullscreen() ||
++         WindowAllowsFullscreen(owner_window(), requesting_frame);
+ }
+ 
+ void WebContents::EnterFullscreenModeForTab(
+@@ -2746,6 +2767,12 @@
+         content::WebContents::FromRenderFrameHost(focused_frame) != source;
+     DCHECK(focus_is_in_guest ||
+            native_lifecycle_->fullscreen_frame_ == focused_frame);
++    return;
++  }
++
++  // The user went to another window while the app decided on the permission.
++  if (!is_html_fullscreen() &&
++      !WindowAllowsFullscreen(owner_window(), requesting_frame)) {
+     return;
+   }
+ 
+diff --git a/spec/erfana-fullscreen-activation.spec.ts b/spec/erfana-fullscreen-activation.spec.ts
+index c94a5b5f23..3114e3bf69 100644
+--- a/spec/erfana-fullscreen-activation.spec.ts
++++ b/spec/erfana-fullscreen-activation.spec.ts
+@@ -1,4 +1,4 @@
+-import { BrowserWindow, session, WebContentsView } from 'electron/main';
++import { app, BrowserWindow, session, WebContentsView } from 'electron/main';
+ 
+ import { afterEach, describe, expect, it } from 'vitest';
+ 
+@@ -22,17 +22,23 @@
+ </script></body>`;
+ 
+ // The page sits in a view that does not hold the focus, as when the user last used the app's own toolbar.
+-async function openUnfocusedView(port: number) {
++async function openUnfocusedView(port: number, answerRequest = (allow: () => void) => allow()) {
+   const ses = session.fromPartition(randomUUID());
+   ses.setPermissionCheckHandler((contents, permission) => (permission as string) !== 'automatic-fullscreen');
+-  ses.setPermissionRequestHandler((contents, permission, done) => done(permission === 'fullscreen'));
++  ses.setPermissionRequestHandler((contents, permission, done) => {
++    if (permission === 'fullscreen') answerRequest(() => done(true));
++    else done(false);
++  });
+   const w = new BrowserWindow({ width: 800, height: 600 });
+   await w.loadURL('data:text/html,<body tabindex=0>host');
+   const view = new WebContentsView({ webPreferences: { session: ses } });
+   w.contentView.addChildView(view);
+   view.setBounds({ x: 0, y: 0, width: 800, height: 600 });
+   await view.webContents.loadURL(`http://127.0.0.1:${port}/`);
++  // Fix 14 needs the active window. On macOS an earlier test can leave another app in front.
++  if (process.platform === 'darwin') app.focus({ steal: true });
+   w.focus();
++  await waitUntil(() => w.isFocused());
+   await waitUntil(async () => {
+     w.webContents.focus();
+     await setTimeout(100);
+@@ -75,6 +81,76 @@
+     await setTimeout(1000);
+   });
+ 
++  // Erfana fix 14. The page asks 1 s after the click, while the click is still valid.
++  async function clickThenAskLate(whileWaiting: (w: BrowserWindow) => Promise<void>) {
++    const { w, contents } = await openUnfocusedView(await serve());
++    await contents.executeJavaScript(`const late = new Promise((resolve) => addEventListener('click', (event) => {
++      event.stopImmediatePropagation(); clicked = true; setTimeout(() => resolve(ask()), 1000);
++    }, { once: true, capture: true })); 0`);
++    await waitUntil(async () => {
++      for (const type of ['mouseDown', 'mouseUp'] as const) {
++        contents.sendInputEvent({ type, x: 50, y: 50, button: 'left', clickCount: 1 });
++      }
++      await setTimeout(100);
++      return contents.executeJavaScript('clicked');
++    });
++    await whileWaiting(w);
++    return { w, answer: (await contents.executeJavaScript('late')) as string };
++  }
++
++  it('refuses full screen after a click when the user went to another window', async () => {
++    const { w, answer } = await clickThenAskLate(async (w) => {
++      const other = new BrowserWindow({ width: 300, height: 200 });
++      other.focus();
++      await waitUntil(() => other.isFocused() && !w.isFocused());
++    });
++    expect(answer).toBe('rejected: not granted');
++    expect(w.isFullScreen()).toBe(false);
++  });
++
++  // Guard for the test above: the same steps, without the other window.
++  it('lets a page go full screen 1 s after a click when the user stays in the window', async () => {
++    const { w, answer } = await clickThenAskLate(async () => {});
++    expect(answer).toBe('entered');
++    await waitUntil(() => w.isFullScreen());
++    await setTimeout(1000);
++  });
++
++  // The app can answer the permission request late, for example after it asked the user.
++  async function clickThenAllowLate(whileWaiting: (w: BrowserWindow) => Promise<void>) {
++    let allow: (() => void) | undefined;
++    const { w, contents } = await openUnfocusedView(await serve(), (done) => {
++      allow = done;
++    });
++    await waitUntil(async () => {
++      for (const type of ['mouseDown', 'mouseUp'] as const) {
++        contents.sendInputEvent({ type, x: 50, y: 50, button: 'left', clickCount: 1 });
++      }
++      await setTimeout(100);
++      return allow !== undefined;
++    });
++    await whileWaiting(w);
++    allow!();
++    return w;
++  }
++
++  it('stays out of full screen when the app allows it after the user went to another window', async () => {
++    const w = await clickThenAllowLate(async (w) => {
++      const other = new BrowserWindow({ width: 300, height: 200 });
++      other.focus();
++      await waitUntil(() => other.isFocused() && !w.isFocused());
++    });
++    await setTimeout(1500);
++    expect(w.isFullScreen()).toBe(false);
++  });
++
++  // Guard for the test above: the same steps, without the other window.
++  it('goes full screen when the app allows it late and the user stays in the window', async () => {
++    const w = await clickThenAllowLate(() => setTimeout(500));
++    await waitUntil(() => w.isFullScreen());
++    await setTimeout(1000);
++  });
++
+   it('refuses full screen without a click', async () => {
+     const { contents } = await openUnfocusedView(await serve());
+     // false: executeJavaScript itself gives no user gesture.
