@@ -367,17 +367,52 @@ The `package` step packs the files with Electron's `script/zip-symbols.py`.
 | `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
 | `BUILD-INFO-<platform>.json` | Which build the files belong to |
 
-**Read a report** (from the root of the clone; the reader takes the unpacked folder). For a report from a user, first copy the folder with the crash files and the report to the virtual machine, and set `C` to the copied folder. Put the report in the folder `C`. Always rename it to `report.dmp`: do not type a file name that the sender chose.
+**Read a report.** For a report from a user, first copy the whole folder `.local/crash-files` and the report to the virtual machine (see the warning above), and run the commands there. A report of your own test crash can stay on the build machine. The commands use a work folder of their own, so that nothing changes in the only copy of the crash files.
+
+Run all steps in one terminal, from the clone folder (on the virtual machine: from the folder that holds the copied `.local`). Start without an old `.local/crash-read`.
+
+1. **Prepare.** The copy of the report gets the name `report.dmp`: do not type a file name that the sender chose. On Linux, change the line `NAME`. It is the program file that holds the engine: `Electron Framework` on macOS, `electron` on Linux (or the name that the app gave to that file).
 
 ```bash
-C=.local/crash-files/<tag>-<key platform>
-unzip -q "$C/symbols.zip" 'breakpad_symbols/*' -d "$C"
-"$C/minidump_stackwalk" "$C/report.dmp" "$C/breakpad_symbols" 2>/dev/null | less
+PACKS=$PWD/.local/crash-files
+WORK=$PWD/.local/crash-read
+NAME="Electron Framework"
+mkdir -p "$WORK"
+cp <report> "$WORK/report.dmp"
 ```
 
-Look for `Thread <n> (crashed)`: its line ` 0` names the function, the source file and the line. Names are missing when the files are of another build: compare the tag with the version of the app that crashed.
+2. **Find the crash files of the same build.** The report holds the ID of the build. The second line prints it, and the loop prints each folder that has crash files for it. The name of the folder is the tag of the build and the platform. You do not need the version of the app.
 
-**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`. **Not run yet:** the step inside a full Linux package run.
+```bash
+READER=$(ls "$PACKS"/*/minidump_stackwalk | head -1)
+ID=$("$READER" -m "$WORK/report.dmp" 2>/dev/null | awk -F'|' -v n="$NAME" '$1=="Module" && $2==n {print $5}'); echo "ID: $ID"
+for z in "$PACKS"/*/symbols.zip; do unzip -l "$z" "breakpad_symbols/*/${ID:-none}/*.sym" >/dev/null && echo "${z%/symbols.zip}"; done
+```
+
+   - An empty ID: stop. The report cannot be read, or `NAME` is wrong. `"$READER" -m "$WORK/report.dmp"` shows the errors and, in its `Module` lines, the names of all program files.
+   - No folder: we do not have the crash files of that build. Stop here; other crash files give no names.
+   - More than one folder: each of them works, because a pack can also hold symbols of older builds. The build of the report is then the oldest of these tags.
+
+3. **Read it.** Set `C` to a folder that the loop printed. Only the symbols of this build are unpacked (about 0.7 GB on macOS).
+
+```bash
+C="$PACKS/<tag>-<key platform>"
+unzip -q "$C/symbols.zip" "breakpad_symbols/*/$ID/*" -d "$WORK"
+"$C/minidump_stackwalk" "$WORK/report.dmp" "$WORK/breakpad_symbols" > "$WORK/report.txt" 2> "$WORK/reader.log"
+grep -E '^Crash|\(crashed\)' "$WORK/report.txt"
+awk '/\(crashed\)/ {p=1} p && /^$/ {exit} p' "$WORK/report.txt" | grep -E '^ ?[0-9]+  '
+```
+
+On Linux, when the app renamed `electron`, the lines show only an address such as `erfana + 0x6746464`, because the reader looks for symbols with the new name. Give them that name, then run the last three commands of step 3 again:
+
+```bash
+mkdir -p "$WORK/breakpad_symbols/$NAME/$ID"
+ln -s "../../electron/$ID/electron.sym" "$WORK/breakpad_symbols/$NAME/$ID/$NAME.sym"
+```
+
+The line ` 0` names the function, the source file and the line. The lines after it are the calls that led there. Lines with only an address are normal: system libraries and JavaScript code have no names. A line after ` 0` can show an odd function name, because the compiler joins functions with the same code. When you are done, delete the work folder, because it holds memory of the app: `rm -r "$WORK"`.
+
+**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, and `erfana!electron::ElectronBindings::Crash()` when the program file was renamed to `erfana`. **Not run yet:** the step inside a full Linux package run.
 
 ### Windows
 
@@ -391,19 +426,36 @@ The `symbols` step keeps about 0.9 GB per build in `.local\crash-files\<tag>-win
 
 `d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of **every** `.exe` and `.dll` in the published Electron zip; `electron.exe` alone is not enough. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
 
-**Read a report.** Put four things in one new, empty folder:
+**Read a report.** Work in one new, empty folder with about 6 GB of free space, for example `.local\crash-read`. A report of your own test crash can stay on the build machine. For a report from a user, do all steps in the virtual machine or the sandbox (see the warning above), and copy these there first, because it has no network: the whole folder `.local\crash-files`, the folder `x64` of step 1, and the `electron-v<ver>-win32-x64.zip` of each release that the report can come from.
 
-- `pdb.zip` of the build, and the release's `electron-v<ver>-win32-x64.zip`, renamed to `electron.zip`;
+1. **Prepare.** Put two things in the folder:
+
 - the report, renamed to `report.dmp`;
 - a copy of the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), with the name `x64`.
 
-For a report from a user, copy this folder to the virtual machine or the sandbox first (see the warning above). Then, in PowerShell, in that folder:
+2. **Find the crash files of the same build.** The ID of a program file is its GUID, then its age. The report holds it, and `SYMBOLS-INFO.json` lists it for each pack. These lines read it from the bytes of the report and open no other file. In PowerShell 5.1 or 7, in that folder; set `$Packs` to the folder with the crash files:
+
+```powershell
+$Packs = '<clone folder>\.local\crash-files'
+$b = [IO.File]::ReadAllBytes("$PWD\report.dmp"); $t = [Text.Encoding]::GetEncoding(28591).GetString($b)
+$m = [regex]::Match($t, '(?s)RSDS(.{16})(.{4})electron\.exe\.pdb\x00')
+if (-not $m.Success) { 'no electron.exe ID in this report' } else {
+  $ID = [guid]::new([byte[]]$b[($m.Index+4)..($m.Index+19)]).ToString('N').ToUpper() + [BitConverter]::ToUInt32($b, $m.Index+20).ToString('X'); "ID: $ID"
+  Get-ChildItem "$Packs\*\SYMBOLS-INFO.json" | Where-Object { (Get-Content $_.FullName -Raw) -match "`"$ID`"" } | ForEach-Object DirectoryName
+}
+```
+
+   - No folder: we do not have the crash files of that build. Stop here.
+   - More than one folder (for example one with `.old-<time>`): each of them works.
+   - The ID is the same when the app renamed `electron.exe`.
+
+3. **Read it.** Copy `pdb.zip` from the folder that the last command printed. Also copy `electron-v<ver>-win32-x64.zip` of the same tag, renamed to `electron.zip`: it is in the GitHub release, and on the build machine in `<root>\release\<tag>\`. In PowerShell 5.1, unpacking can take more than 10 minutes. Then:
 
 ```powershell
 Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
 .\x64\cdb.exe -sins -sicv -y "$PWD\pdb" -i "$PWD\engine" -z "$PWD\report.dmp" -c '.ecxr; kn 30; lmvm electron; q'
 ```
 
-The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
+The stack is under `Call Site`; line `00` is the function that crashed. **Check the `lmvm electron` block first** (a few lines of the debugger can follow it)**:** it must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. The debugger can open a program file at a path stored in the report, so a report from a user stays in the sandbox for this step too. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
 
 **Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. **Not run yet:** the step inside a full build, and the commands inside a sandbox.
