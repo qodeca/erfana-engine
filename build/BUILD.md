@@ -228,6 +228,26 @@ node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content
 
 `e` elsewhere in this guide means `node <root>/build-tools/src/e`. Run each test binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
 
+**Web tests of our fixes (after step 3).** Two of our Chromium patches also hold a web test. Chromium's runner needs three more small targets, and it starts a web server on the ports 8000, 8080 and 8443:
+
+```bash
+cd "$ROOT/electron/src" &&
+node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing content_shell image_diff minidump_stackwalk
+```
+
+On macOS, now copy `libffmpeg.dylib` into `Content Shell.app` (the `cp` command above); a new build of `content_shell` can remove it. Then:
+
+```bash
+export DEPOT_TOOLS_UPDATE=0
+export PATH=$ROOT/build-tools/third_party/depot_tools:$PATH
+vpython3 third_party/blink/tools/run_web_tests.py -t Testing --no-show-results --no-retry-failures --repeat-each=5 \
+  --results-directory="$REPO/.local/web-tests" \
+  http/tests/inspector-protocol/emulation/emulation-oopifs.js \
+  inspector-protocol/overlay/overlay-persistent-outline.js
+```
+
+It must say `All 10 tests ran as expected`. Checked on macOS arm64 on 2026-12-23.
+
 ### Showing that a new spec can fail
 
 [SDLC.md](../SDLC.md) asks for a recorded failing run of each new test. For a spec of our Chromium fixes 1, 2, 4 or 5 you do not need to compile: release `pr54314-ci-builds-2026-12-17` holds CI builds of PR #54314 without our fixes (Electron 46 nightly, Chromium 155.0.8046.0).
@@ -447,15 +467,16 @@ if (-not $m.Success) { 'no electron.exe ID in this report' } else {
 
    - No folder: we do not have the crash files of that build. Stop here.
    - More than one folder (for example one with `.old-<time>`): each of them works.
+   - The name of the folder is the tag of the build and the platform; the debugger shows only the Electron version.
    - The ID is the same when the app renamed `electron.exe`.
 
-3. **Read it.** Copy `pdb.zip` from the folder that the last command printed. Also copy `electron-v<ver>-win32-x64.zip` of the same tag, renamed to `electron.zip`: it is in the GitHub release, and on the build machine in `<root>\release\<tag>\`. In PowerShell 5.1, unpacking can take more than 10 minutes. Then:
+3. **Read it.** Copy `pdb.zip` from the folder (or one of the folders) that step 2 printed. Also copy `electron-v<ver>-win32-x64.zip` of the same tag, renamed to `electron.zip`: it is in the GitHub release, and on the build machine in `<root>\release\<tag>\` (`<root>` is the build root, § 2; `<ver>` is the tag without `v` and without `-erfana.<n>`). In PowerShell 5.1, unpacking can take more than 10 minutes. Then:
 
 ```powershell
 Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
 .\x64\cdb.exe -sins -sicv -y "$PWD\pdb" -i "$PWD\engine" -z "$PWD\report.dmp" -c '.ecxr; kn 30; lmvm electron; q'
 ```
 
-The stack is under `Call Site`; line `00` is the function that crashed. **Check the `lmvm electron` block first** (a few lines of the debugger can follow it)**:** it must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. The debugger can open a program file at a path stored in the report, so a report from a user stays in the sandbox for this step too. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
+The stack is under `Call Site`; line `00` is the function that crashed. **Check the `lmvm electron` block first** (a few lines of the debugger can follow it; they and `Unable to verify checksum for electron.exe` are harmless)**:** it must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. The debugger can open a program file at a path stored in the report, so a report from a user stays in the sandbox for this step too. When you are done, delete the work folder, because it holds memory of the app. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
 
 **Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. **Not run yet:** the step inside a full build, and the commands inside a sandbox.

@@ -268,6 +268,8 @@ Everything. In order of how likely each is to need a fix:
 
 **Compile fix (the only change to the patch).** The test file was compiled on its own (`ninja … obj/third_party/blink/renderer/core/unit_tests/inspector_persistent_outline_test.o`, `build/logs/build-8-test-objects.log`). Blink's garbage-collection checker refused it: `[blink-gc] Class 'PaintedChunk' contains invalid fields` – the test's helper struct keeps raw pointers to paint property nodes, which are garbage-collected objects. The pointers are only compared while the painted result that owns the nodes is alive, so each of the three fields is now marked `GC_PLUGIN_IGNORE("test-only; compared, never dereferenced")`, with `#include "third_party/blink/renderer/platform/wtf/gc_plugin.h"` and a two-line comment (+6 lines in `inspector_persistent_outline_test.cc`). After that it compiles (`build/logs/build-9-test-objects.log`). Updated in `4-select-outline-layer.patch`, `src/`, `electron/patches/chromium/feat_overlay_persistent_outline.patch` and the port series. Product code: unchanged.
 
+**Update 2026-12-23:** all these tests have run since then; the results are in `series/PORT-REPORT.md` and the commands in `build/BUILD.md` § 5. The text below is the state of that day.
+
 **Not run.** Linking `blink_unittests` needs 3,486 build steps on this tree (`ninja -n`), and the protocol test needs `content_shell` and `blink_tests` on top – about two hours or more each on this machine today, so skipped as agreed. The lag measurement in § 12 covers the main claim; the unit and protocol tests remain to run on a build machine:
 
 ```

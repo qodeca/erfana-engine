@@ -1574,7 +1574,7 @@ index 775c927..7ba1f50 100644
        animation_host_ = nullptr;
 diff --git a/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline-expected.txt b/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline-expected.txt
 new file mode 100644
-index 0000000..f5af4ef
+index 0000000..88dfd91
 --- /dev/null
 +++ b/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline-expected.txt
 @@ -0,0 +1,41 @@
@@ -1591,7 +1591,7 @@ index 0000000..f5af4ef
 +hover: no error
 +both: [{"outlineId":"selected","rects":[{"x":0,"y":300,"width":100,"height":50}]},{"outlineId":"hover","rects":[{"x":0,"y":200,"width":60,"height":20}]}]
 +page unchanged: true
-+{"html":492,"elements":10,"atTarget":"target","atOther":"other","scrollTop":300}
++{"html":418,"elements":9,"atTarget":"target","atOther":"other","scrollTop":300}
 +
 +Scrolling does not change what is painted
 +after scroll: [{"outlineId":"selected","rects":[{"x":0,"y":300,"width":100,"height":50}]},{"outlineId":"hover","rects":[{"x":0,"y":200,"width":60,"height":20}]}]
