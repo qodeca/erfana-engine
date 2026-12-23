@@ -306,7 +306,8 @@ Fix 11 turns off the Chromium check that needs the keyboard focus in the page's
 view. A click stays valid for about 5 seconds, so a page could then go full
 screen after the user went to another window.
 
-Refuse the request when the page's window is not the active one, unless the
+Refuse the request when the page's window is not the active one, when the page
+asks and again when the app answers the permission request, unless the
 app allows automatic full screen.
 
 Erfana fix 14 on top of fixes 11 and 13." || die fix14 "commit failed"
