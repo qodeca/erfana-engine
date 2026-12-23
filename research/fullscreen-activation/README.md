@@ -20,4 +20,17 @@ It opens real windows, so it needs an unlocked desktop that nobody uses meanwhil
 
 **Cause:** Chromium 160 turns on `SuppressFullscreenFromUnfocusedView` (`RenderFrameHostImpl::EnterFullscreen`). Allowing `automatic-fullscreen` hid this, because it skips the whole check. Fix 11 turns the feature off.
 
-**Limits:** the clicks are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows and Linux were not measured with this probe.
+**Key press and second window** (spec 027 of qodeca/erfana, 027-AC-005 and 027-AC-026):
+
+```bash
+<Electron>.app/Contents/MacOS/Electron research/fullscreen-activation --rules --out=<file>
+```
+
+Six cases with their expected values in `main.js`; the exit code is 1 when a result is wrong. A key press `F` opens full screen, in a `WebContentsView` and in a `<webview>`. With a second window open, a page that asks 1 s after a click goes full screen while its own window is active, and is refused with "not granted" when another window is active by then (fix 14).
+
+| Engine (macOS arm64, Testing build, 2026-12-23) | Result |
+|---|---|
+| Fixes 10 to 14 | 6 of 6 as expected (`out/rules-patched-46.0.0-beta.7-macos-arm64.json`) |
+| Without fixes 13 and 14 | The 2 cases where the second window is active go full screen, so they are wrong; the other 4 are as expected |
+
+**Limits:** the clicks and key presses are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows and Linux were not measured with this probe.

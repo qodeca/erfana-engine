@@ -950,10 +950,10 @@ index 0000000..a56bc58
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_INSPECTOR_INSPECTOR_PERSISTENT_OUTLINE_H_
 diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc
 new file mode 100644
-index 0000000..5aa4df7
+index 0000000..92b3600
 --- /dev/null
 +++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,161 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -995,6 +995,7 @@ index 0000000..5aa4df7
 +  // clip between the element and the view.
 +  gfx::Rect VisibleOnScreen() {
 +    UpdateAllLifecyclePhasesForTest();
++    UseReleaseFallbackIfNoPaintPosition("target");
 +    Outlines().UpdatePrePaint();
 +    PaintController controller;
 +    controller.UpdateCurrentPaintChunkProperties(PropertyTreeState::Root());
@@ -1011,6 +1012,20 @@ index 0000000..5aa4df7
 +      visible.Union(rect.Rect());
 +    }
 +    return gfx::ToEnclosingRect(visible);
++  }
++
++  // Without KeepPaintProperties() and the check in ForEachFragment(), an
++  // ordinary element has no paint position of its own. A build with DCHECKs
++  // then stops (FragmentData::LocalBorderBoxPropertiesFallback()); a release
++  // build draws the outline in the root state, at the wrong place. Use the root
++  // state here too, so that this fault fails on the drawn position.
++  void UseReleaseFallbackIfNoPaintPosition(const char* element_id) {
++    LayoutObject* object = GetLayoutObjectByElementId(element_id);
++    if (object && !HasOwnPaintPosition(element_id)) {
++      object->GetMutableForPainting()
++          .FirstFragment()
++          .SetLocalBorderBoxProperties(PropertyTreeState::Root());
++    }
 +  }
 +
 +  bool HasOwnPaintPosition(const char* element_id) {
