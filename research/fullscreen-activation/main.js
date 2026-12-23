@@ -1,6 +1,7 @@
 // Full screen activation probe (engine issue #1): may a page go full screen, with and without a user click, when the
 // app's `automatic-fullscreen` permission check answers deny? Prints one JSON object with the result of every case.
 //   <Electron binary> research/fullscreen-activation --out=<file> [--only=click,no-click]
+//   <Electron binary> research/fullscreen-activation --out=<file> --rules   (key press and second window; exit code 1 on a wrong result)
 // `fullscreen` itself is granted (check and request), as Erfana does. The page sits in a WebContentsView, as in
 // Erfana; the webview cases use a <webview> guest. Every case has its own window and its own session, because
 // Chromium keeps a per-origin cooldown after full screen ends.
@@ -16,6 +17,7 @@ const arg = (name, fallback) => {
 };
 const OUT = path.resolve(arg('out', 'result.json'));
 const ONLY = arg('only', '');
+const RULES_ONLY = process.argv.includes('--rules');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const EXPIRED_MS = 6000; // transient activation lasts 5 s in Chromium
 
@@ -85,6 +87,35 @@ async function click(page, inFrame) {
   for (const type of ['mousePressed', 'mouseReleased']) await page.debugger.sendCommand('Input.dispatchMouseEvent', { type, ...at });
   page.debugger.detach();
 }
+// A real key event, as sendInputEvent() makes it: key down, character, key up.
+function pressKey(page) {
+  for (const type of ['rawKeyDown', 'char', 'keyUp']) page.sendInputEvent({ type, keyCode: 'F' });
+}
+// Runs `body` in the handler of the next key press F in the page and returns its result.
+async function inKey(ctx, body) {
+  await ctx.js(`onNextKey(${body})`);
+  for (let i = 0; i < 5; i++) {
+    pressKey(ctx.page);
+    for (let j = 0; j < 20; j++) { if (await ctx.js('pressed')) break; await sleep(50); }
+    if (await ctx.js('pressed')) break;
+  }
+  return ctx.js('keyResult');
+}
+// Clicks; the page asks 1 s later. With `leave`, another window becomes the active one in that second.
+async function askLate(ctx, leave) {
+  let other;
+  const result = inClick(ctx, "async () => { await new Promise((r) => setTimeout(r, 1000)); return ask('a'); }");
+  while (!(await ctx.js('clicked'))) await sleep(20);
+  if (leave) {
+    other = new BrowserWindow({ width: 300, height: 200 });
+    other.focus();
+    for (let i = 0; i < 40 && (ctx.win.isFocused() || !other.isFocused()); i++) await sleep(20);
+  }
+  const active = ctx.win.isFocused();
+  const value = { ...(await result), windowActive: active };
+  other?.destroy();
+  return value;
+}
 // Clicks, runs `body` in the click handler of `frame` (default: the page) and returns its result.
 async function inClick(ctx, body, frame = ctx.page.mainFrame) {
   await frame.executeJavaScript(`onNextClick(${body})`, false);
@@ -133,18 +164,32 @@ const CASES = {
   'unfocused-webview-click': ['webview-unfocused', (ctx) => inClick(ctx, "() => ask('a')")],
   'unfocused-webview-no-click': ['webview-unfocused', (ctx) => ctx.js("ask('a')")],
 };
+// Spec 027, AC-005 and AC-026: a key press instead of a click, and a second window. Not in the recorded values of
+// Electron 44.9.3 (rule 027-FR-021 is newer than Electron 44), so they have their own expected values here.
+const entered = { outcome: 'entered', element: 'a' };
+const RULES = {
+  'key-press': ['view', (ctx) => inKey(ctx, "() => ask('a')"), entered],
+  'webview-key-press': ['webview', (ctx) => inKey(ctx, "() => ask('a')"), entered],
+  'late-same-window': ['view', (ctx) => askLate(ctx, false), { ...entered, windowActive: true }],
+  'late-other-window': ['view', (ctx) => askLate(ctx, true), { outcome: 'rejected', error: 'not granted', element: null, windowActive: false }],
+  'webview-late-same-window': ['webview', (ctx) => askLate(ctx, false), { ...entered, windowActive: true }],
+  'webview-late-other-window': ['webview', (ctx) => askLate(ctx, true), { outcome: 'rejected', error: 'not granted', element: null, windowActive: false }],
+};
 
 app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   const port = await serve();
   const result = { electron: process.versions.electron, chrome: process.versions.chrome, platform: `${process.platform}-${process.arch}`, cases: {} };
-  for (const [name, [kind, body]] of Object.entries(CASES)) {
+  let wrong = 0;
+  for (const [name, [kind, body, expected]] of Object.entries(RULES_ONLY ? RULES : CASES)) {
     if (ONLY && !ONLY.split(',').includes(name)) continue;
     const ctx = await open(port, kind);
     let value;
     try { value = await Promise.race([body(ctx, port), sleep(25000).then(() => ({ outcome: 'case-timeout' }))]); } catch (error) { value = { outcome: 'probe-error', error: String(error) }; }
     result.cases[name] = value;
-    console.log(JSON.stringify({ name, value, focusedBefore: ctx.focusedBefore, checks: ctx.checks }));
+    const same = !expected || Object.keys({ ...expected, ...value }).every((key) => value[key] === expected[key]);
+    if (!same) wrong++;
+    console.log(JSON.stringify({ name, ...(expected && { ok: same }), value, focusedBefore: ctx.focusedBefore, checks: ctx.checks }));
     await ctx.js('leave()').catch(() => {});
     await sleep(1200);
     ctx.win.destroy();
@@ -152,5 +197,5 @@ app.whenReady().then(async () => {
   }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(result, null, 2) + '\n');
-  app.exit(0);
+  app.exit(wrong ? 1 : 0);
 });

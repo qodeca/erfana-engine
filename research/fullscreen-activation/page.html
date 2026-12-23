@@ -22,4 +22,14 @@
   window.clicked = false;
   addEventListener('click', () => { window.clicked = true; }, true);
   window.onNextClick = (body) => { window.clickResult = new Promise((resolve) => addEventListener('click', async () => resolve(await body()), { once: true })); return true; };
+  // The same for the next key press F.
+  window.pressed = false;
+  window.onNextKey = (body) => {
+    window.keyResult = new Promise((resolve) => addEventListener('keydown', async (event) => {
+      if (window.pressed || !event.isTrusted || event.key.toLowerCase() !== 'f') return;
+      window.pressed = true;
+      resolve(await body());
+    }));
+    return true;
+  };
 </script>
