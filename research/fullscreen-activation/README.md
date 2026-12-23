@@ -18,6 +18,8 @@ It opens real windows, so it needs an unlocked desktop that nobody uses meanwhil
 
 **Our patched engine** (46.0.0-beta.7 with fixes 11 and 12, Testing build, 2026-12-23): all 18 cases are the same as on 44.9.3 (`out/patched-46.0.0-beta.7-macos-arm64.json`). Without fix 12 a Testing build stops in `webview-click` and `unfocused-webview-click` on a wrong debug check; a release build does not have that check.
 
+On Linux x64 (fixes 10 to 14, release build, under Xvfb, 2026-12-24, 1 run) all 18 cases are also the same as on 44.9.3 for macOS (`out/patched-46.0.0-beta.7-linux-x64.json`). Stock 44.9.3 was not measured on Linux.
+
 **Cause:** Chromium 160 turns on `SuppressFullscreenFromUnfocusedView` (`RenderFrameHostImpl::EnterFullscreen`). Allowing `automatic-fullscreen` hid this, because it skips the whole check. Fix 11 turns the feature off.
 
 **Key press and second window** (spec 027 of qodeca/erfana, 027-AC-005 and 027-AC-026):
@@ -35,4 +37,4 @@ Six cases with their expected values in `main.js`; the exit code is 1 when a res
 
 On Linux x64 (2026-12-23), fixes 10 to 14 give the same 6 results, 1 run each on a release build and on a Testing build, under Xvfb (`out/rules-patched-46.0.0-beta.7-linux-x64.json`, release build). The finished build was not measured yet.
 
-**Limits:** the clicks and key presses are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows was not measured with this probe, and Linux only with `--rules`.
+**Limits:** the clicks and key presses are synthetic (`sendInputEvent`, and the debugger for frames in another process). `sendInputEvent` does not move the focus, a real mouse click may. The two `unfocused-webview` cases do not prove what happens in a `<webview>` guest without focus: the probe does not check that the guest has no focus. Windows was not measured with this probe.
