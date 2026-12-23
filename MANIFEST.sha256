@@ -31,7 +31,7 @@ cbf42a3be6061dbb266ffc6ff4f4f28fafd726bd7e211689f66fb790fd5ef504  build/reports/
 491d83668b1f7696e99ecc00d043d366cdbb0cee3287af9fa7fed0ffe75edf5b  build/tests/g1-vitest-fail.log
 1c1d06a0e17b0ff817ef0d90c3728d7c6b6d02fada19414045371774a08f7db3  build/tests/g1-vitest-pass.log
 db12d8b044f45c09df31484772a9e1a41b418a984756c7f70d1d79bd4b7ca94a  build/tests/run.sh
-8607244ebb3cb12de3947bed0e9275ba3a5af375709b929df8cbaa55da14493d  docs/plans/2026-12-22-erfana-engine-remaining-work.md
+06e1c6e9da92b392044efdbb37a2f901b49ed7ae04e575e8fda2db60c3a1193a  docs/plans/2026-12-22-erfana-engine-remaining-work.md
 0c199470b689862124e5440b8f80d55ba345fac4af16965777fd258fe9f097e9  docs/sdlc-details.md
 9a56be7ea13df6be56e383194d4a409f2db5e87f07aab5ce4ad01d4628e315eb  research/a0-probes/host.html
 0f0d990b1c15850a3d769dcd41e579f366afdef8bc73b8c4faca27f408c941e0  research/a0-probes/host.js
