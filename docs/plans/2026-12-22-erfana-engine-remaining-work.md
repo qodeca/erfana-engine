@@ -111,7 +111,7 @@ All planned tests are written.
 | Touch in phone mode | Two tests in the repo; they pass on Linux |
 | Page closes when Erfana reloads | In the repo |
 | Embedded pages in phone mode | In the repo |
-| Full screen after a click | One spec file in the repo, with 2 tests |
+| Full screen after a click | One spec file in the repo, with 6 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
 - **Upload:** done in pull request #17, with the helper repairs. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
