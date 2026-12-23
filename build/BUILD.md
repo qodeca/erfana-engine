@@ -206,15 +206,19 @@ On macOS only, also use the SDK that Electron pins (`sync` downloaded it), and a
 
 ```bash
 SDK=$(basename "$ROOT"/build-tools/third_party/SDKs/MacOSX*.sdk)
-mkdir -p out/Testing/xcode_links/electron
-ln -s "$ROOT/build-tools/third_party/SDKs/$SDK" out/Testing/xcode_links/electron/
+cd "$ROOT/electron/src" &&
+test -f out/Testing/args.gn &&
+mkdir -p out/Testing/xcode_links/electron &&
+ln -sfn "$ROOT/build-tools/third_party/SDKs/$SDK" "out/Testing/xcode_links/electron/$SDK" &&
 echo "mac_sdk_path = \"//out/Testing/xcode_links/electron/$SDK\"" >> out/Testing/args.gn
 ulimit -n 10000
 ```
 
-**Step 3 – build.**
+**Step 3 – build.** Go on only when step 2 showed no error.
 
 ```bash
+cd "$ROOT/electron/src" &&
+test -f out/Testing/args.gn &&
 node "$ROOT/build-tools/src/e" d gn gen out/Testing &&
 node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content_browsertests content_unittests blink_unittests
 ```
