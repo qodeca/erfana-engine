@@ -1,0 +1,41 @@
+{
+  "electron": "46.0.0-beta.7",
+  "chrome": "160.0.8195.45",
+  "platform": "darwin-arm64",
+  "cases": {
+    "key-press": {
+      "outcome": "entered",
+      "element": "a"
+    },
+    "webview-key-press": {
+      "outcome": "entered",
+      "element": "a"
+    },
+    "late-same-window": {
+      "element": "a",
+      "outcome": "entered",
+      "windowActive": true,
+      "otherActive": false
+    },
+    "late-other-window": {
+      "element": null,
+      "error": "not granted",
+      "outcome": "rejected",
+      "windowActive": false,
+      "otherActive": true
+    },
+    "webview-late-same-window": {
+      "element": "a",
+      "outcome": "entered",
+      "windowActive": true,
+      "otherActive": false
+    },
+    "webview-late-other-window": {
+      "element": null,
+      "error": "not granted",
+      "outcome": "rejected",
+      "windowActive": false,
+      "otherActive": true
+    }
+  }
+}
