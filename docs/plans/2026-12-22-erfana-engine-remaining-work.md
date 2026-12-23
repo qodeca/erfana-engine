@@ -89,7 +89,7 @@ Linux only:
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
-- **Limit (fix 14, tested on macOS only):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check allows it for a browser tab today, so fix 14 does nothing in Erfana until that changes. Spec 027 of qodeca/erfana asks for this (027-FR-021).
+- **Limit (fix 14, tested on macOS and Linux, not on Windows):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check allows it for a browser tab today, so fix 14 does nothing in Erfana until that changes. Spec 027 of qodeca/erfana asks for this (027-FR-021).
 - **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). On a macOS Testing build both new tests pass in 5 of 5 runs and the Escape test in 30 of 30. Fix 13 has not run on Windows yet.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
@@ -98,7 +98,7 @@ Linux only:
 - **Cause:** a stock Electron helper, `NetworkHintsHandlerImpl`, kept a direct pointer to the browser context (the data of a session). When the app exits, the context can be deleted before the helper. The touch fix is not the cause: a small app with two `<webview>` pages and no touch emulation failed in the same way.
 - **Fix:** `series/electron/erfana-fix-10-network-hints-browser-context.diff`. The pointer now empties itself when the context is deleted.
 - **Proof (Linux, 2026-12-23):** with simulated mouse clicks, the small app failed in 4 of 8 runs before the fix and in 0 of 24 runs after it. Without clicks it did not fail. The unchanged `race20.sh` had 0 failed runs of 20.
-- **Limit:** the test and the small app exist only on the Linux machine, so no test in the repo catches this bug if it comes back.
+- **Test in the repo:** `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh`. On a Testing build without fix 10 it stopped in its first run; the failure depends on timing, so it can need more runs. You start it by hand; it is not part of a build check. The full cause is in the README of the touch fix, § 9.6.
 
 ### 4. Finish the engine tests
 
@@ -114,7 +114,7 @@ All planned tests are written.
 | Full screen after a click | One spec file in the repo, with 6 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** done in pull request #17, with the helper repairs. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
+- **Upload:** done in pull request #17, with the helper repairs. On 2026-12-23 the Linux build folder was compared with `main`: the branch `test/e4-series-tests` (head `9cddcb2`) is part of `main`, and every line that the uncommitted test changes and helper repairs added is in `series/`. No test change exists only on Linux. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - Done: the outline test `NodeInASameProcessIframe` had a mistake: it had no frame for its inner page. It now has one, and it passes with the scroll fix of item 1.
