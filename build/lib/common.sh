@@ -34,6 +34,7 @@ Env:
                                  (default <repo>/.local/keys/erfana-electron-<platform>.key)
   ERFANA_MINISIGN_PASSWORD_FILE  optional file holding the key password (fed on stdin)
   ERFANA_SOURCE_GIT              source fork URL that receives the source tag at publish (PLAN E8); unset = tag kept locally
+  ERFANA_CRASH_FILES_DIR         folder that keeps the crash files of each build (default <repo>/.local/crash-files)
   ALLOW_TEST_FAILURES=1          publish even if the spec subset fails (report lists it)
   ERFANA_ALLOW_DIRTY_SOURCE=1    only for build/tests: skip the clean-and-pushed check of this repo
 EOF
@@ -75,6 +76,8 @@ parse_args() {
   MINISIGN_KEY="${ERFANA_MINISIGN_KEY:-$REPO/.local/keys/erfana-electron-$KEYPLAT.key}"
   MINISIGN_PUB="$REPO/build/keys/$KEYPLAT.pub"
   SUMS="SHASUMS256-$KEYPLAT.txt"
+  # Crash files (symbols) of each build, one folder per tag, outside the build root (BUILD.md § 8).
+  CRASH_ROOT="${ERFANA_CRASH_FILES_DIR:-$REPO/.local/crash-files}"
 }
 
 # ---- logging ---------------------------------------------------------------
@@ -261,6 +264,14 @@ publish_source_tag() { # <tag> <BUILD-INFO json>
   fi
 }
 
+# 11. The kept symbols must belong to the binary that ships: a reused root keeps symbols of older builds next to
+#     the new ones, and a report read with the wrong ones shows no function names.
+guard_crash_files() { # <symbols.zip> <module name> <module id>
+  local list; list="$(unzip -Z1 "$1" 2>/dev/null)" || die "cannot read $1"
+  [ -n "$3" ] || die "cannot read the module id of the built $2"
+  grep -qxF "breakpad_symbols/$2/$3/$2.sym" <<<"$list" || die "$(basename "$1") has no symbols for the built $2 (module id $3) – run --from build"
+}
+
 # ---- build-only git config -------------------------------------------------
 # build-tools (pinned) requires branch.autosetuprebase=always in the *global* git
 # config. Rather than change the user's real global config, every step runs with
@@ -390,7 +401,7 @@ step_build() {
   platform_prebuild
   local t0=$SECONDS
   ( cd "$ROOT" && NINJA_SUMMARIZE_BUILD=1 run_logged build node "$BT/src/e" build \
-      --target electron:release_build electron:electron_chromedriver_zip \
+      --target electron:release_build electron:electron_chromedriver_zip third_party/breakpad:minidump_stackwalk \
       ${ERFANA_BUILD_JOBS:+-j "$ERFANA_BUILD_JOBS"} ) || die "e build"
   log "build OK in $(( (SECONDS - t0) / 60 )) min"
   # mksnapshot_args, as Electron's CI adds them to mksnapshot.zip
@@ -446,8 +457,24 @@ step_package() {
   "built_at": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 }
 EOF
+  # The hash comes last: publish needs it, so a build whose crash files were not kept cannot be published.
+  rm -f -- "$(build_info_hash_file)"
+  keep_crash_files "$st/BUILD-INFO-$PLAT-$ARCH.json"
   record_build_info_hash "$st/BUILD-INFO-$PLAT-$ARCH.json" "$(build_info_hash_file)"
   log "package OK: $st"; ls -l "$st" | tee -a "$LOGDIR/main.log" >/dev/null
+}
+
+# Keeps the files that turn a crash report of this build into function names, on this machine only: never in the
+# release folder, never uploaded. An earlier set of the same tag is renamed, not deleted.
+keep_crash_files() { # <BUILD-INFO json>
+  local dir="$CRASH_ROOT/$(tag_name)-$KEYPLAT" new="$CRASH_ROOT/.new-$(tag_name)-$KEYPLAT"
+  ( cd "$SRC" && run_logged package python3 electron/script/zip-symbols.py -b "$OUT" ) || die "zip-symbols.py failed"
+  guard_crash_files "$OUT/symbols.zip" "$CRASH_MODULE" "$(platform_module_id)"
+  rm -rf -- "$new"; mkdir -p "$new" || die "cannot make $new"
+  cp "$OUT/symbols.zip" "$OUT/minidump_stackwalk" "$1" "$new/" || die "cannot copy the crash files to $new"
+  if [ -e "$dir" ]; then mv "$dir" "$dir.old-$(date '+%Y%m%d-%H%M%S')" || die "cannot rename the older $dir"; fi
+  mv "$new" "$dir" || die "cannot move the crash files to $dir"
+  log "crash files kept: $dir ($CRASH_MODULE $(platform_module_id))"
 }
 
 # G1 summary of one vitest run log (Electron's spec runner). Sets G1_FAILED and G1_PASSED from the last
@@ -486,7 +513,7 @@ step_test() {
   echo "G0 patches apply + zip manifests: PASS" >> "$res"
   if [ "$SKIP_TESTS" = 0 ]; then
     ( cd "$EDIR" && run_logged test node script/yarn.js install --immutable ) || die "yarn install in electron/"
-    local files="spec/webview.spec.ts spec/api-web-contents.spec.ts spec/api-debugger.spec.ts spec/chromium.spec.ts spec/api-session.spec.ts spec/erfana-surface-embed-fixes.spec.ts"
+    local files="spec/webview.spec.ts spec/api-web-contents.spec.ts spec/api-debugger.spec.ts spec/chromium.spec.ts spec/api-session.spec.ts spec/erfana-surface-embed-fixes.spec.ts spec/erfana-fullscreen-activation.spec.ts"
     # CI=1 so Electron's own CI skip rules apply (e.g. hasCapturableScreen()); BUILD.md § Test gates
     local start=0 rc=0
     [ -f "$LOGDIR/test.log" ] && start="$(wc -l < "$LOGDIR/test.log")"
@@ -517,7 +544,7 @@ step_publish() {
   guard_prerelease "$tag"
   if ! gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1; then
     gh release create "$tag" -R "$GH_REPO" --prerelease --target "$head" --title "erfana-engine $ver-erfana.$REV (modified build, based on Electron $ver)" \
-      --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub.${SOURCE_GIT:+ Source: ${SOURCE_GIT%.git}/tree/$tag}" \
+      --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub. Known risk: up to about 5 seconds after a user click, a page may switch to full screen, also when the user has already moved to another part of the app. It then stays full screen until somebody closes it. Stock Electron 46 refuses that (Chromium feature SuppressFullscreenFromUnfocusedView). This build turns that check off for every page, and an app cannot turn it on again. Electron 44 behaved the same way.${SOURCE_GIT:+ Source: ${SOURCE_GIT%.git}/tree/$tag}" \
       >>"$LOGDIR/publish.log" 2>&1 || gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || die "gh release create $tag"
   fi
   guard_prerelease "$tag"   # again: the release may have existed already

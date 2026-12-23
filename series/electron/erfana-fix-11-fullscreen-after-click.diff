@@ -1,0 +1,115 @@
+diff --git a/shell/browser/feature_list.cc b/shell/browser/feature_list.cc
+index c039bd8a31..68d7b2dec9 100644
+--- a/shell/browser/feature_list.cc
++++ b/shell/browser/feature_list.cc
+@@ -22,6 +22,7 @@
+ #include "printing/buildflags/buildflags.h"
+ #include "sandbox/policy/features.h"
+ #include "services/network/public/cpp/features.h"
++#include "third_party/blink/public/common/features.h"
+ #include "ui/accessibility/ax_features.mojom-features.h"
+ 
+ #if BUILDFLAG(IS_MAC)
+@@ -77,6 +78,13 @@ void InitializeFeatureList() {
+       // properly.
+       std::string(",") + network::features::kLocalNetworkAccessChecks.name;
+ 
++  // Refuses element.requestFullscreen() right after a user click when the
++  // page's view has no focus. An app that hosts pages in a WebContentsView
++  // could then allow it only together with full screen without any click.
++  disable_features +=
++      std::string(",") +
++      blink::features::kSuppressFullscreenFromUnfocusedView.name;
++
+ #if BUILDFLAG(IS_WIN)
+   // See https://chromium-review.googlesource.com/c/chromium/src/+/7204292
+   // This feature causes the following sandbox failure on Windows:
+diff --git a/spec/erfana-fullscreen-activation.spec.ts b/spec/erfana-fullscreen-activation.spec.ts
+new file mode 100644
+index 0000000000..c94a5b5f23
+--- /dev/null
++++ b/spec/erfana-fullscreen-activation.spec.ts
+@@ -0,0 +1,83 @@
++import { BrowserWindow, session, WebContentsView } from 'electron/main';
++
++import { afterEach, describe, expect, it } from 'vitest';
++
++import { randomUUID } from 'node:crypto';
++import { once } from 'node:events';
++import * as http from 'node:http';
++import { setTimeout } from 'node:timers/promises';
++
++import { waitUntil } from './lib/spec-helpers.ts';
++import { closeAllWindows } from './lib/window-helpers.ts';
++
++import type { AddressInfo } from 'node:net';
++
++// Erfana fix 11: a page may go full screen after a user click, and only then, when the app's permission check denies
++// 'automatic-fullscreen'. The click test is meant to fail without the fix; the no-click test is a guard that passes both ways.
++
++const page = `<body style="margin:0"><div id="a" style="width:200px;height:100px">a</div><script>
++  const ask = () => document.getElementById('a').requestFullscreen().then(() => 'entered', (error) => 'rejected: ' + error.message);
++  let clicked = false;
++  const answer = new Promise((resolve) => addEventListener('click', () => { clicked = true; resolve(ask()); }, { once: true }));
++</script></body>`;
++
++// The page sits in a view that does not hold the focus, as when the user last used the app's own toolbar.
++async function openUnfocusedView(port: number) {
++  const ses = session.fromPartition(randomUUID());
++  ses.setPermissionCheckHandler((contents, permission) => (permission as string) !== 'automatic-fullscreen');
++  ses.setPermissionRequestHandler((contents, permission, done) => done(permission === 'fullscreen'));
++  const w = new BrowserWindow({ width: 800, height: 600 });
++  await w.loadURL('data:text/html,<body tabindex=0>host');
++  const view = new WebContentsView({ webPreferences: { session: ses } });
++  w.contentView.addChildView(view);
++  view.setBounds({ x: 0, y: 0, width: 800, height: 600 });
++  await view.webContents.loadURL(`http://127.0.0.1:${port}/`);
++  w.focus();
++  await waitUntil(async () => {
++    w.webContents.focus();
++    await setTimeout(100);
++    return !view.webContents.isFocused();
++  });
++  return { w, contents: view.webContents };
++}
++
++// Serial: the tests need the window focus.
++describe('Erfana full screen after a click', { tags: ['serial'] }, () => {
++  let server: http.Server | undefined;
++  const serve = async () => {
++    server = http.createServer((req, res) => {
++      res.setHeader('content-type', 'text/html');
++      res.end(page);
++    });
++    server.listen(0, '127.0.0.1');
++    await once(server, 'listening');
++    return (server.address() as AddressInfo).port;
++  };
++  afterEach(async () => {
++    await closeAllWindows();
++    server?.close();
++    server = undefined;
++  });
++
++  it('lets a page go full screen after a click when its view does not have the focus', async () => {
++    const { w, contents } = await openUnfocusedView(await serve());
++    // A synthetic click before the page's first frame gets lost: send it until the page has seen one.
++    await waitUntil(async () => {
++      for (const type of ['mouseDown', 'mouseUp'] as const) {
++        contents.sendInputEvent({ type, x: 50, y: 50, button: 'left', clickCount: 1 });
++      }
++      await setTimeout(100);
++      return contents.executeJavaScript('clicked');
++    });
++    expect(await contents.executeJavaScript('answer')).toBe('entered');
++    // Let the macOS animation end, so that the window can close.
++    await waitUntil(() => w.isFullScreen());
++    await setTimeout(1000);
++  });
++
++  it('refuses full screen without a click', async () => {
++    const { contents } = await openUnfocusedView(await serve());
++    // false: executeJavaScript itself gives no user gesture.
++    expect(await contents.executeJavaScript('ask()', false)).toBe('rejected: Permissions check failed');
++  });
++});

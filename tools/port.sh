@@ -235,6 +235,48 @@ else
   die erfana-tests-surface-embed-fixes "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fixtests.err" | tr '\n' ';')"
 fi
 
+# --- Erfana fix 11 (Electron side) -------------------------------------------
+fix11="$here/series/electron/erfana-fix-11-fullscreen-after-click.diff"
+if g apply --3way --index "$fix11" >/dev/null 2>"$here/.local/scratch/fix11.err"; then
+  g commit -q --no-verify -m "fix: let a page go full screen after a click when its view has no focus
+
+Chromium 160 refuses element.requestFullscreen() with 'not granted' when the
+requesting view does not hold the keyboard focus, even right after a user
+click (blink feature SuppressFullscreenFromUnfocusedView). Electron 44 had no
+such rule. An app that hosts pages in a WebContentsView could only get the
+site's full-screen button back by allowing 'automatic-fullscreen', which also
+lets a page go full screen with no click.
+
+Turn the feature off, so the click alone decides again. A page without a
+click is still refused when the app's permission check refuses
+'automatic-fullscreen'.
+
+Erfana fix 11, erfana-engine issue #1." || die fix11 "commit failed"
+  echo "STEP|erfana-fix-11-fullscreen-after-click|OK|applied"
+else
+  die erfana-fix-11-fullscreen-after-click "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix11.err" | tr '\n' ';')"
+fi
+
+# --- Erfana fix 12 (Electron side) -------------------------------------------
+fix12="$here/series/electron/erfana-fix-12-webview-fullscreen-focus-check.diff"
+if g apply --3way --index "$fix12" >/dev/null 2>"$here/.local/scratch/fix12.err"; then
+  g commit -q --no-verify -m "fix: allow the focus to be in the guest when a <webview> goes full screen
+
+When a focused <webview> guest goes full screen, its embedder requests full
+screen too, to mirror it. OnEnterFullscreenModeForTab() then checks that the
+requesting frame is the focused one. The focus is in the guest, which since
+electron/electron#54314 is a WebContents of its own, so the check failed and
+stopped every build that has DCHECKs on. Release builds do not contain it.
+
+Skip the comparison only when the focused frame belongs to another
+WebContents.
+
+Erfana fix 12 on top of electron/electron#54314." || die fix12 "commit failed"
+  echo "STEP|erfana-fix-12-webview-fullscreen-focus-check|OK|applied"
+else
+  die erfana-fix-12-webview-fullscreen-focus-check "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix12.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject; do

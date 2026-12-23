@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Full screen activation probe</title>
+<style>html, body { margin: 0; height: 100%; background: #fff; } iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } #a, #b { width: 200px; height: 100px; background: #ccc; }</style>
+<div id="a">a</div><div id="b">b</div>
+<script>
+  // One request, reported as plain data. `limit` guards against a promise that never settles.
+  window.ask = async (id, limit = 5000) => {
+    const timer = new Promise((resolve) => setTimeout(() => resolve({ outcome: 'timeout' }), limit));
+    const request = document.getElementById(id).requestFullscreen()
+      .then(() => ({ outcome: 'entered' }), (error) => ({ outcome: 'rejected', error: String(error.message || error) }));
+    const result = await Promise.race([request, timer]);
+    return { ...result, element: document.fullscreenElement ? document.fullscreenElement.id : null };
+  };
+  // Waits for the macOS enter animation first: an exit during it may never settle on stock Electron (Erfana fix 7).
+  window.leave = async () => {
+    if (!document.fullscreenElement) return 'not in full screen';
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return Promise.race([document.exitFullscreen().then(() => 'left'), new Promise((resolve) => setTimeout(() => resolve('exit timeout'), 5000))]);
+  };
+  // Runs `body` inside the next click, so it holds that click's activation.
+  window.clicked = false;
+  addEventListener('click', () => { window.clicked = true; }, true);
+  window.onNextClick = (body) => { window.clickResult = new Promise((resolve) => addEventListener('click', async () => resolve(await body()), { once: true })); return true; };
+</script>

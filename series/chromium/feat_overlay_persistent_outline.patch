@@ -19,15 +19,21 @@ frame. Nothing is added to the DOM, to style, to hit testing or to the
 accessibility tree, and the command does not need Overlay.enable (which
 switches the widget to unbuffered input).
 
+Pre-paint keeps a node's own property tree state only for some objects
+(layers, transforms, positioned boxes, the tap-highlighted link). For any
+other node the outline fell back to the root state: it did not scroll with
+the node and was not clipped. LinkHighlight therefore also knows the outlined
+nodes, so pre-paint keeps their state for as long as an outline needs it.
+
 Erfana's Select mode uses it for the hover and the selected outline of the
 built-in browser (Erfana #530, decision D5). Not upstreamed; a candidate for
 a Chromium CL once measured.
 
 diff --git a/third_party/blink/public/devtools_protocol/domains/Overlay.pdl b/third_party/blink/public/devtools_protocol/domains/Overlay.pdl
-index 3314493..d108ac4 100644
+index f56926a..88b1c46 100644
 --- a/third_party/blink/public/devtools_protocol/domains/Overlay.pdl
 +++ b/third_party/blink/public/devtools_protocol/domains/Overlay.pdl
-@@ -292,6 +292,44 @@ experimental domain Overlay
+@@ -316,6 +316,44 @@ experimental domain Overlay
        # Identifier of the backend node to highlight.
        optional DOM.BackendNodeId backendNodeId
  
@@ -72,7 +78,7 @@ index 3314493..d108ac4 100644
    # Disables domain notifications.
    command disable
  
-@@ -465,6 +503,47 @@ experimental domain Overlay
+@@ -489,6 +527,47 @@ experimental domain Overlay
        # Node identifier for which to show an anchor for.
        InspectedElementAnchorConfig inspectedElementAnchorConfig
  
@@ -121,23 +127,32 @@ index 3314493..d108ac4 100644
    command setShowPaintRects
      parameters
 diff --git a/third_party/blink/renderer/core/inspector/build.gni b/third_party/blink/renderer/core/inspector/build.gni
-index 42dad8d..c5fb4d5 100644
+index 66ced02..3dfee09 100644
 --- a/third_party/blink/renderer/core/inspector/build.gni
 +++ b/third_party/blink/renderer/core/inspector/build.gni
-@@ -102,2 +102,4 @@ blink_core_sources_inspector = [
+@@ -100,6 +100,8 @@ blink_core_sources_inspector = [
+   "inspector_injected_script_manager.h",
+   "inspector_page_agent.cc",
    "inspector_page_agent.h",
 +  "inspector_persistent_outline.cc",
 +  "inspector_persistent_outline.h",
    "inspector_performance_agent.cc",
-@@ -168,2 +170,3 @@ blink_core_tests_inspector = [
+   "inspector_performance_agent.h",
+   "inspector_performance_timeline_agent.cc",
+@@ -166,6 +168,8 @@ blink_core_tests_inspector = [
+   "inspector_highlight_test.cc",
+   "inspector_history_test.cc",
    "inspector_page_agent_test.cc",
++  "inspector_persistent_outline_scroll_test.cc",
 +  "inspector_persistent_outline_test.cc",
    "inspector_preload_agent_unittest.cc",
+   "inspector_media_context_impl_unittest.cc",
+   "inspector_session_state_test.cc",
 diff --git a/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc b/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
-index e4073df..29ef3c0 100644
+index 41f7b42..9cb96a1 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
 +++ b/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
-@@ -71,6 +71,7 @@
+@@ -73,6 +73,7 @@
  #include "third_party/blink/renderer/core/inspector/inspector_css_agent.h"
  #include "third_party/blink/renderer/core/inspector/inspector_dom_agent.h"
  #include "third_party/blink/renderer/core/inspector/inspector_overlay_host.h"
@@ -145,7 +160,7 @@ index e4073df..29ef3c0 100644
  #include "third_party/blink/renderer/core/layout/layout_view.h"
  #include "third_party/blink/renderer/core/loader/empty_clients.h"
  #include "third_party/blink/renderer/core/loader/frame_load_request.h"
-@@ -549,6 +550,7 @@ void InspectorOverlayAgent::Trace(Visitor* visitor) const {
+@@ -550,6 +551,7 @@ void InspectorOverlayAgent::Trace(Visitor* visitor) const {
    visitor->Trace(persistent_tool_);
    visitor->Trace(hinge_);
    visitor->Trace(display_cutout_);
@@ -304,10 +319,10 @@ index e4073df..29ef3c0 100644
      frame_overlay_->Paint(context);
    }
 diff --git a/third_party/blink/renderer/core/inspector/inspector_overlay_agent.h b/third_party/blink/renderer/core/inspector/inspector_overlay_agent.h
-index de8bbcc..f021d71 100644
+index 7d699c32..b6871ad 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_overlay_agent.h
 +++ b/third_party/blink/renderer/core/inspector/inspector_overlay_agent.h
-@@ -64,6 +64,7 @@ class FrameOverlay;
+@@ -65,6 +65,7 @@ class FrameOverlay;
  class GraphicsContext;
  class InspectedFrames;
  class InspectorDOMAgent;
@@ -315,7 +330,7 @@ index de8bbcc..f021d71 100644
  class LocalFrame;
  class LocalFrameView;
  class Node;
-@@ -299,6 +300,22 @@ class CORE_EXPORT InspectorOverlayAgent final
+@@ -303,6 +304,22 @@ class CORE_EXPORT InspectorOverlayAgent final
        std::unique_ptr<protocol::Overlay::InspectedElementAnchorConfig>
            inspected_element_anchor_config) override;
  
@@ -338,7 +353,7 @@ index de8bbcc..f021d71 100644
    // InspectorBaseAgent overrides.
    void Init(CoreProbeSink*,
              protocol::UberDispatcher*,
-@@ -383,6 +400,9 @@ class CORE_EXPORT InspectorOverlayAgent final
+@@ -387,6 +404,9 @@ class CORE_EXPORT InspectorOverlayAgent final
    Member<PersistentTool> persistent_tool_;
    Member<Hinge> hinge_;
    Member<DisplayCutout> display_cutout_;
@@ -350,10 +365,10 @@ index de8bbcc..f021d71 100644
    HeapHashMap<WeakMember<Document>, std::unique_ptr<AXContext>>
 diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline.cc b/third_party/blink/renderer/core/inspector/inspector_persistent_outline.cc
 new file mode 100644
-index 0000000..04ba046
+index 0000000..afca21a
 --- /dev/null
 +++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline.cc
-@@ -0,0 +1,386 @@
+@@ -0,0 +1,414 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -374,6 +389,7 @@ index 0000000..04ba046
 +#include "third_party/blink/renderer/core/layout/layout_object.h"
 +#include "third_party/blink/renderer/core/layout/outline_type.h"
 +#include "third_party/blink/renderer/core/page/chrome_client.h"
++#include "third_party/blink/renderer/core/page/link_highlight.h"
 +#include "third_party/blink/renderer/core/page/page.h"
 +#include "third_party/blink/renderer/core/paint/fragment_data.h"
 +#include "third_party/blink/renderer/core/paint/fragment_data_iterator.h"
@@ -493,7 +509,10 @@ index 0000000..04ba046
 +        geometry.rects.push_back(snapped);
 +      }
 +    }
-+    if (geometry.rects.empty()) {
++    // Pre-paint keeps the paint properties of an outlined node (see
++    // KeepPaintProperties()), except of the few objects it gives none, such as
++    // <br>. Those get no outline: the fallback state would misplace it.
++    if (geometry.rects.empty() || !fragment->HasLocalBorderBoxProperties()) {
 +      continue;
 +    }
 +    geometry.unit = Quantize(
@@ -635,13 +654,19 @@ index 0000000..04ba046
 +        return outline->id() == id;
 +      });
 +  if (it != outlines_.end()) {
++    Node* old_node = (*it)->GetNode();
 +    (*it)->Reset(node, style);
++    if (old_node != node) {
++      KeepPaintProperties(node);
++      ReleasePaintProperties(old_node);
++    }
 +  } else {
 +    if (outlines_.size() >= kMaxOutlines) {
 +      return false;
 +    }
 +    outlines_.push_back(
 +        MakeGarbageCollected<InspectorPersistentOutline>(id, node, style));
++    KeepPaintProperties(node);
 +  }
 +  ScheduleRepaint();
 +  return true;
@@ -656,6 +681,7 @@ index 0000000..04ba046
 +  if (it == outlines_.end()) {
 +    return false;
 +  }
++  ReleasePaintProperties((*it)->GetNode());
 +  outlines_.erase(it);
 +  ScheduleRepaint();
 +  return true;
@@ -664,6 +690,9 @@ index 0000000..04ba046
 +void InspectorPersistentOutlines::Clear() {
 +  if (outlines_.empty()) {
 +    return;
++  }
++  for (const auto& outline : outlines_) {
++    ReleasePaintProperties(outline->GetNode());
 +  }
 +  outlines_.clear();
 +  ScheduleRepaint();
@@ -724,6 +753,20 @@ index 0000000..04ba046
 +                                                        1.0f);
 +}
 +
++void InspectorPersistentOutlines::KeepPaintProperties(Node* node) {
++  Page* page = local_root_->GetPage();
++  if (node && page) {
++    page->GetLinkHighlight().AddOutlinedNode(*node);
++  }
++}
++
++void InspectorPersistentOutlines::ReleasePaintProperties(Node* node) {
++  Page* page = local_root_->GetPage();
++  if (node && page) {
++    page->GetLinkHighlight().RemoveOutlinedNode(*node);
++  }
++}
++
 +void InspectorPersistentOutlines::ScheduleRepaint() {
 +  LocalFrameView* view = local_root_->View();
 +  Page* page = local_root_->GetPage();
@@ -742,10 +785,10 @@ index 0000000..04ba046
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline.h b/third_party/blink/renderer/core/inspector/inspector_persistent_outline.h
 new file mode 100644
-index 0000000..fd863c9
+index 0000000..a56bc58
 --- /dev/null
 +++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline.h
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,159 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -893,6 +936,9 @@ index 0000000..fd863c9
 + private:
 +  float DipScale() const;
 +  void ScheduleRepaint();
++  // Tells pre-paint to keep, or no longer keep, the node's paint properties.
++  void KeepPaintProperties(Node*);
++  void ReleasePaintProperties(Node*);
 +
 +  Member<LocalFrame> local_root_;
 +  HeapVector<Member<InspectorPersistentOutline>> outlines_;
@@ -902,6 +948,158 @@ index 0000000..fd863c9
 +}  // namespace blink
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_INSPECTOR_INSPECTOR_PERSISTENT_OUTLINE_H_
+diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc
+new file mode 100644
+index 0000000..5aa4df7
+--- /dev/null
++++ b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_scroll_test.cc
+@@ -0,0 +1,146 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/core/inspector/inspector_persistent_outline.h"
++#include "third_party/blink/renderer/core/layout/layout_object.h"
++#include "third_party/blink/renderer/core/paint/fragment_data.h"
++#include "third_party/blink/renderer/core/testing/core_unit_test_helper.h"
++#include "third_party/blink/renderer/platform/graphics/graphics_context.h"
++#include "third_party/blink/renderer/platform/graphics/paint/float_clip_rect.h"
++#include "third_party/blink/renderer/platform/graphics/paint/geometry_mapper.h"
++#include "third_party/blink/renderer/platform/graphics/paint/paint_controller.h"
++#include "ui/gfx/geometry/rect.h"
++#include "ui/gfx/geometry/rect_conversions.h"
++
++namespace blink {
++
++// Where an outline ends up on screen, for elements that have no paint position
++// (property tree state) of their own: no layer, no transform, no positioning.
++class InspectorPersistentOutlineScrollTest : public RenderingTest {
++ protected:
++  void SetUp() override {
++    RenderingTest::SetUp();
++    outlines_ = MakeGarbageCollected<InspectorPersistentOutlines>(GetFrame());
++  }
++
++  InspectorPersistentOutlines& Outlines() { return *outlines_; }
++
++  void Outline(const char* outline_id, const char* element_id) {
++    InspectorPersistentOutlineStyle style;
++    style.line_color = Color(0, 255, 0);
++    style.line_width = 2;
++    ASSERT_TRUE(Outlines().Set(outline_id, GetElementById(element_id), style));
++  }
++
++  // Paints the outlines and returns the part of them that is visible, in the
++  // coordinates of the view: moved by every scroll offset and cut off by every
++  // clip between the element and the view.
++  gfx::Rect VisibleOnScreen() {
++    UpdateAllLifecyclePhasesForTest();
++    Outlines().UpdatePrePaint();
++    PaintController controller;
++    controller.UpdateCurrentPaintChunkProperties(PropertyTreeState::Root());
++    {
++      GraphicsContext context(controller);
++      Outlines().Paint(context);
++    }
++    const PaintArtifact& artifact = controller.CommitNewDisplayItems();
++    gfx::RectF visible;
++    for (const PaintChunk& chunk : artifact.GetPaintChunks()) {
++      FloatClipRect rect{gfx::RectF(chunk.drawable_bounds)};
++      GeometryMapper::LocalToAncestorVisualRect(
++          chunk.properties.Unalias(), PropertyTreeState::Root(), rect);
++      visible.Union(rect.Rect());
++    }
++    return gfx::ToEnclosingRect(visible);
++  }
++
++  bool HasOwnPaintPosition(const char* element_id) {
++    return GetLayoutObjectByElementId(element_id)
++        ->FirstFragment()
++        .HasLocalBorderBoxProperties();
++  }
++
++  // An ordinary 100 x 50 element, 300 down in a 200 x 200 scrolling area.
++  void SetUpScroller() {
++    SetBodyInnerHTML(R"HTML(
++      <style>body { margin: 0 }</style>
++      <div id="scroller" style="width: 200px; height: 200px; overflow: scroll">
++        <div style="height: 300px"></div>
++        <div id="target" style="margin-left: 20px; width: 100px; height: 50px">
++        </div>
++        <div style="height: 1000px"></div>
++      </div>
++    )HTML");
++  }
++
++ private:
++  Persistent<InspectorPersistentOutlines> outlines_;
++};
++
++TEST_F(InspectorPersistentOutlineScrollTest, MovesWithTheElementAndIsCutOff) {
++  SetUpScroller();
++  Outline("selected", "target");
++
++  // Below the visible part of the area: nothing may show outside the area.
++  EXPECT_EQ(gfx::Rect(), VisibleOnScreen());
++
++  // The element is at 300 - 250 = 50; the 2px line lies around it.
++  GetElementById("scroller")->setScrollTop(250);
++  EXPECT_EQ(gfx::Rect(18, 48, 104, 54), VisibleOnScreen());
++
++  GetElementById("scroller")->setScrollTop(200);
++  EXPECT_EQ(gfx::Rect(18, 98, 104, 54), VisibleOnScreen());
++
++  // The element is at -20..30, so its top is cut off at the area's edge.
++  GetElementById("scroller")->setScrollTop(320);
++  EXPECT_EQ(gfx::Rect(18, 0, 104, 32), VisibleOnScreen());
++}
++
++// The paint position is kept only while an outline needs it.
++TEST_F(InspectorPersistentOutlineScrollTest, KeepsThePaintPositionWhileNeeded) {
++  SetUpScroller();
++  UpdateAllLifecyclePhasesForTest();
++  EXPECT_FALSE(HasOwnPaintPosition("target"));
++
++  // Hover and selection can be on the same element.
++  Outline("hover", "target");
++  Outline("selected", "target");
++  UpdateAllLifecyclePhasesForTest();
++  EXPECT_TRUE(HasOwnPaintPosition("target"));
++
++  EXPECT_TRUE(Outlines().Remove("hover"));
++  UpdateAllLifecyclePhasesForTest();
++  EXPECT_TRUE(HasOwnPaintPosition("target"));
++
++  // The outline moves to another element.
++  Outline("selected", "scroller");
++  UpdateAllLifecyclePhasesForTest();
++  EXPECT_FALSE(HasOwnPaintPosition("target"));
++
++  Outline("selected", "target");
++  UpdateAllLifecyclePhasesForTest();
++  EXPECT_TRUE(HasOwnPaintPosition("target"));
++  Outlines().Clear();
++  UpdateAllLifecyclePhasesForTest();
++  EXPECT_FALSE(HasOwnPaintPosition("target"));
++}
++
++// The element gets a new layout object: the outline must follow it.
++TEST_F(InspectorPersistentOutlineScrollTest, SurvivesANewLayoutObject) {
++  SetUpScroller();
++  Outline("selected", "target");
++  GetElementById("scroller")->setScrollTop(250);
++  EXPECT_EQ(gfx::Rect(18, 48, 104, 54), VisibleOnScreen());
++
++  Element* target = GetElementById("target");
++  target->SetInlineStyleProperty(CSSPropertyID::kDisplay, "none");
++  EXPECT_EQ(gfx::Rect(), VisibleOnScreen());
++  target->SetInlineStyleProperty(CSSPropertyID::kDisplay, "block");
++  GetElementById("scroller")->setScrollTop(250);
++  EXPECT_EQ(gfx::Rect(18, 48, 104, 54), VisibleOnScreen());
++}
++
++}  // namespace blink
 diff --git a/third_party/blink/renderer/core/inspector/inspector_persistent_outline_test.cc b/third_party/blink/renderer/core/inspector/inspector_persistent_outline_test.cc
 new file mode 100644
 index 0000000..14b7a21
@@ -1276,6 +1474,89 @@ index 0000000..14b7a21
 +}
 +
 +}  // namespace blink
+diff --git a/third_party/blink/renderer/core/page/link_highlight.cc b/third_party/blink/renderer/core/page/link_highlight.cc
+index 3c868fb..a64ad0e 100644
+--- a/third_party/blink/renderer/core/page/link_highlight.cc
++++ b/third_party/blink/renderer/core/page/link_highlight.cc
+@@ -29,6 +29,7 @@ LinkHighlight::~LinkHighlight() {
+ 
+ void LinkHighlight::Trace(Visitor* visitor) const {
+   visitor->Trace(page_);
++  visitor->Trace(outlined_nodes_);
+ }
+ 
+ void LinkHighlight::RemoveHighlight() {
+@@ -105,8 +106,27 @@ void LinkHighlight::WillCloseAnimationHost() {
+ }
+ 
+ bool LinkHighlight::IsHighlightingInternal(const LayoutObject& object) const {
+-  DCHECK(impl_);
+-  return &object == impl_->GetLayoutObject();
++  if (impl_ && &object == impl_->GetLayoutObject()) {
++    return true;
++  }
++  Node* node = object.GetNode();
++  return node && outlined_nodes_.Contains(node);
++}
++
++void LinkHighlight::AddOutlinedNode(Node& node) {
++  if (outlined_nodes_.insert(&node).is_new_entry) {
++    if (LayoutObject* object = node.GetLayoutObject()) {
++      object->SetNeedsPaintPropertyUpdate();
++    }
++  }
++}
++
++void LinkHighlight::RemoveOutlinedNode(Node& node) {
++  if (outlined_nodes_.erase(&node)) {
++    if (LayoutObject* object = node.GetLayoutObject()) {
++      object->SetNeedsPaintPropertyUpdate();
++    }
++  }
+ }
+ 
+ void LinkHighlight::UpdateBeforePrePaint() {
+diff --git a/third_party/blink/renderer/core/page/link_highlight.h b/third_party/blink/renderer/core/page/link_highlight.h
+index 775c927..7ba1f50 100644
+--- a/third_party/blink/renderer/core/page/link_highlight.h
++++ b/third_party/blink/renderer/core/page/link_highlight.h
+@@ -11,6 +11,7 @@
+ #include "base/memory/scoped_refptr.h"
+ #include "third_party/blink/renderer/core/core_export.h"
+ #include "third_party/blink/renderer/platform/graphics/compositor_element_id.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_counted_set.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/heap/member.h"
+ 
+@@ -44,10 +45,19 @@ class CORE_EXPORT LinkHighlight final : public GarbageCollected<LinkHighlight> {
+   void AnimationHostInitialized(cc::AnimationHost&);
+   void WillCloseAnimationHost();
+ 
++  // True for the tap-highlighted object and for the objects of persistently
++  // outlined nodes: pre-paint keeps the paint properties of both.
+   bool IsHighlighting(const LayoutObject& object) const {
+-    return impl_ && IsHighlightingInternal(object);
++    return (impl_ || !outlined_nodes_.empty()) &&
++           IsHighlightingInternal(object);
+   }
+ 
++  // The nodes that InspectorPersistentOutline paints around, one count per
++  // outline. An outline is painted in the node's local border box property
++  // tree state, which pre-paint otherwise keeps only for some objects.
++  void AddOutlinedNode(Node&);
++  void RemoveOutlinedNode(Node&);
++
+   void UpdateBeforePrePaint();
+   void UpdateAfterPrePaint();
+   void Paint(GraphicsContext&) const;
+@@ -68,6 +78,7 @@ class CORE_EXPORT LinkHighlight final : public GarbageCollected<LinkHighlight> {
+   bool IsHighlightingInternal(const LayoutObject& object) const;
+ 
+   Member<Page> page_;
++  HeapHashCountedSet<WeakMember<Node>> outlined_nodes_;
+   std::unique_ptr<LinkHighlightImpl> impl_;
+   raw_ptr<cc::AnimationHost, UnprotectedInRelease | DanglingUntriaged>
+       animation_host_ = nullptr;
 diff --git a/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline-expected.txt b/third_party/blink/web_tests/inspector-protocol/overlay/overlay-persistent-outline-expected.txt
 new file mode 100644
 index 0000000..f5af4ef

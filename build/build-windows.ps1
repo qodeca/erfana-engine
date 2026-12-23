@@ -658,7 +658,10 @@ function Symbols-Pack { Join-Path $SymbolsDir "$(Tag-Name)-$KeyPlat" }
 function Get-CrashFilesFault([string]$pack, [string]$zip) {
   $f = Join-Path $pack 'SYMBOLS-INFO.json'
   if (-not (Test-Path -LiteralPath $f)) { return "the crash files of this build are not kept in $pack" }
-  $info = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+  try {
+    $info = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json
+    if (-not $info.files -or -not $info.packs) { throw 'no files or packs' }
+  } catch { return "$f cannot be read" }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $z = [IO.Compression.ZipFile]::OpenRead($zip)
   try {
@@ -759,7 +762,7 @@ function Step-Test {
     Copy-Item "$Out\electron.lib" "$Out\gen\node_headers\Release\node.lib" -Force
     if (-not (Run 'test' 'node' @('script/yarn.js', 'install', '--immutable') $EDir)) { Die 'yarn install in electron/' }
     $env:ELECTRON_OUT_DIR = $OutName
-    $files = 'spec/webview.spec.ts', 'spec/api-web-contents.spec.ts', 'spec/api-debugger.spec.ts', 'spec/chromium.spec.ts', 'spec/api-session.spec.ts', 'spec/erfana-surface-embed-fixes.spec.ts'
+    $files = 'spec/webview.spec.ts', 'spec/api-web-contents.spec.ts', 'spec/api-debugger.spec.ts', 'spec/chromium.spec.ts', 'spec/api-session.spec.ts', 'spec/erfana-surface-embed-fixes.spec.ts', 'spec/erfana-fullscreen-activation.spec.ts'
     # CI=1 so Electron's own CI skip rules apply (e.g. hasCapturableScreen()); BUILD.md § Test gates
     $start = 0; if (Test-Path "$LogDir\test.log") { $start = @(Get-Content "$LogDir\test.log").Count }
     $env:CI = '1'
@@ -804,7 +807,7 @@ function Step-Publish {
   Assert-PreRelease $tag
   & gh release view $tag -R $GhRepo *> $null
   if ($LASTEXITCODE -ne 0) {
-    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub.$(if ($SourceGit) { " Source: $($SourceGit -replace '\.git$', '')/tree/$tag" })" *>> "$LogDir\publish.log"
+    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub. Known risk: up to about 5 seconds after a user click, a page may switch to full screen, also when the user has already moved to another part of the app. It then stays full screen until somebody closes it. Stock Electron 46 refuses that (Chromium feature SuppressFullscreenFromUnfocusedView). This build turns that check off for every page, and an app cannot turn it on again. Electron 44 behaved the same way.$(if ($SourceGit) { " Source: $($SourceGit -replace '\.git$', '')/tree/$tag" })" *>> "$LogDir\publish.log"
     & gh release view $tag -R $GhRepo *> $null; if ($LASTEXITCODE -ne 0) { Die "gh release create $tag" }
   }
   Assert-PreRelease $tag   # again: the release may have existed already

@@ -1,0 +1,49 @@
+{
+  "electron": "46.0.0-beta.6",
+  "label": "before",
+  "places": {
+    "outside": {
+      "scrollTop": 0,
+      "line": {
+        "left": 46,
+        "top": 396,
+        "right": 254,
+        "bottom": 484
+      },
+      "expected": null,
+      "ok": false
+    },
+    "in view": {
+      "scrollTop": 250,
+      "line": {
+        "left": 46,
+        "top": 396,
+        "right": 254,
+        "bottom": 484
+      },
+      "expected": {
+        "left": 146,
+        "right": 354,
+        "top": 246,
+        "bottom": 334
+      },
+      "ok": false
+    },
+    "at the top edge": {
+      "scrollTop": 440,
+      "line": {
+        "left": 46,
+        "top": 396,
+        "right": 254,
+        "bottom": 484
+      },
+      "expected": {
+        "left": 146,
+        "right": 354,
+        "top": 100,
+        "bottom": 144
+      },
+      "ok": false
+    }
+  }
+}

@@ -20,12 +20,12 @@ The scripts run these steps in order; each can be re-run (`--from <step>`, `--on
 |---|---|
 | `preflight` | Refuses to run under a folder with a `node_modules` ancestor; checks tools, versions, free disk, `gh auth`, this machine's signing key and its `build/keys/<platform>.pub`, that this repo is a clean checkout of a pushed commit (§ 6 Guards); writes the build-only git config `<root>/gitconfig-build` (see § 3 Git config) |
 | `tools` | Installs [`electron/build-tools`](https://github.com/electron/build-tools) (the `e` command) at a pinned commit into `<root>/build-tools`, auto-update off |
-| `checkout` | Clones `electron/electron` into `<root>/electron/src/electron`, checks that `--ref` is an upstream branch or tag, checks it out as branch `erfana-build`, and applies our series with [`tools/port.sh`](../tools/port.sh): PR #54314's commits (pinned in `series/electron/pr54314.bundle`), Erfana fixes 3, 6, 7, 9 and 10, our own specs, and our Chromium patches appended to `patches/chromium/.patches` |
+| `checkout` | Clones `electron/electron` into `<root>/electron/src/electron`, checks that `--ref` is an upstream branch or tag, checks it out as branch `erfana-build`, and applies our series with [`tools/port.sh`](../tools/port.sh): PR #54314's commits (pinned in `series/electron/pr54314.bundle`), Erfana fixes 3, 6, 7, 9, 10, 11 and 12, our own specs, and our Chromium patches appended to `patches/chromium/.patches` |
 | `init` | `e init erfana-release -i release -o Release --remote-build none --use-https`, then writes the gn args (below) into the build-tools config; with `--remote-cache` it switches the config to `siso` (§ 6 Guards) |
 | `sync` | `e sync -- --no-history --reset`: shallow `gclient sync` of Chromium and all dependencies (about 33 GB), resetting them first (no `-D`: on a reused root it deletes `src/electron` once gclient checks `src` out again), then Electron's hook applies Electron's patches and ours |
-| `build` | `e build --target electron:release_build electron:electron_chromedriver_zip` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
-| `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/` |
-| `symbols` (Windows only so far) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `.local\crash-files\<tag>-windows-x64\` of this clone (§ 8) |
+| `build` | `e build --target electron:release_build electron:electron_chromedriver_zip third_party/breakpad:minidump_stackwalk` (Electron's release CI target: `dist.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, symbols; and, on macOS and Linux, the crash report reader – § 8); adds `mksnapshot_args` + `gen/v8/embedded.S` to `mksnapshot.zip` as Electron's CI does; checks `dist.zip` and `chromedriver.zip` against Electron's `script/zip_manifests/*.manifest` |
+| `package` | Copies the files under stock names to `<root>/release/<tag>/` and writes `BUILD-INFO-<platform>.json` (refs, commits, the patched tree hash, Chromium version, gn args, toolchain); its sha256 goes to `<root>/state/`. On macOS and Linux it also packs the crash files and keeps them outside the build root (§ 8) |
+| `symbols` (Windows only) | Packs the crash files of the shipped program files with Electron's `script/zip-symbols.py` and keeps them in `.local\crash-files\<tag>-windows-x64\` of this clone (§ 8); macOS and Linux do this inside `package` |
 | `test` | The test gates in section 5 |
 | `publish` | Checks BUILD-INFO, the licence notices, on Windows the kept crash files, and that the release is still a pre-release (§ 6 Guards); creates the GitHub pre-release if missing, writes `SHASUMS256-<platform>.txt` for this platform's files, signs it with this machine's key and checks the signature against `build/keys/<platform>.pub` before anything is uploaded, uploads the files and the signed checksum file, then verifies (API size, sha256 of a fresh download, signature of the re-downloaded checksum file) |
 
@@ -168,7 +168,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 |---|---|---|---|
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
-| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
+| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fix 11) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
 | G3 | Surface Embed probe | macOS: manual, `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header). Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: manual, no ready script for a release build (the script records `MANUAL`); the Linux probe is `surface-embed-pr54314/probe-app-linux/` with `probe-linux-ctl/` | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | Erfana's CI, after the release exists | Not part of this runbook |
 
@@ -176,7 +176,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 
 **How G1 runs, and why.** The spec run gets `CI=1` on all three platforms, so Electron's own CI skip rules apply (for example specs guarded by `hasCapturableScreen()`); without it a spec can run on a host it was never meant for and fail for reasons unrelated to our build. On Linux the run is wrapped in `env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`: this keeps Electron off the live desktop (a run from a GNOME Wayland session drew on the real desktop instead of Xvfb; unsetting `WAYLAND_DISPLAY` alone is not enough, because with `XDG_SESSION_TYPE=wayland` Chromium still finds the default `wayland-0` socket – check that `test.log` has no `--ozone-platform=wayland` line), and the screen matches Electron CI (`pipeline-segment-electron-test.yml`) – Fedora's `xvfb-run` otherwise starts a 640x480x24 screen. The G1 summary parser has a self-test: `bash build/tests/run.sh` (it also checks the PowerShell copy when `pwsh` is installed).
 
-**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutlineTest.*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build: after `e sync`, apply `series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch` in `src` with `git apply`, set `out/Testing/args.gn` to `import("//electron/build/args/testing.gn")`, build `electron content_browsertests content_unittests blink_unittests` with `e d autoninja -C out/Testing`, and run each binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
+**Chromium fix tests (Testing build, manual).** The gtests for Chromium fixes 4 and 5 (`InspectorPersistentOutline*` in `blink_unittests`, `TouchEmulatorTest.*` in `content_unittests`, `SurfaceEmbedConnectorImplBrowserTest.TouchEmulation*` in `content_browsertests`) need a Testing build: after `e sync`, apply `series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch` in `src` with `git apply`, set `out/Testing/args.gn` to `import("//electron/build/args/testing.gn")`, build `electron content_browsertests content_unittests blink_unittests` with `e d autoninja -C out/Testing`, and run each binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
 
 ### Showing that a new spec can fail
 
@@ -221,7 +221,6 @@ The run counts when each test fails on its own check, not at start-up. The spec 
 |---|---|
 | `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s; the log does not show which step hangs. Cause not known ([issue #18](https://github.com/qodeca/erfana-engine/issues/18)). Fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) does not change these tests |
 | `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Failed in 4 of 4 runs: the stream is not released. Cause not known ([issue #19](https://github.com/qodeca/erfana-engine/issues/19)). Fix 9 does not change this test |
-| `InspectorPersistentOutlineTest.*` (`blink_unittests`) | Crash in `fragment_data.cc` (`NOTREACHED`): an open bug in the fix 4 patch, item 1 of `docs/plans/2026-12-22-erfana-engine-remaining-work.md` |
 
 ## 6. Run it
 
@@ -266,7 +265,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
 | 10 | Source tag (PLAN E8) | publish, before the release is made | The patched Electron commit gets the release tag `v<version>-erfana.<n>` in the build checkout, and its tree must equal `BUILD-INFO`'s `electron_patched_tree`. With `ERFANA_SOURCE_GIT` set (the source fork), the tag is pushed there; when another platform pushed it first, its tree is checked instead (same tree, other commit is accepted). Without it the tag is only made and checked locally. The scripts have no default; the planned fork is `qodeca/electron` ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6) |
-| 11 | Crash files (Windows) | start of the run; symbols; publish, before the source tag | `-SymbolsDir` is inside the build root (or holds it). Symbols: a program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `zip-symbols.py` left a file out. Publish: the kept crash files are missing, damaged, or of another build than the Electron zip |
+| 11 | Crash files of this build | macOS, Linux: package. Windows: start of the run; symbols; publish, before the source tag | **macOS, Linux:** `symbols.zip` has no symbols with the module id of the built engine binary (a reused root also holds symbols of older builds). The BUILD-INFO hash is recorded after this step, so publish refuses a build whose crash files were not kept. **Windows:** `-SymbolsDir` is inside the build root (or holds it). Symbols: a program file of the Electron zip that we build has no PDB in the output folder, or a PDB with another ID; no Breakpad file has the ID of this `electron.exe`; `zip-symbols.py` left a file out. Publish: the kept crash files are missing, damaged, or of another build than the Electron zip |
 
 `ERFANA_ALLOW_DIRTY_SOURCE=1` skips guard 1's clean-and-pushed check of this repository. It is only for testing the scripts; a build for release never sets it.
 
@@ -299,11 +298,42 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 
 ## 8. Crash files: read a crash report
 
-A crash report (`.dmp`) holds only addresses. The crash files of the **same build** turn them into function names. They cannot be made again later: a new build has other IDs. They are never uploaded, and there is one copy per platform.
+A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. They cannot be made again later: a new build has other IDs. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only.
 
-### Windows x64
+**Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder.
 
-**Where:** `.local\crash-files\<tag>-windows-x64\` in the clone on the Windows build machine, for example `.local\crash-files\v46.0.0-beta.6-erfana.1-windows-x64\` (about 0.9 GB per build). Git ignores this folder, so `git clean -x` or deleting the clone deletes the crash files too.
+- The folder is outside the build root, so a new build or a drop of the root does not delete it. Git ignores it: `git clean -x` or deleting the clone deletes the crash files too. Before you delete a clone, copy the folder to a safe place: without it nobody can read the crash reports of the builds that users have.
+- An older pack of the same tag is never deleted: it gets the ending `.old-<time>`. Delete it by hand only when you are sure that it is not the pack of the published build. If in doubt, keep both.
+
+> **A report from a user is untrusted input.** The reader parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy the report and the crash files to a virtual machine (or Windows Sandbox) with the network off, and read it there. A report also holds memory of the user's app, so never commit it or attach it to an issue.
+
+The user finds the report in the folder `app.getPath('crashDumps')`: in `reports/` on Windows, in `pending/` or `completed/` on macOS and Linux. It exists only when the app started Electron's `crashReporter`.
+
+### macOS and Linux
+
+The `package` step packs the files with Electron's `script/zip-symbols.py`.
+
+| File | What it is |
+|---|---|
+| `symbols.zip` | The symbols, in `breakpad_symbols/` (about 390 MB on macOS) |
+| `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
+| `BUILD-INFO-<platform>.json` | Which build the files belong to |
+
+**Read a report** (from the root of the clone; the reader takes the unpacked folder):
+
+```bash
+C=.local/crash-files/<tag>-<key platform>
+unzip -q "$C/symbols.zip" 'breakpad_symbols/*' -d "$C"
+"$C/minidump_stackwalk" <report>.dmp "$C/breakpad_symbols" 2>/dev/null | less
+```
+
+Look for `Thread <n> (crashed)`: its line ` 0` names the function, the source file and the line. Names are missing when the files are of another build: compare the tag with the version of the app that crashed.
+
+**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`. **Not run yet:** the step inside a full Linux package run.
+
+### Windows
+
+The `symbols` step keeps about 0.9 GB per build in `.local\crash-files\<tag>-windows-x64\`.
 
 | File | What |
 |---|---|
@@ -311,7 +341,7 @@ A crash report (`.dmp`) holds only addresses. The crash files of the **same buil
 | `symbols.zip` | The Breakpad file of `electron.exe`, for tools such as `minidump_stackwalk` |
 | `SYMBOLS-INFO.json` | The tag, and the sha256, PDB name and ID of each program file |
 
-`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. It never deletes an older pack: when the same tag is built again, the old folder gets the ending `.old-<time>`. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of the published `electron.exe`; delete another one by hand. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
+`d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of **every** `.exe` and `.dll` in the published Electron zip; `electron.exe` alone is not enough. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
 
 **Read a report.** Put four things in one new, empty folder:
 
@@ -319,9 +349,7 @@ A crash report (`.dmp`) holds only addresses. The crash files of the **same buil
 - the report, renamed to `report.dmp`;
 - a copy of the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), with the name `x64`.
 
-> **A report from a user is untrusted input.** The debugger parses it, and it can name paths that the sender chose. Do not open it on a build machine, which holds the signing key: copy the folder to Windows Sandbox or a virtual machine with the network off, and read it there. A report also holds memory of the user's app, so never commit it or attach it to an issue.
-
-Then, in PowerShell, in that folder:
+For a report from a user, copy this folder to the virtual machine or the sandbox first (see the warning above). Then, in PowerShell, in that folder:
 
 ```powershell
 Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
@@ -329,3 +357,5 @@ Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
 ```
 
 The stack is under `Call Site`; line `00` is the function that crashed. **Check the last block first:** `lmvm electron` must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
+
+**Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. **Not run yet:** the step inside a full build, and the commands inside a sandbox.

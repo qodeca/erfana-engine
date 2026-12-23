@@ -1,0 +1,20 @@
+diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
+index f7a61b3f4b..6d5170775f 100644
+--- a/shell/browser/api/electron_api_web_contents.cc
++++ b/shell/browser/api/electron_api_web_contents.cc
+@@ -2712,7 +2712,14 @@ void WebContents::OnEnterFullscreenModeForTab(
+     // requests fullscreen to mirror the guest; it has no fullscreen frame yet.
+     if (!native_lifecycle_->fullscreen_frame_)
+       native_lifecycle_->fullscreen_frame_ = requesting_frame;
+-    DCHECK_EQ(native_lifecycle_->fullscreen_frame_, source->GetFocusedFrame());
++    // The user's focus stays in that guest, so the focused frame is then the
++    // guest's and not one of `source`: there is nothing to compare.
++    content::RenderFrameHost* focused_frame = source->GetFocusedFrame();
++    const bool focus_is_in_guest =
++        focused_frame &&
++        content::WebContents::FromRenderFrameHost(focused_frame) != source;
++    DCHECK(focus_is_in_guest ||
++           native_lifecycle_->fullscreen_frame_ == focused_frame);
+     return;
+   }
+ 

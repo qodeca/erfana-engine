@@ -57,7 +57,7 @@ fails=0
 W="$(mktemp -d "$T/guards.XXXXXX")"; trap 'rm -f "$tmp"; rm -rf "$W"' EXIT
 LOGDIR="$W/logs"; STATE="$W/state"; ROOT="$W/root"; BT="$W/bt"; OUT="$ROOT/electron/src/out/Release"
 mkdir -p "$LOGDIR" "$STATE" "$ROOT" "$BT/configs" "$OUT"
-PLAT=test; ARCH=x64; REV=0; VERSION=1.2.3
+PLAT=test; ARCH=x64; KEYPLAT=testkey; REV=0; VERSION=1.2.3
 refuses() { # refuses <what> <text the refusal must contain> <command...>
   local what="$1" want="$2" out rc; shift 2
   out="$( ( "$@" ) 2>&1 )"; rc=$?
@@ -202,6 +202,39 @@ for n in ('LICENSE', 'LICENSES.chromium.html', 'version'): put('out/' + n, b'x')
 for n in (1, 5): put('out/breakpad_symbols/electron.exe.pdb/%032X1/electron.exe.sym' % n, b'MODULE')
 PY
 
+# 11. macOS and Linux crash files: the kept symbols must be those of the built binary; an earlier set of the same tag stays
+python3 - "$W" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1] + '/symbols.zip', 'w') as z: z.writestr('breakpad_symbols/My App/AAAA0/My App.sym', 'MODULE x')
+PY
+passes "11 crash files: symbols of the built binary" guard_crash_files "$W/symbols.zip" "My App" AAAA0
+refuses "11 crash files: symbols of another build only" "has no symbols for the built My App (module id BBBB0)" guard_crash_files "$W/symbols.zip" "My App" BBBB0
+refuses "11 crash files: module id not readable" "cannot read the module id" guard_crash_files "$W/symbols.zip" "My App" ""
+refuses "11 crash files: no zip" "cannot read" guard_crash_files "$W/nosuch.zip" "My App" AAAA0
+keep_twice() {
+  SRC="$W"; CRASH_ROOT="$W/crash"; CRASH_MODULE="My App"; platform_module_id() { echo AAAA0; }; run_logged() { :; }
+  cp "$W/symbols.zip" "$OUT/symbols.zip"; echo reader > "$OUT/minidump_stackwalk"
+  keep_crash_files "$W/BUILD-INFO.json" && keep_crash_files "$W/BUILD-INFO.json"
+}
+passes "11 crash files: kept, then kept again" keep_twice
+check "11 crash files: files in the folder of the tag" "$(ls "$W/crash/v1.2.3-erfana.0-testkey" | tr '\n' ' ')" "BUILD-INFO.json minidump_stackwalk symbols.zip "
+check "11 crash files: the earlier set is kept" "$(ls -d "$W/crash/v1.2.3-erfana.0-testkey.old-"* | wc -l | tr -d ' ')" 1
+keep_fails() { # keep_fails <module id of the built binary> <exit code of zip-symbols.py>
+  local id="$1" rc="$2"; SRC="$W"; CRASH_ROOT="$W/crash-fail"; CRASH_MODULE="My App"
+  platform_module_id() { echo "$id"; }; run_logged() { return "$rc"; }
+  keep_crash_files "$W/BUILD-INFO.json"
+}
+refuses "11 crash files: the step refuses symbols of another build" "has no symbols for the built My App" keep_fails BBBB0 0
+refuses "11 crash files: zip-symbols.py fails" "zip-symbols.py failed" keep_fails AAAA0 1
+check "11 crash files: nothing kept after a refusal" "$(ls -A "$W/crash-fail" 2>/dev/null)" ""
+for f in build/lib/common.sh build/build-windows.ps1; do
+  check "release notes name the full screen risk ($f)" "$(grep 'gh release create' -A1 "$HERE/../../$f" | grep 'SuppressFullscreenFromUnfocusedView' | grep 'stays full screen until' | grep -c 'every page')" 1
+done
+check "11 crash files: kept before the hash that publish needs" "$(declare -f step_package | grep -oE '^ *(rm -f -- "\$\(build_info_hash_file\)|keep_crash_files|record_build_info_hash)' | awk '{print $1}' | tr '\n' ' ')" "rm keep_crash_files record_build_info_hash "
+# The id rule for Linux: Breakpad reads the first 16 bytes as a GUID, so its first three fields are byte-swapped
+# (breakpad common/linux/file_id_unittest.cc).
+check "11 crash files: ELF build id to module id" "$(bash -c "$(sed -n '/^module_id_from_build_id()/,/^}/p' "$HERE/../build-linux.sh"); module_id_from_build_id 000102030405060708090a0b0c0d0e0f10111213")" 030201000504070608090A0B0C0D0E0F0
+
 if command -v pwsh >/dev/null; then
   # The same guards in build-windows.ps1: its functions are loaded from the syntax tree (the script is not run);
   # Die throws and Log is quiet; gh, E and SetThreadExecutionState are stubs.
@@ -294,7 +327,7 @@ if command -v pwsh >/dev/null; then
     $rows = @(Get-ShippedSymbols (J "sym/good.zip") $bin)
     Is "11 crash files: each shipped file with its PDB and ID" (($rows | ForEach-Object { "$($_.file)=$($_.pdb)/$($_.id)" }) -join " ") "electron.exe=electron.exe.pdb/000000000000000000000000000000011 helper.dll=helper.dll.pdb/000000000000000000000000000000021 d3dcompiler_47.dll=/"
     Refuses "11 crash files: PDB of another build" "belongs to another build" { $null = Get-ShippedSymbols (J "sym/stale.zip") $bin }
-    Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in" { Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
+    Refuses "11 crash files: PDB missing" "its crash file gone.dll.pdb is not in" { $null = Get-ShippedSymbols (J "sym/nopdb.zip") $bin }
     Refuses "11 crash files: program file without a PDB name" "names no PDB" { Get-ShippedSymbols (J "sym/noid.zip") $bin }
     Is "11 crash files: a file that is not a PDB has no ID" (Get-PdbGuid (J "sym/notapdb.pdb")) ""
     Refuses "11 crash files: release not packaged" "run -From package" { Get-ShippedSymbols (J "sym/none.zip") $bin }
@@ -327,6 +360,13 @@ if command -v pwsh >/dev/null; then
       Is "11 crash files: the commit is the one of the packaged build" (Get-Content (Join-Path $kept "SYMBOLS-INFO.json") -Raw | ConvertFrom-Json).electron_patched_commit "abc"
       Passes "11 crash files: same build again" { Step-Symbols }
       Is "11 crash files: the same build is not packed twice" @(Get-ChildItem $SymbolsDir -Directory).Count 1
+      foreach ($broken in "", "{", "{}") {
+        Set-Content (Join-Path $kept "SYMBOLS-INFO.json") $broken
+        Refuses "11 publish: SYMBOLS-INFO.json holds [$broken]" "cannot be read" { Assert-CrashFiles $kept $stage }
+      }
+      Passes "11 crash files: the kept pack has a broken SYMBOLS-INFO.json" { Step-Symbols }
+      Is "11 crash files: the broken pack is set aside" "$(@(Get-ChildItem $SymbolsDir -Directory).Count) $(Get-CrashFilesFault $kept $stage)" "2 "
+      Get-ChildItem $SymbolsDir -Directory -Filter "*.old-*" | Remove-Item -Recurse -Force
       Passes "11 publish: the crash files of this build are kept" { Assert-CrashFiles $kept $stage }
       Refuses "11 publish: no crash files" "are not kept in" { Assert-CrashFiles (J "sym/nothing") $stage }
       Refuses "11 publish: only a DLL differs" "belong to another build" { Assert-CrashFiles $kept (J "sym/dll.zip") }
