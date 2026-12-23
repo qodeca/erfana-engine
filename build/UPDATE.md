@@ -21,6 +21,7 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | `STEP\|erfana-fix-6…\|FAILED` | Re-make `series/electron/erfana-fix-6-webview-fullscreen-mirror.diff` against the new code (drop it if upstream's `<webview>` mirrors guest fullscreen itself and `spec/webview.spec.ts` "should make parent frame element fullscreen too" passes without it) |
 | `STEP\|erfana-fix-7…\|FAILED` | Re-make `series/electron/erfana-fix-7-fullscreen-resync-after-transition.diff` against the new code |
 | `STEP\|erfana-fix-9…\|FAILED` | Re-make `series/electron/erfana-fix-9-webview-attach-specs.diff` against the new specs |
+| `STEP\|erfana-fix-10…\|FAILED` | Re-make `series/electron/erfana-fix-10-network-hints-browser-context.diff` against the new code (drop it if upstream's `NetworkHintsHandlerImpl` no longer holds a `raw_ptr` to the browser context) |
 | `STEP\|erfana-fix-11…\|FAILED` | Re-make `series/electron/erfana-fix-11-fullscreen-after-click.diff` against the new code (drop it if Chromium removed the feature `SuppressFullscreenFromUnfocusedView` and `spec/erfana-fullscreen-activation.spec.ts` passes without it) |
 | `STEP\|erfana-fix-12…\|FAILED` | Re-make `series/electron/erfana-fix-12-webview-fullscreen-focus-check.diff` against the new code (drop it if upstream changed the check and the `requestFullscreen from webview` tests in `spec/webview.spec.ts` pass on a Testing build without it) |
 | `STEP\|stale-specs\|FAILED` | An upstream spec still calls the removed `attachToIframe`: rewrite it in the fix 9 diff |

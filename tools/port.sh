@@ -194,6 +194,25 @@ fi
 stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '\n' ' ')"
 [ -z "$stale" ] || die stale-specs "tests still call the removed attachToIframe after fix 9: $stale"
 
+# --- Erfana fix 10 (Electron side) -------------------------------------------
+fix10="$here/series/electron/erfana-fix-10-network-hints-browser-context.diff"
+if g apply --3way --index "$fix10" >/dev/null 2>"$here/.local/scratch/fix10.err"; then
+  g commit -q --no-verify -m "fix: do not keep a raw browser context pointer in the network hints handler
+
+NetworkHintsHandlerImpl lives as long as its mojo pipe. When the app exits
+before the UI thread handles the pipe's disconnect, the handler outlives the
+browser context and its raw_ptr dangles. A build with DCHECKs then stops at
+exit with 'Check failed: !errors.' (partition_alloc_support.cc). Keep a
+WeakPtr instead. The 'preconnect' event works as before.
+
+The bug is in stock Electron, not in electron/electron#54314.
+
+Erfana fix 10." || die fix10 "commit failed"
+  echo "STEP|erfana-fix-10-network-hints|OK|applied"
+else
+  die erfana-fix-10-network-hints "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix10.err" | tr '\n' ';')"
+fi
+
 # --- Erfana fix tests (Electron specs for Chromium fixes 1, 2, 4, 5) ----------
 fixtests="$here/series/electron/erfana-tests-surface-embed-fixes.diff"
 if g apply --3way --index "$fixtests" >/dev/null 2>"$here/.local/scratch/fixtests.err"; then
