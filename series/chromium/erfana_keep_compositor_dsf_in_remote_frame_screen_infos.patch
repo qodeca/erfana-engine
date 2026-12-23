@@ -115,7 +115,7 @@ index e2cd4da..42b2379 100644
  screen.width:
  1402
 diff --git a/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js b/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
-index 6a5c932..d1f4b12 100644
+index 6a5c932..ea9f782 100644
 --- a/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
 +++ b/third_party/blink/web_tests/http/tests/inspector-protocol/emulation/emulation-oopifs.js
 @@ -2,7 +2,9 @@
@@ -125,7 +125,7 @@ index 6a5c932..d1f4b12 100644
 -  await dp.Target.setAutoAttach({autoAttach: true, waitForDebuggerOnStart: false});
 +  await dp.Target.setAutoAttach({autoAttach: true, waitForDebuggerOnStart: false, flatten: true});
 +  const attached = dp.Target.onceAttachedToTarget(
-+      e => e.params.targetInfo.url.includes('devtools.oopif.test'));
++      e => e.params.targetInfo.type === 'iframe');
  
    testRunner.log('Navigating to page with OOPIF');
    await dp.Page.enable();
