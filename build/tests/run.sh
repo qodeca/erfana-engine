@@ -192,6 +192,9 @@ keep_fails() { # keep_fails <module id of the built binary> <exit code of zip-sy
 refuses "11 crash files: the step refuses symbols of another build" "has no symbols for the built My App" keep_fails BBBB0 0
 refuses "11 crash files: zip-symbols.py fails" "zip-symbols.py failed" keep_fails AAAA0 1
 check "11 crash files: nothing kept after a refusal" "$(ls -A "$W/crash-fail" 2>/dev/null)" ""
+for f in build/lib/common.sh build/build-windows.ps1; do
+  check "release notes name the full screen risk ($f)" "$(grep 'gh release create' -A1 "$HERE/../../$f" | grep -c 'SuppressFullscreenFromUnfocusedView')" 1
+done
 check "11 crash files: kept before the hash that publish needs" "$(declare -f step_package | grep -oE '^ *(rm -f -- "\$\(build_info_hash_file\)|keep_crash_files|record_build_info_hash)' | awk '{print $1}' | tr '\n' ' ')" "rm keep_crash_files record_build_info_hash "
 # The id rule for Linux: Breakpad reads the first 16 bytes as a GUID, so its first three fields are byte-swapped
 # (breakpad common/linux/file_id_unittest.cc).

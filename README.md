@@ -2,6 +2,8 @@
 
 > **Not official Electron.** erfana-engine is a modified build of [Electron](https://www.electronjs.org/) made by Qodeca for the Erfana app. It is not made, endorsed or supported by the Electron project or the OpenJS Foundation. "Electron" is used here only to name the upstream project this build is based on. Builds published here are for Erfana; pre-releases marked "test build, not for use" are for Erfana's own tests only.
 
+> **Known risk – full screen.** After a user click, a page may go full screen for about 5 seconds, also when the user has already moved to another part of the app, such as an address bar. Stock Electron 46 refuses that. This build turns that check off (Chromium feature `SuppressFullscreenFromUnfocusedView`, fix 10) for every page, and an app cannot turn it on again. Electron 44 behaved the same way. Without a click, or when the app's permission handler refuses `fullscreen`, the page still cannot. The owner accepted this on 2026-12-23 (engine issue #1).
+
 Erfana's own Electron build: the patch series, the scripts that build and release it, and the research behind it. It also backs up everything about the custom Electron build Erfana is evaluating for its browser tab: Electron draft PR [electron/electron#54314](https://github.com/electron/electron/pull/54314) ("refactor: host `<webview>` guests through Surface Embed", head `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745`, Chromium 155.0.8046.0), the fixes written for it, the build scripts and logs, the probe apps and their results, and the research reports.
 
 Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-pr54314/` and the older folders in `research/` are copies.

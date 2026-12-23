@@ -642,7 +642,7 @@ function Step-Publish {
   Assert-PreRelease $tag
   & gh release view $tag -R $GhRepo *> $null
   if ($LASTEXITCODE -ne 0) {
-    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub.$(if ($SourceGit) { " Source: $($SourceGit -replace '\.git$', '')/tree/$tag" })" *>> "$LogDir\publish.log"
+    & gh release create $tag -R $GhRepo --prerelease --target $head --title "erfana-engine $ver-erfana.$Rev (modified build, based on Electron $ver)" --notes "Electron $ver with Erfana's patch series (series/ at $head). Built by build/ scripts; one platform per machine. Each platform has its own SHASUMS256-<platform>.txt and .minisig, signed by that machine's key; verify with build/keys/<platform>.pub. Known risk: after a user click, a page may go full screen for about 5 seconds, also when the user has already moved to another part of the app. Stock Electron 46 refuses that (Chromium feature SuppressFullscreenFromUnfocusedView); this build does not, like Electron 44.$(if ($SourceGit) { " Source: $($SourceGit -replace '\.git$', '')/tree/$tag" })" *>> "$LogDir\publish.log"
     & gh release view $tag -R $GhRepo *> $null; if ($LASTEXITCODE -ne 0) { Die "gh release create $tag" }
   }
   Assert-PreRelease $tag   # again: the release may have existed already
