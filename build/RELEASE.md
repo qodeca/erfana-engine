@@ -82,6 +82,6 @@ The agent resumes in the same build root (never wiped) and pushes a new report c
 
 ## 5. Promote
 
-First, each build machine makes a second copy of its crash files ([BUILD.md § 8](BUILD.md#8-crash-files-read-a-crash-report)).
+First, each build machine makes a second copy of its crash files ([BUILD.md § 8](BUILD.md#8-crash-files-read-a-crash-report)), and the owner moves it to a private place on another disk.
 
 When all three platforms verify and Erfana's own gates pass on this build (its Linux e2e and packaging dry run), the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.

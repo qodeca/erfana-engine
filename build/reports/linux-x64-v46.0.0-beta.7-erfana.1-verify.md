@@ -6,7 +6,8 @@ TAG: v46.0.0-beta.7-erfana.1
 RELEASE: https://github.com/qodeca/erfana-engine/releases/tag/v46.0.0-beta.7-erfana.1
 All times: 24 December 2026, UTC
 FILES ON ANOTHER MACHINE: PASS, on the macOS build machine with a fresh download. Signature valid with build/keys/linux-x64.pub, all 4 listed files OK, sizes as in the build report; tag, versions, series_repo_commit 9b48437 and electron_patched_tree 34908262 as in the other two BUILD-INFO files
-SMOKE RUN ON THE PLATFORM:
+  How: a script on the Mac with the same checks as the block in build/RELEASE.md § 3 (12:10). It did not check the commit of the release tag and the pre-release mark; both were checked later the same day and are right
+SMOKE RUN ON THE PLATFORM (run on the platform's build machine; its results were sent to the Mac and written down there):
   download: fresh, new folder under .local/verify/
   signature: "Signature and comment signature verified", trusted comment "erfana-engine v46.0.0-beta.7-erfana.1 linux-x64", public key from origin/main
   sha256: electron-v46.0.0-beta.7-linux-x64.zip: OK
