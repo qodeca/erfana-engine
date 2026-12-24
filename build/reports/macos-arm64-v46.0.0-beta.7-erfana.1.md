@@ -5,11 +5,11 @@ PLATFORM: macos-arm64
 TAG: v46.0.0-beta.7-erfana.1
 RELEASE: https://github.com/qodeca/erfana-engine/releases/tag/v46.0.0-beta.7-erfana.1
 MACHINE: macOS 27.2, Apple M5 Pro, 18 cores, 64 GB RAM, build root <clone>/.local/build (new and empty at the start), free disk 375 GB before / 214 GB after
-TOOLCHAIN: macOS 27.2, Xcode 27.3 (27C47), SDK from the pinned build-tools, Node 24.22.2, Python 3.9.6, git 2.54.0, gh 2.103.3, minisign 2.0.1
+TOOLCHAIN: macOS 27.2, Xcode 27.3 (27C47), SDK 26.5 (from the pinned build-tools), Node 24.22.2, Python 3.9.6, git 2.54.0, gh 2.103.3, minisign 2.0.1
 ELECTRON_REF: v46.0.0-beta.7   ELECTRON_VERSION: 46.0.0-beta.7   CHROMIUM: 160.0.8195.45
 ELECTRON_BASE: 529c88e1dfaaa93c707f4041df51256a56503b88   ELECTRON_PATCHED: 20b9e3fe444859e2bf4e33376de7fc8ca0d17398 (tree 34908262d81fcff1b62b69dff2f22b486b34ff5d)
 SERIES_COMMIT: 9b48437a14a4ce6e65eafe11ee156cac4373e2d5
-TIMINGS: preflight 0, tools 0, checkout 1, init 1, sync 29, build 79, package 0, test 5 (second run; the first took 3 and failed, see WARNINGS), publish 3 minutes
+TIMINGS: preflight 0, tools 0, checkout 1, init 1, sync 29, build 79, package 0, test 5 (second run; the first took 3 and failed, see WARNINGS), publish 3; total 118 minutes, without the first test run
 TESTS:
   G0 patches + manifests: PASS
   G7 versions: PASS (46.0.0-beta.7 160.0.8195.45 26.15.1)
@@ -19,7 +19,7 @@ CHECKS ON THE FINISHED BUILD (all before the publish step, which started at 09:5
   source state (08:20:22 UTC, before the build step): electron: no change. src: third_party/angle, third_party/boringssl/src, third_party/ffmpeg, third_party/libaddressinput/src, third_party/skia, third_party/sqlite/src, third_party/webrtc, v8 – all in Electron's own list, electron/patches/config.json. Series: OK, 17 commits on top of 529c88e1df. Nothing from series/chromium/testing/. Last line "--- complete".
   full screen, clicks (09:56:18 UTC): PASS (46.0.0-beta.7 against 44.9.3: 0 different of 18)
   full screen, --rules (09:57:33 UTC): PASS (exit 0, 6 of 6 cases)
-  same files directly before publishing: same
+  same files directly before publishing (09:58:30 UTC, in the same command as the publish step): same
   crash read with the kept files (crash 09:57:59 UTC, read 09:58:15 UTC): PASS (0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]); without them the name is missing: yes (0  Electron Framework + 0x3052ba4)
 FILES (sha256  bytes  name):
   6560e05bad9cbd59c3c59d4b6f188c4108a117aeab8a2c7d4e4e507a688374e1  883  BUILD-INFO-darwin-arm64.json
