@@ -12,7 +12,7 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 
 | Path | What it is |
 |---|---|
-| [`build/BUILD.md`](build/BUILD.md) | Runbook: prerequisites per OS, build, test gates, per-machine signing keys, publishing a GitHub Release `v<electron-version>-erfana.<n>` |
+| [`build/BUILD.md`](build/BUILD.md) | Runbook: prerequisites per OS, build, test gates, per-machine signing keys, publishing a GitHub Release `v<electron-version>-erfana.<n>`, and reading a crash report (§ 8) |
 | [`build/UPDATE.md`](build/UPDATE.md) | Moving to a newer official Electron |
 | [`build/RELEASE.md`](build/RELEASE.md) | How the owner starts, verifies and promotes the three platform builds |
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
@@ -58,6 +58,8 @@ Small text and code files are in git. Large binaries are GitHub Release assets o
 | `research/browser-tab-direction/own-electron-build-plan.md` and `own-build-plan-work/` | Plan for maintaining Erfana's own Electron build, plus its working files: diffs (`pr54314.diff`, `our-chromium.diff`, `build-electron.diff`), copies of the Surface Embed Chromium files per version (`cr-152.0.7977.169/`, `cr-156.0.8078.157/`, `cr-160.0.8195.20/`), and port dry-run notes for Electron 44 and 45 (`electron-clone/t44.txt`, `t45.txt`). Not copied: `electron-clone/e/` (see "Not backed up") and the empty `.git/` folders inside the `cr-*` copies (initialised, no commits, no remote) | `.local/browser-tab-direction/own-build-plan-work/` |
 | `research/select-outline-without-page-injection/` | Report, probe results, raw research notes, probes and screenshots for drawing the Select-mode outline without injecting into the page | `.local/select-outline-without-page-injection/` |
 | `research/a0-probes/` | A0 early measurements of the Surface Embed `<webview>` on `v46.0.0-beta.6-erfana.0` (Linux, Windows, macOS): probe app, one results file per platform plus an addendum for real input on macOS, raw logs and screenshots. In the logs, `<repo>` replaces the local path of the clone, and `probes/a0` is the folder's old name | – |
+| `research/fullscreen-activation/` | Probe for the full screen rules (engine issue #1, spec 027 of `qodeca/erfana`) with its results; also a check on each finished build ([BUILD.md § 5](build/BUILD.md#checks-on-the-finished-build-before-publishing)) | – |
+| `research/crash-check/` | Small app that crashes on purpose, to prove that a crash report can be read with the kept crash files ([BUILD.md § 8](build/BUILD.md#8-crash-files-read-a-crash-report)) | – |
 | `MANIFEST.sha256`, `RELEASE-ASSETS.sha256` | sha256 of every file in git (`shasum -a 256 -c MANIFEST.sha256` from the repo root, or `sha256sum -c MANIFEST.sha256` where `shasum` is not installed, as on our Fedora build machine; regenerate with the command in its header, there with `sha256sum` in place of `shasum -a 256`) and of every release asset, kept apart so the git check does not look for assets | – |
 
 All "Original location" paths are under `/Users/marcinobel/Projects/erfana/.local/downloads/electron-surface-embed-pr54314/` unless they say otherwise.
@@ -66,11 +68,12 @@ All "Original location" paths are under `/Users/marcinobel/Projects/erfana/.loca
 
 | Release | Contents |
 |---|---|
+| [`v<electron-version>-erfana.<n>`](../../releases) | The engine builds: one set of files per platform ([BUILD.md](build/BUILD.md), first table). Some tags are test builds or hold only one or two platforms; what was tested is in [`build/reports/`](build/reports) |
 | [`pr54314-ci-builds-2026-12-17`](../../releases/tag/pr54314-ci-builds-2026-12-17) | The PR #54314 CI test builds for 6 platforms (`darwin_arm64`, `darwin_x64`, `linux_arm64`, `linux_x64`, `win_arm64`, `win_x64`): `dist.zip` (the runnable Electron), `chromedriver.zip`, `mksnapshot.zip`, `node_headers.tar.gz`, `xcache.zip`, `electron_ninja_log`, `siso-report-*.tgz`, plus `linux_arm64` cross-arch snapshots. Asset name = `<platform>__<file name>` (a `/` in the original path became `__`). These expire on GitHub's CI on 2026-12-23 and cannot be downloaded again after that |
 | [`pr54314-erfana-fixes-1-5-macos-arm64`](../../releases/tag/pr54314-erfana-fixes-1-5-macos-arm64) | The locally built Electron with PR #54314 and Erfana's fixes 1–5 (macOS arm64, Chromium 155.0.8046.0, testing build with DCHECKs, ad-hoc signed): `electron-pr54314-erfana-fixes-1-5-macos-arm64.zip` (`Electron.app`) and its `.sha256`. Built 2026-12-17; results in `research/browser-tab-direction/surface-embed-fixes.md` § 8 |
 | [`pr54314-source-2026-12-17`](../../releases/tag/pr54314-source-2026-12-17) | `chromium-155.0.8046.0.tar.xz` split into three parts, `node-v24.21.0.tar.xz`, their hash files and `pr54314.patch` |
 
-Original locations: `…/builds/<platform>/` and `…/source/`.
+Original locations of the `pr54314-*` files: `…/builds/<platform>/` and `…/source/`.
 
 ## Rejoining the Chromium tarball
 

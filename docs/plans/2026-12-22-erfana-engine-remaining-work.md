@@ -1,12 +1,12 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-23): the shared work of the Mac is done, except the freeze and the publishing. The full screen patch (2) is proved on macOS. All 3 build scripts keep the crash files (5). Open: the rest of the Linux work and the final build. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Open: a check of each system's files on another machine, a line in the release notes for each accepted test failure, Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
 erfana-engine is our own build of Electron. It lets a web page sit inside Erfana's own window, so Erfana's menus, find bar and Select outline can appear over the page. With standard Electron, Erfana needs workarounds for that.
 
-The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can start to integrate it now**, on the beta.6 test builds: Erfana's Linux tests already run on them. **The 6 items below are needed before we ship it to users.**
+The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can integrate it now**, on the pre-release `v46.0.0-beta.7-erfana.1`. **The 6 items below are needed before we ship it to users.**
 
 **Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
 
@@ -20,7 +20,7 @@ The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana c
 | 2 | Full screen only after a click | A site's full-screen button works, but a page cannot go full screen by itself | Must |
 | 3 | Find the cause of the "race20" failure (done on Linux) | None directly: an exit check of the test build failed. It did not belong to the phone and tablet touch fix | Must |
 | 4 | Finish the engine tests (done: all planned tests are written) | Proof that our fixes work, for this build and every later one | Must |
-| 5 | Keep the crash files of the final build, and prove once that they work | We can find the place in the code when Erfana crashes for a user | Must |
+| 5 | Keep the crash files of the final build, and prove once that they work (done on all 3 systems) | We can find the place in the code when Erfana crashes for a user | Must |
 | 6 | Make and publish one final build | Erfana can ship with our engine | Must |
 
 ## Work per machine
@@ -38,18 +38,22 @@ Shared work:
 - [x] Add one step to the macOS and Linux build scripts: pack the crash files and copy them out of the build folder (5).
 - [x] Write in `build/BUILD.md` where the files are and how to read a crash report (5).
 - [x] Before the release: run the full screen tests on the unlocked Mac (2). All passed on 2026-12-23.
-- [ ] Choose the `erfana.<n>` number of the final build and freeze the code (6). Suggested: `v46.0.0-beta.7-erfana.1`, the first number for a new Electron version (`erfana.0` was a Linux test build).
-- [ ] Publish the test build with its source code. After Erfana's checks and the owner's yes, make it the normal release (6).
+- [x] Choose the `erfana.<n>` number of the final build and freeze the code (6). Done on 2026-12-24: `v46.0.0-beta.7-erfana.1`, commit `9b48437` (`erfana.0` was a trial build that was never published).
+- [x] Publish the test build (6).
+- [ ] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 no report of such a check is in `build/reports/`.
+- [ ] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
+- [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. Nobody has tried this yet.
+- [ ] After Erfana's checks and the owner's yes, make it the normal release (6).
 
 macOS only:
-- [ ] Build, check and sign the macOS version (6).
-- [ ] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
+- [x] Build, check and sign the macOS version (6).
+- [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 
 ### Set 2 – Windows
 
 - [x] Add one step to the Windows build script: pack the crash files and copy them out of the build folder (5).
-- [ ] Build, check and sign the Windows version (6).
-- [ ] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
+- [x] Build, check and sign the Windows version (6).
+- [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 
 ### Set 3 – Linux
 
@@ -58,12 +62,12 @@ Shared work that only this machine can do:
 - [x] Put the repairs of Electron's old test helpers into the repo (4). **These two come first, because the Mac needs them for item 1.**
 - [x] Repair the 1 outline test that has a mistake of its own (4). With the outline fix of item 1 it passes: 16 of 16 on macOS.
 - [x] Find the cause of the "race20" failure (3).
-- [ ] Run all tests of our own fixes on the finished code (1, 2, 4).
+- [x] Run all tests of our own fixes on the finished code (1, 2, 4). 55 of 55 passed on `f704baf`; after it, the series changed only in 2 web tests, which passed too ([PORT-REPORT.md](../../series/PORT-REPORT.md), last section).
 
 Linux only:
-- [ ] Remove the temporary test changes from the build folder (6).
-- [ ] Build, check and sign the Linux version (6).
-- [ ] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
+- [x] Remove the temporary test changes from the build folder (6).
+- [x] Build, check and sign the Linux version (6).
+- [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 
 ### Who waits for whom
 
@@ -89,8 +93,8 @@ Linux only:
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
-- **Limit (fix 14, tested on macOS and Linux, not on Windows):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check allows it for a browser tab today, so fix 14 does nothing in Erfana until that changes. Spec 027 of qodeca/erfana asks for this (027-FR-021).
-- **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). On a macOS Testing build both new tests pass in 5 of 5 runs and the Escape test in 30 of 30. Fix 13 has not run on Windows yet.
+- **Limit (fix 14, tested on all 3 systems):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check allows it for a browser tab today, so fix 14 does nothing in Erfana until that changes. Spec 027 of qodeca/erfana asks for this (027-FR-021).
+- **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). On a macOS Testing build both new tests pass in 5 of 5 runs and the Escape test in 30 of 30. The two tests of fix 13 are in the test step of the Windows build of `v46.0.0-beta.7-erfana.1`, and they passed there.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
 ### 3. Find the cause of the "race20" failure
@@ -114,17 +118,17 @@ All planned tests are written.
 | Full screen after a click | One spec file in the repo, with 6 tests |
 | Full screen, 2 older fixes | One has a test in Electron's `spec/webview.spec.ts`. Erfana's browser tests cover the other |
 
-- **Upload:** done in pull request #17, with the helper repairs. On 2026-12-23 the Linux build folder was compared with `main`: the branch `test/e4-series-tests` (head `9cddcb2`) is part of `main`, and every line that the uncommitted test changes and helper repairs added is in `series/`. No test change exists only on Linux. The new tests have run on macOS. They have not run on Windows yet; they first run there in the build checks of the final build (item 6).
+- **Upload:** done in pull request #17, with the helper repairs. On 2026-12-23 the Linux build folder was compared with `main`: the branch `test/e4-series-tests` (head `9cddcb2`) is part of `main`, and every line that the uncommitted test changes and helper repairs added is in `series/`. No test change exists only on Linux. The new tests have run on macOS. The new spec files also ran on Windows in the build checks of the final build. The gtests, the web tests and the specs of fix 9 did not.
 - **Repair:**
   - Done: the repairs of Electron's old test helpers are in `series/chromium/testing/`. They now compile on macOS too.
   - Done: the outline test `NodeInASameProcessIframe` had a mistake: it had no frame for its inner page. It now has one, and it passes with the scroll fix of item 1.
 - **Write new:** `inspector_persistent_outline_scroll_test.cc` is done. `spec/erfana-fullscreen-activation.spec.ts` is done: it fails without fix 11 and passes with it (item 2).
 - **Not needed:** new engine tests for the 2 older full screen fixes.
-- **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux.
+- **Done when:** all of this is on the main branch, the tests can be built from a fresh copy of the repo, and all tests of our own fixes pass on Linux. The build of the tests from a fresh copy is not shown on Linux: it was stopped at 31,763 of 52,666 steps, because the owner dropped this point before the code freeze.
 
 ### 5. Keep the crash files of the final build
 - **Problem:** a crash report holds only numbers. The crash files turn these numbers into a place in the code. They must come from the same build. Our releases do not hold them.
-- **What we have:** all 3 build scripts pack and keep the files (`build/BUILD.md` § 8). On macOS a crash on purpose of the beta.6 build was read with them and names the function. On Linux the step works when it is called alone on an existing build (2026-12-23); it has not run inside a full package run yet. On Windows the `symbols` step keeps them, and a crash on purpose of the beta.6 build was read with them (2026-12-23); it has not run inside a full build yet.
+- **What we have:** all 3 build scripts pack and keep the files (`build/BUILD.md` § 8). On macOS a crash on purpose of the beta.6 build was read with them and names the function. On 2026-12-24 each machine kept the files inside the full build of `v46.0.0-beta.7-erfana.1`, crashed the finished build once on purpose, and read the function name in the report.
 - **Work, and nothing more:**
   1. **Keep:** after the build, the build script packs the files and copies them to a folder for that version, outside the build folder. Each machine keeps the files of its own system.
   2. **Prove:** each machine crashes its finished build once on purpose and reads the report with the kept files.
@@ -134,7 +138,8 @@ All planned tests are written.
 - **Done when:** on each of the 3 systems, the report of the test crash shows the name of the function that crashed.
 
 ### 6. Make and publish one final build
-- **Problem:** the systems use different builds today: `erfana.2` on macOS, `erfana.1` on Windows and Linux. The macOS build also comes from a commit that is not on the main branch, so Erfana's release check refuses it.
+- **Problem (before 2026-12-24):** the systems used different builds: `erfana.2` on macOS, `erfana.1` on Windows and Linux. The macOS build also came from a commit that is not on the main branch, so Erfana's release check refused it.
+- **Now:** all 3 systems have `v46.0.0-beta.7-erfana.1` from the same commit of the main branch. What is left is in the status at the top.
 - **Work:**
   - Build 46.0.0-beta.7 on all 3 systems from the main branch.
   - Start on Linux from a source folder without the temporary test changes.
