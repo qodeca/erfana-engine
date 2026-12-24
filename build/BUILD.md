@@ -168,7 +168,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 |---|---|---|---|
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
-| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fixes 11 and 14) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
+| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fixes 11 and 14) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test --no-upload` with `ALLOW_TEST_FAILURES=1`, then do the checks on the finished build, then `--only publish`; the report must list them |
 | G3 | Surface Embed probe | macOS: manual, `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header). Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: manual, no ready script for a release build (the script records `MANUAL`); the Linux probe is `surface-embed-pr54314/probe-app-linux/` with `probe-linux-ctl/` | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | Erfana's CI, after the release exists | Not part of this runbook |
 
@@ -283,15 +283,16 @@ The checks open windows. On macOS and Windows they need an unlocked desktop that
 ```bash
 CHECK=$PWD/.local/finished/$TAG-$(date +%Y%m%d-%H%M%S)
 APP=$CHECK/app/Electron.app/Contents/MacOS/Electron
+QUIET=(-ApplePersistenceIgnoreState YES)     # after a crash, macOS asks at the next start to reopen the windows, and the program waits for the answer
 mkdir -p "$CHECK/app" && shasum -a 256 "$ROOT/release/$TAG"/* > "$CHECK/files.sha256" \
   && unzip -q "$ROOT/release/$TAG"/electron-v*-darwin-arm64.zip -d "$CHECK/app" && echo "ready: $CHECK"
-{ date -u; "$APP" research/fullscreen-activation --out="$CHECK/clicks.json" --user-data-dir="$CHECK/profile-1"
+{ date -u; "$APP" research/fullscreen-activation --out="$CHECK/clicks.json" --user-data-dir="$CHECK/profile-1" "${QUIET[@]}"
   node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$CHECK/clicks.json"
-  date -u; "$APP" research/fullscreen-activation --rules --out="$CHECK/rules.json" --user-data-dir="$CHECK/profile-2"; echo "rules: exit $?"
-  date -u; "$APP" research/crash-check --dumps="$CHECK/dumps"; } 2>&1 | tee "$CHECK/checks.txt"
+  date -u; "$APP" research/fullscreen-activation --rules --out="$CHECK/rules.json" --user-data-dir="$CHECK/profile-2" "${QUIET[@]}"; echo "rules: exit $?"
+  date -u; "$APP" research/crash-check --dumps="$CHECK/dumps" "${QUIET[@]}"; } 2>&1 | tee "$CHECK/checks.txt"
 ```
 
-On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
+On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
 
 ```powershell
 $Ref = 'v46.0.0-beta.7'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
@@ -301,7 +302,7 @@ Get-FileHash "$Root\release\$Tag\*" | ForEach-Object { "$($_.Hash) $($_.Path)" }
 Expand-Archive (Get-Item "$Root\release\$Tag\electron-v*-win32-x64.zip") "$Check\app" -ErrorAction Stop
 Start-Transcript "$Check\checks.txt"
 Get-Date; & $App research/fullscreen-activation "--out=$Check\clicks.json" "--user-data-dir=$Check\profile-1" | Out-Host
-node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$Check\clicks.json"
+node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$Check\clicks.json" | Out-Host
 Get-Date; & $App research/fullscreen-activation --rules "--out=$Check\rules.json" "--user-data-dir=$Check\profile-2" | Out-Host; "rules: exit $LASTEXITCODE"
 Get-Date; & $App research/crash-check "--dumps=$Check\dumps" | Out-Host
 Stop-Transcript
@@ -311,10 +312,22 @@ Stop-Transcript
 |---|---|
 | Clicks (027-AC-005, 006) | `compare.js` says `0 different of 18`. Many lines with `case-timeout` mean that the desktop was locked or in use: this run does not count, unlock and repeat all checks |
 | Key press and second window (027-AC-005, 026) | `rules: exit 0`, and `rules.json` holds 6 cases |
-| Crash (027-AC-015) | `dumps` holds one `.dmp` file. Read it as § 8 says (Windows: this needs "Debugging Tools for Windows"): line `0` names `electron::ElectronBindings::Crash`. Read it once more without the crash files (macOS, Linux: the reader with the report only; Windows: `-y` on an empty folder): this name is not there |
-| Same files | Directly before the publish step, the release folder still holds exactly the files that were checked. macOS, Linux: `shasum -a 256 "$ROOT/release/$TAG"/* \| diff - "$CHECK/files.sha256" && echo same` prints `same`. Windows: `Compare-Object (Get-Content "$Check\files.sha256") (Get-FileHash "$Root\release\$Tag\*" \| ForEach-Object { "$($_.Hash) $($_.Path)" })` prints nothing |
+| Crash (027-AC-015) | `dumps` holds one `.dmp` file. Read it as § 8 says (Windows: this needs "Debugging Tools for Windows"): line `0` names `electron::ElectronBindings::Crash`. Read it once more without the crash files (macOS, Linux: the reader with the report only; Windows: `-y` on an empty folder): this name is not there. Add both lines `0`, with the time, to `checks.txt` |
 
-Put the output of each check, with its time, in the build report. **Checked:** an earlier form of the macOS commands on 2026-12-24 with the program of `v46.0.0-beta.6-erfana.2`, on a locked desktop: the crash check passed; the full screen checks ran, but do not count. On Linux and Windows both full screen checks passed with a test build of `v46.0.0-beta.7`, started by hand. Not run yet: the commands exactly as they are here.
+Directly before the publish step, prove that the release folder still holds exactly the checked files. It must print `same`. On macOS and Linux:
+
+```bash
+shasum -a 256 "$ROOT/release/$TAG"/* | diff - "$CHECK/files.sha256" && echo same
+```
+
+On Windows:
+
+```powershell
+$now = Get-FileHash "$Root\release\$Tag\*" | ForEach-Object { "$($_.Hash) $($_.Path)" }
+if (Compare-Object (Get-Content "$Check\files.sha256") $now) { 'NOT the same: do all checks again' } else { 'same' }
+```
+
+Put the output of each check, with its time, in the build report. **Checked** on 2026-12-24 on macOS, in bash and zsh, with the program of `v46.0.0-beta.6-erfana.2`: saving the source state, unpacking, the crash and the comparison of the files. The full screen commands ran there only on a locked desktop, so that run does not count. On Linux and Windows both full screen checks passed with a test build of `v46.0.0-beta.7`. Not run yet: the Windows commands exactly as they are here.
 
 ### Showing that a new spec can fail
 
@@ -382,7 +395,7 @@ Useful options: `--no-upload` (build and test only), `--from build --no-upload` 
 | `--version <x.y.z>` (`-Version`) | The Electron version text. **Required** when `--ref` is not exactly an upstream `v*` tag (a branch, a commit, or a tag plus commits): the scripts no longer take the nearest tag, which labelled `9001cc02` as `46.0.0-beta.6` though it is 6 commits past that tag |
 | `--clean-out` (`-CleanOut`) | Deletes the build output `<root>/electron/src/out/Release` at the start of the build step, for a build from zero on a kept checkout. Allowed only when the run includes the build step (not with `--only package/test/publish` or `--from package` and later) |
 | `--drop <dir>` (`-Drop <dir>`) | Deletes an old, stale build root and exits; `--ref`/`--rev` are not needed. It refuses the current root (`--root`, default `C:\b` on Windows), anything inside it, this repository, the home folder and their parents, a link, junction or subst drive, and a folder without `electron/.gclient` or `electron/src/out` |
-| `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
+| `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init --no-upload`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
 | `-SymbolsDir <dir>` (Windows only) | Where the `symbols` step keeps the crash files; default `.local\crash-files` of this clone. It must be outside the build root |
 
 ### Guards
@@ -413,6 +426,8 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 - Clearing the pre-release flag is the owner's call after Erfana's own gates pass ([RELEASE.md](RELEASE.md)).
 
 ## 7. When something fails
+
+Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a message of the scripts names: without it the run uploads by itself (§ 5, "Checks on the finished build").
 
 | Symptom | Likely cause | What to do |
 |---|---|---|

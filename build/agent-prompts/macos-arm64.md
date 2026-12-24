@@ -65,7 +65,7 @@ REF=v46.0.0-beta.7; REV=1      # the parameters above; set them again in every n
 ( trap '' HUP; for s in preflight tools checkout init sync; do build/build-macos.sh --ref "$REF" --rev "$REV" --only $s || exit 1; done; echo "PART 1 OK" ) > .local/run-$REV-part1.out 2>&1 < /dev/null &
 echo $! > .local/run-$REV.pid
 ```
-The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local/run-$REV-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `nohup build/build-macos.sh --ref "$REF" --rev "$REV" --from build --no-upload > .local/run-$REV-part2.out 2>&1 &`. Every run except part 1 and `--only publish` has `--no-upload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
+The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local/run-$REV-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `nohup build/build-macos.sh --ref "$REF" --rev "$REV" --from build --no-upload > .local/run-$REV-part2.out 2>&1 &`. If this build root held an earlier build, add `--clean-out` to the first run of part 2. Every run except part 1 and `--only publish` has `--no-upload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
 When part 2 ends with `DONE` and the tests are green, do all checks of that section. Only when all pass, run part 3, `--only publish`. If a check fails, publish nothing and report it.
 
 All parts together run preflight → tools → checkout → init → sync → build → package → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `--from <step> --no-upload` – never wipe the root.
@@ -113,6 +113,7 @@ CHECKS ON THE FINISHED BUILD (all before the publish step; time and output line 
   source state: <the lines of source-state.txt, with the reason for each change>
   full screen, clicks: PASS/FAIL (<last line of compare.js>)
   full screen, --rules: PASS/FAIL (exit <n>)
+  same files directly before publishing: same / NOT same
   crash read with the kept files: PASS/FAIL (<line 0>); without them the name is missing: yes/no
 FILES (sha256  bytes  name):
   <one line per uploaded file, from the verify step>

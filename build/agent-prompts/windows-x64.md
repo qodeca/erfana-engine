@@ -77,8 +77,8 @@ foreach ($s in 'preflight', 'tools', 'checkout', 'init', 'sync') {
 $p = Start-Process pwsh -ArgumentList '-NoProfile','-File','.local\part1.ps1',$REF,$REV -RedirectStandardOutput '.local\run-part1.out' -RedirectStandardError '.local\run-part1.err' -PassThru
 $p.Id | Set-Content '.local\run.pid'
 ```
-(If `Start-Process` is not allowed in your session, run the same `pwsh -File …` command in the background with your shell tool.)
-The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local\run-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV,'-From','build','-NoUpload' -RedirectStandardOutput '.local\run-part2.out' -RedirectStandardError '.local\run-part2.err' -PassThru`. Every run except part 1 and `-Only publish` has `-NoUpload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
+(If `Start-Process` is not allowed in your session, stop and ask the owner.)
+The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local\run-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV,'-From','build','-NoUpload' -RedirectStandardOutput '.local\run-part2.out' -RedirectStandardError '.local\run-part2.err' -PassThru`. If this build root held an earlier build, add `-CleanOut` to the first run of part 2. Every run except part 1 and `-Only publish` has `-NoUpload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
 When part 2 ends with `DONE` and the tests are green, do all checks of that section. Only when all pass, run part 3, `-Only publish`. If a check fails, publish nothing and report it.
 
 All parts together run preflight → tools → checkout → init → sync → build → package → symbols → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `-From <step> -NoUpload` – never wipe the root.
@@ -126,6 +126,7 @@ CHECKS ON THE FINISHED BUILD (all before the publish step; time and output line 
   source state: <the lines of source-state.txt, with the reason for each change>
   full screen, clicks: PASS/FAIL (<last line of compare.js>)
   full screen, --rules: PASS/FAIL (exit <n>)
+  same files directly before publishing: same / NOT same
   crash read with the kept files: PASS/FAIL (<line 0>); without them the name is missing: yes/no
 FILES (sha256  bytes  name):
   <one line per uploaded file, from the verify step>

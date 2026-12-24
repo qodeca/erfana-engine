@@ -66,7 +66,7 @@ The owner sends the same prompt with one extra line at the top of the parameters
 - `RESUME: series fixed in <commit>; git pull, then run again from part 1 of § 5 of your prompt`
 - `RESUME: re-publish only: --only publish (the files are still the checked ones)`
 
-The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch. A changed series on the same Electron version means a new `REV`, so all three platforms rebuild (`--from checkout`).
+The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch. A changed series on the same Electron version means a new `REV`, so all three platforms rebuild (from part 1 of § 5 of the prompt).
 
 ## 5. Promote
 
