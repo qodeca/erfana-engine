@@ -64,7 +64,7 @@ echo "ALL COMMANDS PASSED"
 )
 ```
 
-Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`, is the commit of the release tag, and is the same in the `BUILD-INFO` files of all three platforms (the last two commands print these commits, so do this check after the third platform has published); the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
+Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`, is the commit of the release tag, and is the same in the `BUILD-INFO` files of all three platforms (the block prints them with `git ls-remote` and `grep`, so do this check after the third platform has published); the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
 
 **Smoke-run on the platform** – the owner gives the agent on that platform this short task (it already knows the safety rules from its prompt):
 
@@ -72,7 +72,7 @@ Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` 
 
 ## 4. Re-run
 
-The owner sends the same prompt with one extra line at the top of the parameters, for example:
+The owner sends the same prompt with one extra line at the top of the parameters. For a new `REV`, the owner also changes the `REV` line of the prompt. Examples:
 
 - `RESUME: run the script with --from test --no-upload (Windows -From test -NoUpload), then the checks on the finished build, then --only publish; ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
 - `RESUME: series fixed in <commit>; REV is now <new REV>; git pull, then run again from part 1 of § 5 of your prompt`
