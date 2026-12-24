@@ -18,11 +18,9 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
 | `build/g3-windows.ps1` | The Surface Embed probe as test gate G3 on Windows ([BUILD.md § 5](build/BUILD.md#5-test-gates)) |
-| [`research/fullscreen-activation/`](research/fullscreen-activation) | Probe for full screen with and without a click, and its results. It is also a check of each finished build ([BUILD.md § 5](build/BUILD.md#5-test-gates)) |
-| [`research/crash-check/`](research/crash-check) | A small app that crashes on purpose. The crash is a check of each finished build ([BUILD.md § 5](build/BUILD.md#5-test-gates)); [§ 8](build/BUILD.md#8-crash-files-read-a-crash-report) says how to read its report |
 | `build/tests/run.sh` | Self-tests of the build scripts: the G1 summary parser and one forced failure per release guard |
 | [`build/reports/`](build/reports) | The build agents' reports, named `<platform>-<tag>.md`; not every tag has one |
-| [`docs/plans/`](docs/plans) | Plans. The state of the engine and the open work: [remaining work](docs/plans/2026-12-22-erfana-engine-remaining-work.md) |
+| [`docs/plans/`](docs/plans) | Plans, such as the work left before Erfana can ship this engine |
 | `build/keys/<platform>.pub` | Each build machine's own minisign public key (`macos-arm64`, `windows-x64`, `linux-x64`). A platform's release files are verified with `SHASUMS256-<platform>.txt`, its `.minisig` and that key. Secret keys stay on their machine (`.local/keys/`, git-ignored) and in 1Password – never in git ([BUILD.md § 4](build/BUILD.md#4-signing-keys)) |
 | [`series/`](series) | The patch series applied onto an official `electron/electron` checkout: `chromium/` (our Chromium patches + `order.txt`, and `testing/` for Testing builds only), `electron/` (Erfana fixes 3, 6, 7, 9, 10, 11, 12, 13 and 14, our own specs, PR #54314's commits as `pr54314.bundle` and as patch files, and two `hotfix-46-*.delta.patch` files that are not part of the series: they were used once, on beta.5 builds already in progress), `orig-155/` (first versions, reference), `PORT-REPORT.md` (its last section lists every fix by number) |
 | [`tools/`](tools) | `port.sh` (applies the series), `port-check.sh` (the "does it still fit" canary for any Electron ref) and helpers |

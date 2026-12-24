@@ -292,7 +292,7 @@ mkdir -p "$CHECK/app" && shasum -a 256 "$ROOT/release/$TAG"/* > "$CHECK/files.sh
   date -u; "$APP" research/crash-check --dumps="$CHECK/dumps" "${QUIET[@]}"; } 2>&1 | tee "$CHECK/checks.txt"
 ```
 
-On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. Where `shasum` is not installed, as on Fedora, use `sha256sum` in place of `shasum -a 256`. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
+On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
 
 ```powershell
 $Ref = 'v46.0.0-beta.7'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
@@ -327,7 +327,7 @@ $now = Get-FileHash "$Root\release\$Tag\*" | ForEach-Object { "$($_.Hash) $($_.P
 if (Compare-Object (Get-Content "$Check\files.sha256") $now) { 'NOT the same: do all checks again' } else { 'same' }
 ```
 
-Put the output of each check, with its time, in the build report. **Checked** on 2026-12-24 with the finished build of `v46.0.0-beta.7-erfana.1`: all checks passed on all three platforms ([reports](reports)). On Windows the PowerShell block of the checks ran exactly as it is here; build, package, symbols and test ran as single steps.
+Put the output of each check, with its time, in the build report. **Checked** on 2026-12-24 on macOS, in bash and zsh, with the program of `v46.0.0-beta.6-erfana.2`: saving the source state, unpacking, the crash and the comparison of the files. The full screen commands ran there only on a locked desktop, so that run does not count. On Linux and Windows both full screen checks passed with a test build of `v46.0.0-beta.7`. Not run yet: the Windows commands exactly as they are here.
 
 ### Showing that a new spec can fail
 
@@ -442,7 +442,6 @@ Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a m
 |---|---|---|
 | `port.sh` `STEP\|…\|FAILED` | Upstream changed a file our series touches | See [UPDATE.md](UPDATE.md); do not hand-edit the build checkout |
 | `sync` fails applying a patch in `patches/chromium` | One of our Chromium patches no longer fits this Chromium | Run `tools/port-check.sh <ref>` to see which; refresh it per UPDATE.md |
-| `sync` stops with `already exists in working directory`, and a second run stops on an unfinished `git am` | An untracked file from hand tests is still in the build root, and one of our patches adds the same file (seen on Linux with `inspector_persistent_outline_scroll_test.cc`) | An agent that runs a build prompt first reports this and waits for the owner. Then: set `GIT_CONFIG_GLOBAL` (§ 3, Git config), move the file out of the build root, run `git am --abort` in `<root>/electron/src`, and run `--only sync --no-upload`. For a release build, save the source state after that (§ 5) |
 | Windows: `checkout` stops with `Git Bash not found at …\ucrt64\bin\bash.exe` | The script was started from Git Bash. There, `git` is found in another folder of Git for Windows, and the script looks for `bash.exe` next to it | Start the script from a PowerShell 7 window |
 | Windows: the script stands still in the test step, with no message and no new log lines | Text is marked in the window that runs the script | Remove the mark (§ 5, "The window and the session for the tests on Windows") |
 | TypeScript step fails with "Undeclared dependencies to definition files" | A `node_modules` above the root | Move the root |
@@ -461,7 +460,7 @@ Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a m
 
 ## 8. Crash files: read a crash report
 
-A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. They cannot be made again later: a new build has other IDs. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only. To make a test crash, use `research/crash-check` (§ 5, "Checks on the finished build").
+A crash report (a `.dmp` file) holds only addresses. The **crash files** (symbols) of the same build turn them into function names. They cannot be made again later: a new build has other IDs. Each build machine keeps the files of its own platform; they are never uploaded, and there is one copy only.
 
 **Where they are.** In `.local/crash-files/<tag>-<key platform>/` of the clone on the build machine. The key platform is the name of the key in `build/keys/`: `macos-arm64`, `linux-x64` or `windows-x64`, for example `.local/crash-files/v46.0.0-beta.6-erfana.2-macos-arm64/`. `BUILD-INFO-<platform>.json` uses Electron's names instead: `darwin-arm64`, `linux-x64`, `win32-x64`. `ERFANA_CRASH_FILES_DIR` (macOS, Linux) or `-SymbolsDir` (Windows) names another folder. When the name of a Mac pack ends in `-darwin-arm64`, change that end to `-macos-arm64` by hand: this was the name at first.
 
@@ -527,7 +526,7 @@ ln -s "../../electron/$ID/electron.sym" "$WORK/breakpad_symbols/$NAME/$ID/$NAME.
 
 The line ` 0` names the function, the source file and the line. The lines after it are the calls that led there. Lines with only an address are normal: system libraries and JavaScript code have no names. A line after ` 0` can show an odd function name, because the compiler joins functions with the same code. When you are done, delete the work folder, because it holds memory of the app: `rm -r "$WORK"`.
 
-**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, and `erfana!electron::ElectronBindings::Crash()` when the program file was renamed to `erfana`. **macOS and Linux on 2026-12-24, `v46.0.0-beta.7-erfana.1`:** the `package` step kept the crash files. Each finished build then crashed on purpose, and its report named the function.
+**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, and `erfana!electron::ElectronBindings::Crash()` when the program file was renamed to `erfana`. **Not run yet:** the step inside a full Linux package run.
 
 ### Windows
 
@@ -574,4 +573,4 @@ Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
 
 The stack is under `Call Site`; line `00` is the function that crashed. **Check the `lmvm electron` block first** (a few lines of the debugger can follow it; they and `Unable to verify checksum for electron.exe` are harmless)**:** it must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. The debugger can open a program file at a path stored in the report, so a report from a user stays in the sandbox for this step too. When you are done, delete the work folder, because it holds memory of the app. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
 
-**Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. On 2026-12-24 the report of the finished build of `v46.0.0-beta.7-erfana.1` named the function with the kept files, and did not with an empty folder. The `symbols` step ran as its own command (`-Only symbols`), directly after `package`. **Not run yet:** the commands inside a sandbox.
+**Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. **Not run yet:** the step inside a full build, and the commands inside a sandbox.
