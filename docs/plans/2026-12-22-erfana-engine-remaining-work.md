@@ -6,7 +6,7 @@ Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from c
 
 erfana-engine is our own build of Electron. It lets a web page sit inside Erfana's own window, so Erfana's menus, find bar and Select outline can appear over the page. With standard Electron, Erfana needs workarounds for that.
 
-The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can integrate it now**, on the pre-release `v46.0.0-beta.7-erfana.1`. **The 6 items below are needed before we ship it to users.**
+The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can integrate it now**, on the pre-release `v46.0.0-beta.7-erfana.1`. Check the signature of the files first ([RELEASE.md](../../build/RELEASE.md) § 3). **The 6 items below are needed before we ship it to users.**
 
 **Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
 
@@ -42,7 +42,7 @@ Shared work:
 - [x] Publish the test build (6).
 - [ ] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 no report of such a check is in `build/reports/`.
 - [ ] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
-- [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. Nobody has tried this yet.
+- [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
 - [ ] After Erfana's checks and the owner's yes, make it the normal release (6).
 
 macOS only:
