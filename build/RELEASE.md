@@ -12,7 +12,7 @@
 
 Each agent prints a `=== ERFANA-ENGINE BUILD REPORT ===` block for the owner. It also pushes the report as `build/reports/<platform>-<tag>.md` on branch `reports/<platform>-<tag>` and opens a pull request into `main`, which the owner merges.
 
-From the start of the first build until all three platforms have published, merge nothing into `main`, the report pull requests included: every build must have the same `series_repo_commit`. Then merge the reports one at a time. Each one changes `MANIFEST.sha256`, so after each merge the agent of the next report brings `main` into its branch and regenerates the manifest.
+From the start of the first build until all three platforms have published, merge nothing into `main`, the report pull requests included: every build must have the same `series_repo_commit`. So merge the public key of a new machine (below) before the first build starts. When a fix must be merged during the builds, all three platforms build again from the new commit (§ 4). After the last publish, merge the reports one at a time. Each one changes `MANIFEST.sha256`, so after each merge the agent of the next report brings `main` into its branch and regenerates the manifest.
 
 | STATUS | What happens next |
 |---|---|
