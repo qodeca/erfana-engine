@@ -442,10 +442,10 @@ Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a m
 |---|---|---|
 | `port.sh` `STEP\|…\|FAILED` | Upstream changed a file our series touches | See [UPDATE.md](UPDATE.md); do not hand-edit the build checkout |
 | `sync` fails applying a patch in `patches/chromium` | One of our Chromium patches no longer fits this Chromium | Run `tools/port-check.sh <ref>` to see which; refresh it per UPDATE.md |
-| Windows: `checkout` stops with `Git Bash not found at …\ucrt64\bin\bash.exe` | The script was started from Git Bash. There, `git` is found in another folder of Git for Windows, and the script looks for `bash.exe` next to it | Start the script from a PowerShell 7 window |
-| Windows: the script stands still in the test step, with no message and no new log lines | Text is marked in the window that runs the script | Remove the mark (§ 5, "The window and the session for the tests on Windows") |
 | TypeScript step fails with "Undeclared dependencies to definition files" | A `node_modules` above the root | Move the root |
 | Windows: sync fails on a missing file | Defender quarantined it | Exclude the root, re-run `--from sync --no-upload` |
+| Windows: `checkout` stops with `Git Bash not found at …\ucrt64\bin\bash.exe` | The script was started from Git Bash. There, `git` is found in another folder of Git for Windows, and the script looks for `bash.exe` next to it | Start the script from a PowerShell 7 window |
+| Windows: the script stands still in the test step, with no message and no new log lines | Text is marked in the window that runs the script | Remove the mark (§ 5, "The window and the session for the tests on Windows") |
 | Windows: compile fails with error 206 or "file name too long" (`GetFullPathNameA`) | A path passed 260 characters; an ANSI tool ignores `LongPathsEnabled` | Move the build to a short real root such as `C:\b` and resume `-From build -NoUpload` (§ 3 Windows, long paths – moving an existing build) |
 | Windows: preflight stops with "regenerate gen/ after moving a root" | Generated files still name the root the build was moved from | Delete the files it lists and resume (§ 3 Windows, long paths – moving an existing build, step 6) |
 | Windows: TypeScript step fails with `ValueError: path is on mount 'C:', start on mount 'B:'` (`ts_library.py` / `validate_tsconfig.py`) | The build ran from a `subst` drive (or a junction); Chromium's tools resolve real paths | Use the real folder as the root – move the build to a short real root, not an alias (§ 3 Windows, long paths) |
