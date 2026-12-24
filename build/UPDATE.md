@@ -49,10 +49,10 @@ A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` 
 On each machine, with the new ref and a revision number (`1` for a new Electron version; +1 when only our series changed):
 
 ```bash
-build/build-macos.sh --ref v46.0.3 --rev 1      # build/build-linux.sh, build\build-windows.ps1 -Ref v46.0.3 -Rev 1
+build/build-macos.sh --ref v46.0.3 --rev 1 --no-upload      # build/build-linux.sh, build\build-windows.ps1 -Ref v46.0.3 -Rev 1 -NoUpload
 ```
 
-Then follow [BUILD.md](BUILD.md) § Test gates and [RELEASE.md](RELEASE.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
+Then follow [BUILD.md](BUILD.md) § Test gates (with the checks on the finished build, then `--only publish`) and [RELEASE.md](RELEASE.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
 
 ## 4. Moving to a new major line
 

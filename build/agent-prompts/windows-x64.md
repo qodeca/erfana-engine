@@ -7,8 +7,8 @@ Paste everything below the line into a fresh Claude Code session on the Windows 
 You are building one platform (windows-x64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. The owner coordinates the work and has your result verified on another machine; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
 
 **Parameters** (the owner may change these before sending):
-- `REF=v46.0.0-beta.5` – Electron tag to build on
-- `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.5-erfana.1`
+- `REF=v46.0.0-beta.7` – Electron tag to build on
+- `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.7-erfana.1`
 - `PLATFORM=windows-x64`
 
 ## Safety rules (always)
@@ -28,13 +28,14 @@ Check each item of BUILD.md § 3 "Windows x64" and record the versions you find.
 - **Toolchain**: the build uses Electron's packaged Windows toolchain by default (owner decision – it matches stock Electron); the sync downloads it, so no installed Visual Studio is needed and preflight only warns about one. Do not pass `-UseLocalVs` unless the owner asks for it.
 - Only with `-UseLocalVs`: **Visual Studio Community 2026** (18.13.x, allowed by the owner) or Build Tools 2026 – either works, version 18.x, toolset v145, with "Desktop development with C++" and "C++ ATL/MFC for latest build tools" (**admin + licence**: ask the owner). Check with `& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -version "[18.0,19.0)"`.
 - Only with `-UseLocalVs`: **Windows 11 SDK 10.0.28000.x** (.2270 or .2957 both fine) and "Debugging Tools for Windows" **10.0.26100.3323 or newer** (**admin**).
+- "Debugging Tools for Windows" (**admin**, from the Windows SDK installer): the crash check before the publish step reads its report with `cdb.exe`. Check that `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe` exists before you start the build.
 - A Windows Security exclusion for the build root (**admin**) – otherwise Defender deletes source files during the sync.
 - PowerShell 7 (`pwsh`), Git for Windows, Python 3.12 (python.org, `python` on PATH), Node.js ≥ 22.18, `gh`, `minisign` (`winget install Microsoft.PowerShell Git.Git Python.Python.3.12 OpenJS.NodeJS.LTS GitHub.cli jedisct1.minisign` – per-user where possible; ask if winget needs elevation).
 - The build drive must be NTFS. The script does **not** change the global git config: every step runs with `GIT_CONFIG_GLOBAL=<root>\gitconfig-build`, a build-only file that includes your own global config and adds `core.autocrlf=false`, `core.filemode=false`, `core.longpaths=true`, `branch.autosetuprebase=always`, `core.fscache=true`, `core.preloadindex=true` (BUILD.md § 3 Git config). Never run `git config --global` yourself to satisfy build-tools; if you run `git` or `e` by hand in the build root, set `$env:GIT_CONFIG_GLOBAL` to that file first.
 Missing user-level tools: install them. Anything marked **admin** in BUILD.md: ask the owner, wait, then re-check.
 
 ## 3. Build root and disk
-The build root is `C:\b` (the script's Windows default): a short, real folder outside the clone, because Chromium's generated paths pass the 260-character limit that some build tools keep even with `LongPathsEnabled` (BUILD.md § 3 Windows, long paths). The clone stays where it is, with no `node_modules` in any parent of the clone or of `C:\b`. `C:` must be a local NTFS SSD with at least 250 GB free; check with `Get-PSDrive C`. Do not pass `-Root <dir>` unless the owner gives another folder; it must be short (`<root>\electron\src\` at most 40 characters) and real – never a `subst` drive or a junction, because Chromium's TypeScript steps resolve real paths and fail with "path is on mount" (preflight refuses both). The Windows Security exclusion (§ 2) must cover `C:\b`. If an earlier build sits under a long path (for example `<clone>\.local\build`), do not start over: follow BUILD.md § 3 "Moving an existing build" (rename to `C:\b`, junction at the old location, re-add the exclusion – ask the owner, **admin** – then `-From build`). Record the free space and the machine (CPU model, cores, RAM).
+The build root is `C:\b` (the script's Windows default): a short, real folder outside the clone, because Chromium's generated paths pass the 260-character limit that some build tools keep even with `LongPathsEnabled` (BUILD.md § 3 Windows, long paths). The clone stays where it is, with no `node_modules` in any parent of the clone or of `C:\b`. `C:` must be a local NTFS SSD with at least 250 GB free; check with `Get-PSDrive C`. Do not pass `-Root <dir>` unless the owner gives another folder; it must be short (`<root>\electron\src\` at most 40 characters) and real – never a `subst` drive or a junction, because Chromium's TypeScript steps resolve real paths and fail with "path is on mount" (preflight refuses both). The Windows Security exclusion (§ 2) must cover `C:\b`. If an earlier build sits under a long path (for example `<clone>\.local\build`), do not start over: follow BUILD.md § 3 "Moving an existing build" (rename to `C:\b`, junction at the old location, re-add the exclusion – ask the owner, **admin** – then `-From build -NoUpload`). Record the free space and the machine (CPU model, cores, RAM).
 
 ## 4. Signing key (this machine's own)
 This machine signs its own `SHASUMS256-windows-x64.txt` with its **own** minisign key; no key is ever copied from or to another machine (BUILD.md § 4). Run these from the clone folder, after `git pull`:
@@ -64,18 +65,30 @@ Run the script detached so it survives your session, with output to a file in th
 cd <clone folder>
 # $env:ERFANA_MINISIGN_KEY = '<path>'   # only if the key is not at the default .local\keys path
 New-Item -ItemType Directory -Force .local | Out-Null
-$p = Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV -RedirectStandardOutput '.local\run.out' -RedirectStandardError '.local\run.err' -PassThru
+$REF = 'v46.0.0-beta.7'; $REV = 1      # the parameters above; set them again in every new shell
+@'
+param($Ref, $Rev)
+foreach ($s in 'preflight', 'tools', 'checkout', 'init', 'sync') {
+  & pwsh -NoProfile -File build\build-windows.ps1 -Ref $Ref -Rev $Rev -Only $s
+  if ($LASTEXITCODE -ne 0) { "PART 1 FAILED in $s"; exit 1 }
+}
+'PART 1 OK'
+'@ | Set-Content .local\part1.ps1
+$p = Start-Process pwsh -ArgumentList '-NoProfile','-File','.local\part1.ps1',$REF,$REV -RedirectStandardOutput '.local\run-part1.out' -RedirectStandardError '.local\run-part1.err' -PassThru
 $p.Id | Set-Content '.local\run.pid'
 ```
-(If `Start-Process` is not allowed in your session, run the same `pwsh -File …` command in the background with your shell tool.)
-It runs preflight → tools → checkout → init → sync → build → package → symbols → test → publish (BUILD.md § 1), stops at the first failure, and writes `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `-From <step>` – never wipe the root.
+(If `Start-Process` is not allowed in your session, stop and ask the owner.)
+The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local\run-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV,'-From','build','-NoUpload' -RedirectStandardOutput '.local\run-part2.out' -RedirectStandardError '.local\run-part2.err' -PassThru`. If this build root held an earlier build, add `-CleanOut` to the first run of part 2. Every run except part 1 and `-Only publish` has `-NoUpload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
+When part 2 ends with `DONE` and the tests are green, do all checks of that section. Only when all pass, run part 3, `-Only publish`. If a check fails, publish nothing and report it.
+
+All parts together run preflight → tools → checkout → init → sync → build → package → symbols → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `-From <step> -NoUpload` – never wipe the root.
 - Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
 - The publish step uploads only this platform's files plus `SHASUMS256-windows-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/windows-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
 - Windows G1 needs a logged-in desktop session; stop the machine from sleeping during the build (`powercfg /change standby-timeout-ac 0` needs the owner's OK).
 - Report every warning you see. Surface Embed probes have run on Windows before, and the test step runs one by itself (G3, BUILD.md § 5).
 
 ## 6. Report
-Write the report below and print it as your final message. Fill every field from `REPORT-draft.md`, `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+Write the report below and print it as your final message. Each run has its own folder in `<root>/logs/`, with its own `REPORT-draft.md` and `timings.txt`: take the timings from all of them, the tests from part 2 and the files from the publish run. Fill the other fields from `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
 
 Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
 
@@ -109,6 +122,12 @@ TESTS:
   G7 versions: PASS/FAIL (<process.versions>)
   G1 spec subset: PASS/FAIL/SKIPPED (<failing test names>)
   G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from the TESTS block of `REPORT-draft.md`; <checks with ERROR>)
+CHECKS ON THE FINISHED BUILD (all before the publish step; time and output line of each):
+  source state: <the lines of source-state.txt, with the reason for each change>
+  full screen, clicks: PASS/FAIL (<last line of compare.js>)
+  full screen, --rules: PASS/FAIL (exit <n>)
+  same files directly before publishing: same / NOT same
+  crash read with the kept files: PASS/FAIL (<line 0>); without them the name is missing: yes/no
 FILES (sha256  bytes  name):
   <one line per uploaded file, from the verify step>
 SIGNATURE: SHASUMS256-windows-x64.txt verified with build/keys/windows-x64.pub | NOT verified (<why>)

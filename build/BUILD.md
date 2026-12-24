@@ -98,7 +98,7 @@ Use **PowerShell 7** (`pwsh`) to start the script; the script runs `e` through `
 2. Leave a junction at the old location: `New-Item -ItemType Junction -Path <clone>\.local\build -Target C:\b`. The checked-out repositories' git alternates (`.git\objects\info\alternates`) and some generated files keep the old absolute path to `git-cache` and the toolchain; the junction keeps them working. The junction is only a back door for old paths – never pass it as `-Root`.
 3. The build-tools config `build-tools\configs\evm.erfana-release.json` still names the old root. The script updates it itself on the next run (`init`, or any `-From`/`-Only` run after `init`): it backs the file up (`….json.bak-<time>`), changes only `root` and `env.GIT_CACHE_PATH`, runs `e use erfana-release` and does not run `e init` again, so the existing checkout is reused.
 4. Re-add the Windows Security exclusion for the new root `C:\b` (**admin**); the exclusion on the old path does not cover it.
-5. Resume: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <rev> -From build` (with `-Root <dir>` only if you did not use `C:\b`). If the build then fails on a stale path, resume `-From sync`, which regenerates the toolchain files.
+5. Resume: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <rev> -From build -NoUpload` (with `-Root <dir>` only if you did not use `C:\b`). If the build then fails on a stale path, resume `-From sync -NoUpload`, which regenerates the toolchain files.
 6. **Regenerate gen/ after moving a root.** Some generated files whose build action does not re-run keep the old absolute root (seen: `out\Release\gen\…\ui_unscaled_resources.rc` with its `.d` and `.d.stamp`, 1 of 445 generated `.rc`/`.d` files; the build then failed on `ui_unscaled_resources.res`). Preflight, and a `-From`/`-Only` run that reaches `build`, scan the generated `.rc`, `.d` and `.stamp` files under `out\Release\gen` for every old root named in the build-tools config or its backups, and stop with "regenerate gen/ after moving a root" and the list of files. Delete the listed files so the build re-creates them, then resume.
 
 `BUILD-INFO-win32-x64.json` records `build_root`.
@@ -133,7 +133,7 @@ Proven on Fedora 45 Workstation (v46.0.0-beta.5-erfana.1). Chromium documents Ub
 | `chromium.spec.ts` font fallback ("… Arial on Windows and Linux") | The spec expects `DejaVu Sans`. Fedora's fontconfig maps Chromium's default sans font to `Liberation Sans` (metric alias for Arial), even with `dejavu-sans-fonts` installed | Passes with a fontconfig that sees only `/usr/share/fonts/dejavu-sans-fonts` (`FONTCONFIG_FILE`) – host fonts, not our build |
 | `chromium.spec.ts` navigator.usb "supports device.forget()" | Runs its checks only when the host has a real USB device (a desktop's built-in Bluetooth counts); Electron CI has none, so the branch never runs there | The spec's own `if (haveDevices)` guard |
 
-Both are accepted host failures for a release (`ALLOW_TEST_FAILURES=1` after checking the list holds only these two). Do the check with `--from test --no-upload`, then `--only publish`, so another failure can never reach publish.
+Both are accepted host failures for a release (`ALLOW_TEST_FAILURES=1` after checking the list holds only these two). Do the check with `--from test --no-upload`, then the checks on the finished build (§ 5), then `--only publish`, so another failure can never reach publish.
 
 ## 4. Signing keys
 
@@ -168,7 +168,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 |---|---|---|---|
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
-| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fixes 11 and 14) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test` with `ALLOW_TEST_FAILURES=1`; the report must list them |
+| G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fixes 11 and 14) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | Build stops before publish. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained, re-run `--from test --no-upload` with `ALLOW_TEST_FAILURES=1`, then do the checks on the finished build, then `--only publish`; the report must list them |
 | G3 | Surface Embed probe | macOS: manual, `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header). Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: manual, no ready script for a release build (the script records `MANUAL`); the Linux probe is `surface-embed-pr54314/probe-app-linux/` with `probe-linux-ctl/` | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | Erfana's CI, after the release exists | Not part of this runbook |
 
@@ -250,6 +250,85 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Testing --no-show-results -
 
 It must say `All 10 tests ran as expected`. Checked on macOS arm64 and on Linux x64 (Fedora 45) on 2026-12-23. On Linux, `xdpyinfo` came from the unpacked Fedora package; the install command in § 3 was not run.
 
+### Checks on the finished build, before publishing
+
+Each platform does these checks on the program from its own release zip, after the test step and before the publish step (spec 027 of qodeca/erfana, 027-AC-005, 006, 015, 017, 022 and 026). **Nothing in the scripts enforces this.** So every command that builds, tests or resumes a release build has `--no-upload` (`-NoUpload`), and the only command that uploads is `--only publish` (`-Only publish`), after the checks. Do not change the commit of this clone (`git pull`, `git switch`) from part 1 until the publish step has finished.
+
+A shell may lose its variables between two parts, so set them again each time. On macOS and Linux, from the root of the clone:
+
+```bash
+REF=v46.0.0-beta.7; REV=1; ROOT=$PWD/.local/build     # the ref, revision and build root of this build
+TAG=$REF-erfana.$REV
+# export ERFANA_MINISIGN_KEY=<path>                   # only if the key is not at the default path: parts 1 and 3
+```
+
+1. **Up to the source.** Run `preflight`, `tools`, `checkout`, `init` and `sync` one by one with `--only <step>` (`-Only`). Only here leave out `--no-upload`, so that preflight also checks the signing key; none of these steps uploads. All five must end with `DONE`. Then save the state of the source; nobody can check it later:
+
+```bash
+mkdir -p .local/finished; export GIT_CONFIG_GLOBAL=$ROOT/gitconfig-build
+STATE=.local/finished/source-state-$TAG.txt
+{ date -u && git rev-parse HEAD && echo "--- src" && git -C "$ROOT/electron/src" status --porcelain \
+  && echo "--- electron" && git -C "$ROOT/electron/src/electron" status --porcelain \
+  && echo "--- patches" && grep 'STEP|' "$(ls -t "$ROOT"/logs/*/port.log | head -1)" && echo "--- complete"; } > "$STATE"
+tail -1 "$STATE"
+```
+
+   The last line must be `--- complete`; without it a command failed and the file proves nothing. The lists `src` and `electron` must be empty, or hold only what the series and Electron's own sync make; write the reason for each line in the report. Nothing from `series/chromium/testing/` may be in the file. On Windows, run these lines in Git Bash with `ROOT=/c/b`.
+
+2. **Build and test:** `--from build --no-upload` (`-From build -NoUpload`). When the root held an earlier build, add `--clean-out` (`-CleanOut`). It must end with `DONE`. When it stops, resume with the same `--no-upload`; when it stops in the test step, only the owner decides how to go on.
+3. **The checks below, then** `--only publish` (`-Only publish`), only when all of them pass. When one fails, publish nothing: report it.
+
+The checks open windows. On macOS and Windows they need an unlocked desktop that nobody uses meanwhile. Each run gets a new folder, so it can never read old results. After any new build, package or test step, do all checks again. On macOS:
+
+```bash
+CHECK=$PWD/.local/finished/$TAG-$(date +%Y%m%d-%H%M%S)
+APP=$CHECK/app/Electron.app/Contents/MacOS/Electron
+QUIET=(-ApplePersistenceIgnoreState YES)     # after a crash, macOS asks at the next start to reopen the windows, and the program waits for the answer
+mkdir -p "$CHECK/app" && shasum -a 256 "$ROOT/release/$TAG"/* > "$CHECK/files.sha256" \
+  && unzip -q "$ROOT/release/$TAG"/electron-v*-darwin-arm64.zip -d "$CHECK/app" && echo "ready: $CHECK"
+{ date -u; "$APP" research/fullscreen-activation --out="$CHECK/clicks.json" --user-data-dir="$CHECK/profile-1" "${QUIET[@]}"
+  node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$CHECK/clicks.json"
+  date -u; "$APP" research/fullscreen-activation --rules --out="$CHECK/rules.json" --user-data-dir="$CHECK/profile-2" "${QUIET[@]}"; echo "rules: exit $?"
+  date -u; "$APP" research/crash-check --dumps="$CHECK/dumps" "${QUIET[@]}"; } 2>&1 | tee "$CHECK/checks.txt"
+```
+
+On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
+
+```powershell
+$Ref = 'v46.0.0-beta.7'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
+$Check = "$PWD\.local\finished\$Tag-$(Get-Date -Format yyyyMMdd-HHmmss)"; $App = "$Check\app\electron.exe"
+New-Item -ItemType Directory "$Check\app" | Out-Null
+Get-FileHash "$Root\release\$Tag\*" | ForEach-Object { "$($_.Hash) $($_.Path)" } | Set-Content "$Check\files.sha256"
+Expand-Archive (Get-Item "$Root\release\$Tag\electron-v*-win32-x64.zip") "$Check\app" -ErrorAction Stop
+Start-Transcript "$Check\checks.txt"
+Get-Date; & $App research/fullscreen-activation "--out=$Check\clicks.json" "--user-data-dir=$Check\profile-1" | Out-Host
+node research/fullscreen-activation/compare.js research/fullscreen-activation/out/stock-44.9.3-macos-arm64.json "$Check\clicks.json" | Out-Host
+Get-Date; & $App research/fullscreen-activation --rules "--out=$Check\rules.json" "--user-data-dir=$Check\profile-2" | Out-Host; "rules: exit $LASTEXITCODE"
+Get-Date; & $App research/crash-check "--dumps=$Check\dumps" | Out-Host
+Stop-Transcript
+```
+
+| Check | Pass |
+|---|---|
+| Clicks (027-AC-005, 006) | `compare.js` says `0 different of 18`. Many lines with `case-timeout` mean that the desktop was locked or in use: this run does not count, unlock and repeat all checks |
+| Key press and second window (027-AC-005, 026) | `rules: exit 0`, and `rules.json` holds 6 cases |
+| Crash (027-AC-015) | `dumps` holds one `.dmp` file. Read it as § 8 says (Windows: this needs "Debugging Tools for Windows"): line `0` names `electron::ElectronBindings::Crash`. Read it once more without the crash files (macOS, Linux: the reader with the report only; Windows: `-y` on an empty folder): this name is not there. Add both lines `0`, with the time, to `checks.txt` |
+
+Directly before the publish step, prove that the release folder still holds exactly the checked files. It must print `same`. On macOS and Linux:
+
+```bash
+shasum -a 256 "$ROOT/release/$TAG"/* | diff - "$CHECK/files.sha256" && echo same
+```
+
+On Windows:
+
+```powershell
+$now = Get-FileHash "$Root\release\$Tag\*" | ForEach-Object { "$($_.Hash) $($_.Path)" }
+if (Compare-Object (Get-Content "$Check\files.sha256") $now) { 'NOT the same: do all checks again' } else { 'same' }
+```
+
+Put the output of each check, with its time, in the build report. **Checked** on 2026-12-24 on macOS, in bash and zsh, with the program of `v46.0.0-beta.6-erfana.2`: saving the source state, unpacking, the crash and the comparison of the files. The full screen commands ran there only on a locked desktop, so that run does not count. On Linux and Windows both full screen checks passed with a test build of `v46.0.0-beta.7`. Not run yet: the Windows commands exactly as they are here.
+
 ### Showing that a new spec can fail
 
 [SDLC.md](../SDLC.md) asks for a recorded failing run of each new test. For a spec of our Chromium fixes 1, 2, 4 or 5 you do not need to compile: release `pr54314-ci-builds-2026-12-17` holds CI builds of PR #54314 without our fixes (Electron 46 nightly, Chromium 155.0.8046.0).
@@ -299,24 +378,24 @@ cd <clone folder>
 # ERFANA_MINISIGN_KEY defaults to .local/keys/erfana-electron-<platform>.key; set it only if the key is elsewhere
 # ERFANA_BUILD_JOBS limits parallel compile jobs (macOS/Linux), e.g. 14 on a 32 GB machine; unset = build-tools default
 # on Linux: build/build-linux.sh
-build/build-macos.sh --ref v46.0.0-beta.5 --rev 1
+build/build-macos.sh --ref v46.0.0-beta.7 --rev 1 --no-upload
 ```
 
 ```powershell
 git clone -c core.autocrlf=false -c core.longpaths=true https://github.com/qodeca/erfana-engine.git <clone folder>
 cd <clone folder>
 # $env:ERFANA_MINISIGN_KEY defaults to .local\keys\erfana-electron-windows-x64.key; set it only if the key is elsewhere
-pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.5 -Rev 1    # builds in C:\b (§ 3 Windows, long paths)
+pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.7 -Rev 1 -NoUpload    # builds in C:\b (§ 3 Windows, long paths)
 ```
 
-Useful options: `--no-upload` (build and test only), `--from build` (resume after a fix), `--only publish` (re-publish an existing build), `--skip-tests` (`-SkipG3` on Windows skips only G3). A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it.
+Useful options: `--no-upload` (build and test only), `--from build --no-upload` (resume after a fix), `--only publish` (upload an existing build, only after the checks on the finished build, § 5; without `--no-upload`, a run that reaches the end uploads by itself), `--skip-tests` (`-SkipG3` on Windows skips only G3). A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it.
 
 | Option (Windows) | What it does |
 |---|---|
 | `--version <x.y.z>` (`-Version`) | The Electron version text. **Required** when `--ref` is not exactly an upstream `v*` tag (a branch, a commit, or a tag plus commits): the scripts no longer take the nearest tag, which labelled `9001cc02` as `46.0.0-beta.6` though it is 6 commits past that tag |
 | `--clean-out` (`-CleanOut`) | Deletes the build output `<root>/electron/src/out/Release` at the start of the build step, for a build from zero on a kept checkout. Allowed only when the run includes the build step (not with `--only package/test/publish` or `--from package` and later) |
 | `--drop <dir>` (`-Drop <dir>`) | Deletes an old, stale build root and exits; `--ref`/`--rev` are not needed. It refuses the current root (`--root`, default `C:\b` on Windows), anything inside it, this repository, the home folder and their parents, a link, junction or subst drive, and a folder without `electron/.gclient` or `electron/src/out` |
-| `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
+| `--remote-cache` (`-RemoteCache`) | Builds with Electron's remote build cache (siso). Run it from `init` (`--from init --no-upload`) so the build-tools config switches to `siso`. The build step stops if the config does not match the option, or if `e d rbe status` fails (no or invalid token; sign in with `node <root>/build-tools/src/e d rbe login`). On Windows it cannot be combined with `-UseLocalVs`, because build-tools then turns remote execution off. Without the option the build is local, and the log says so |
 | `-SymbolsDir <dir>` (Windows only) | Where the `symbols` step keeps the crash files; default `.local\crash-files` of this clone. It must be outside the build root |
 
 ### Guards
@@ -348,19 +427,21 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 
 ## 7. When something fails
 
+Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a message of the scripts names: without it the run uploads by itself (§ 5, "Checks on the finished build").
+
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | `port.sh` `STEP\|…\|FAILED` | Upstream changed a file our series touches | See [UPDATE.md](UPDATE.md); do not hand-edit the build checkout |
 | `sync` fails applying a patch in `patches/chromium` | One of our Chromium patches no longer fits this Chromium | Run `tools/port-check.sh <ref>` to see which; refresh it per UPDATE.md |
 | TypeScript step fails with "Undeclared dependencies to definition files" | A `node_modules` above the root | Move the root |
-| Windows: sync fails on a missing file | Defender quarantined it | Exclude the root, re-run `--from sync` |
-| Windows: compile fails with error 206 or "file name too long" (`GetFullPathNameA`) | A path passed 260 characters; an ANSI tool ignores `LongPathsEnabled` | Move the build to a short real root such as `C:\b` and resume `-From build` (§ 3 Windows, long paths – moving an existing build) |
+| Windows: sync fails on a missing file | Defender quarantined it | Exclude the root, re-run `--from sync --no-upload` |
+| Windows: compile fails with error 206 or "file name too long" (`GetFullPathNameA`) | A path passed 260 characters; an ANSI tool ignores `LongPathsEnabled` | Move the build to a short real root such as `C:\b` and resume `-From build -NoUpload` (§ 3 Windows, long paths – moving an existing build) |
 | Windows: preflight stops with "regenerate gen/ after moving a root" | Generated files still name the root the build was moved from | Delete the files it lists and resume (§ 3 Windows, long paths – moving an existing build, step 6) |
 | Windows: TypeScript step fails with `ValueError: path is on mount 'C:', start on mount 'B:'` (`ts_library.py` / `validate_tsconfig.py`) | The build ran from a `subst` drive (or a junction); Chromium's tools resolve real paths | Use the real folder as the root – move the build to a short real root, not an alias (§ 3 Windows, long paths) |
-| Link killed / out of memory | Too many parallel links | Re-run `--from build`; add `-j <cores/2>` in `step_build` only if it repeats |
+| Link killed / out of memory | Too many parallel links | Re-run `--from build --no-upload`; add `-j <cores/2>` in `step_build` only if it repeats |
 | `minisign signing failed` | Encrypted key without a password file | Set `ERFANA_MINISIGN_PASSWORD_FILE` |
-| macOS: link fails with `ld64.lld: error: … Too many open files in system` | The whole system's file table is full (`sysctl kern.num_files` near `kern.maxfiles`). Seen with a long-running Colima/Docker VM that held about 218,000 files of shared `node_modules` | Find the holder with `lsof -n \| awk '{print $1" "$2}' \| sort \| uniq -c \| sort -rn \| head`; restart that VM when idle (`colima restart`), then resume `--from build` |
-| macOS: G7 fails with `got ''`, and `test.log` shows `dyld: Library not loaded: @rpath/Electron Framework.framework/Electron Framework` | An incremental relink of the framework (after a failed link, and also after a normal patch rebuild) leaves the bundle without its `Versions/Current` links, and ninja still sees the package step as done | Delete `out/Release/obj/electron/run_electron_framework_package.stamp` and resume `--from build` |
+| macOS: link fails with `ld64.lld: error: … Too many open files in system` | The whole system's file table is full (`sysctl kern.num_files` near `kern.maxfiles`). Seen with a long-running Colima/Docker VM that held about 218,000 files of shared `node_modules` | Find the holder with `lsof -n \| awk '{print $1" "$2}' \| sort \| uniq -c \| sort -rn \| head`; restart that VM when idle (`colima restart`), then resume `--from build --no-upload` |
+| macOS: G7 fails with `got ''`, and `test.log` shows `dyld: Library not loaded: @rpath/Electron Framework.framework/Electron Framework` | An incremental relink of the framework (after a failed link, and also after a normal patch rebuild) leaves the bundle without its `Versions/Current` links, and ninja still sees the package step as done | Delete `out/Release/obj/electron/run_electron_framework_package.stamp` and resume `--from build --no-upload` |
 | `minisign signing failed`, `publish.log` shows `<key>: No such file or directory` | The key is not at the default `.local/keys/erfana-electron-<platform>.key` of this clone | Set `ERFANA_MINISIGN_KEY` to the key's real path on this machine |
 | `the signature does not verify against build/keys/<platform>.pub` | `ERFANA_MINISIGN_KEY` points at another machine's or an old key | Point it at this machine's key; never copy a key from another machine |
 | `missing public key build/keys/<platform>.pub` | First build on this machine | Create the pair as in § 4 |
