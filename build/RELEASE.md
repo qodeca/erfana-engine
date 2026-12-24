@@ -8,7 +8,11 @@
 2. Pick `REF` and `REV` (BUILD.md, "Names"). Same pair for all three machines.
 3. Send each machine its prompt – `agent-prompts/macos-arm64.md`, `windows-x64.md`, `linux-x64.md` – with the two parameter lines edited. The owner pastes it into a fresh Claude Code session there.
 
-**Merge freeze.** From the start of the first build until all three platforms have published, merge nothing into `main`, the report pull requests included: every build must have the same `series_repo_commit`. No script checks this. So merge the public key of a new machine (§ 2) before the first build starts. When something must be merged all the same (for example a fix), all three platforms build again from the new commit. If the release `<TAG>` already exists on GitHub, also without files, they build with a new `REV`: the release tag stays on the old commit, and a second upload would replace files that were already checked. A replaced key always needs a new `REV` ([BUILD.md § 4](BUILD.md#4-signing-keys)).
+**Merge freeze.** From the start of the first build until all three platforms have published, merge nothing into `main`, the report pull requests included: every build must have the same `series_repo_commit`. No script checks this. So merge the public key of a new machine (§ 2) before the first build starts. What no build needs, for example a document, waits until the last platform has published. When a build cannot go on without a merge (a fix, or a replaced key):
+
+1. The owner stops the work on all three machines, so that nothing publishes from the old commit.
+2. The owner merges the change.
+3. All three platforms build again from the new commit, always with a new `REV`. The old release, if there is one, stays a pre-release: its tag points at the old commit, so it gets no more files.
 
 ## 2. Reports
 
@@ -37,24 +41,26 @@ No agent pushes to `main`.
 
 The owner asks an agent on **another machine** than the one that built the platform to do this before promoting – nobody approves their own build:
 
-Run this from the root of the clone. `P` is the platform in the file names (`darwin-arm64`, `win32-x64` or `linux-x64`); `K` is the key name (`macos-arm64`, `windows-x64` or `linux-x64`). Use minisign 2.0 or newer and always pass `-x` ([BUILD.md § 4](BUILD.md#4-signing-keys) says why). The public key comes from `origin/main`, never from the branch that is checked out. The block stops at the first command that fails, also when its folder exists from an earlier run: rename that folder, then run the block again. The file `node-v<ver>-win-x64.lib` is checked only for `windows-x64`.
+Run this from the root of the clone, in bash or zsh (on Windows, Git Bash). First set `TAG`, `P` and `K` in the block to the release and the platform that you check. `P` is the platform in the file names (`darwin-arm64`, `win32-x64` or `linux-x64`); `K` is the key name (`macos-arm64`, `windows-x64` or `linux-x64`). Use minisign 2.0 or newer and always pass `-x` ([BUILD.md § 4](BUILD.md#4-signing-keys) says why). The public key comes from `origin/main`, never from the branch that is checked out. The block stops at the first command that fails, and only a full pass ends with `ALL COMMANDS PASSED`. (The `&&` signs do this. `set -e` does not stop the block in the shell of some agents.) It also stops when its folder exists from an earlier run: rename that folder, then run the block again. The file `node-v<ver>-win-x64.lib` is checked only for `windows-x64`.
 
 ```bash
-TAG=v46.0.0-beta.5-erfana.1
-P=linux-x64; K=linux-x64
+TAG=v46.0.0-beta.7-erfana.1
+P=linux-x64
+K=linux-x64
+sums() { if command -v shasum >/dev/null; then shasum -a 256 -c "$1"; else sha256sum -c "$1"; fi; }
 (
-set -e
-mkdir -p .local/verify
-mkdir .local/verify/$TAG-$K
-cd .local/verify/$TAG-$K
-gh release view "$TAG" -R qodeca/erfana-engine --json isPrerelease,assets -q '.isPrerelease, (.assets[] | "\(.size)\t\(.name)")'
-gh release download "$TAG" -R qodeca/erfana-engine -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' -p 'node-v*-win-x64.lib' -p 'BUILD-INFO-*.json' --clobber
-git fetch -q origin main
-git show origin/main:build/keys/$K.pub > $K.pub
-minisign -V -p $K.pub -x SHASUMS256-$K.txt.minisig -m SHASUMS256-$K.txt
-shasum -a 256 -c SHASUMS256-$K.txt
-git ls-remote --exit-code origin "refs/tags/$TAG"
-grep series_repo_commit BUILD-INFO-*.json
+mkdir -p .local/verify &&
+mkdir .local/verify/$TAG-$K &&
+cd .local/verify/$TAG-$K &&
+gh release view "$TAG" -R qodeca/erfana-engine --json isPrerelease,assets -q '.isPrerelease, (.assets[] | "\(.size)\t\(.name)")' &&
+gh release download "$TAG" -R qodeca/erfana-engine -p "SHASUMS256-$K.txt*" -p "*-$P*" -p 'node-v*-headers.tar.gz' -p 'node-v*-win-x64.lib' -p 'BUILD-INFO-*.json' --clobber &&
+git fetch -q origin main &&
+git show origin/main:build/keys/$K.pub > $K.pub &&
+minisign -V -p $K.pub -x SHASUMS256-$K.txt.minisig -m SHASUMS256-$K.txt &&
+sums SHASUMS256-$K.txt &&
+git ls-remote --exit-code origin "refs/tags/$TAG" &&
+grep series_repo_commit BUILD-INFO-*.json &&
+echo "ALL COMMANDS PASSED"
 )
 ```
 
@@ -69,10 +75,10 @@ Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` 
 The owner sends the same prompt with one extra line at the top of the parameters, for example:
 
 - `RESUME: run the script with --from test --no-upload (Windows -From test -NoUpload), then the checks on the finished build, then --only publish; ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
-- `RESUME: series fixed in <commit>; git pull, then run again from part 1 of § 5 of your prompt`
+- `RESUME: series fixed in <commit>; REV is now <new REV>; git pull, then run again from part 1 of § 5 of your prompt`
 - `RESUME: re-publish only: --only publish (the files are still the checked ones)`
 
-The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch. A changed series on the same Electron version means a new `REV`, so all three platforms rebuild (from part 1 of § 5 of the prompt). So does any other commit merged after the release `<TAG>` exists, if a platform must build from it (§ 1, "Merge freeze").
+The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch; a new `REV` is a new tag, so it gets its own report and branch. A merge during the builds, a changed series included, means a new `REV`, so all three platforms rebuild from part 1 of § 5 of the prompt (§ 1, "Merge freeze").
 
 ## 5. Promote
 
