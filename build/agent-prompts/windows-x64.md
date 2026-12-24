@@ -60,6 +60,8 @@ If an older key is password-protected, the owner must also give a password file 
 Check `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
 
 ## 5. Build, test, publish
+Use PowerShell 7 to start the build script, not Git Bash (BUILD.md § 7); only the lines that save the source state run in Git Bash. Run `(Get-Process -Id $PID).SessionId` first. If it prints `0`, your shell has no desktop, and part 2 and the checks change as "Without a desktop" below says.
+
 Run the script detached so it survives your session, with output to a file in the root, e.g.:
 ```
 cd <clone folder>
@@ -78,8 +80,15 @@ $p = Start-Process pwsh -ArgumentList '-NoProfile','-File','.local\part1.ps1',$R
 $p.Id | Set-Content '.local\run.pid'
 ```
 (If `Start-Process` is not allowed in your session, stop and ask the owner.)
-The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local\run-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2: `Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV,'-From','build','-NoUpload' -RedirectStandardOutput '.local\run-part2.out' -RedirectStandardError '.local\run-part2.err' -PassThru`. If this build root held an earlier build, add `-CleanOut` to the first run of part 2. Every run except part 1 and `-Only publish` has `-NoUpload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
-When part 2 ends with `DONE` and the tests are green, do all checks of that section. Only when all pass, run part 3, `-Only publish`. If a check fails, publish nothing and report it.
+The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local\run-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2 (with `SessionId` `0`, use the steps of "Without a desktop" below instead): `Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV,'-From','build','-NoUpload' -RedirectStandardOutput '.local\run-part2.out' -RedirectStandardError '.local\run-part2.err' -PassThru`. If this build root held an earlier build, add `-CleanOut` to the first run of part 2. Every run except part 1 and `-Only publish` has `-NoUpload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
+When part 2 ends with `DONE` and the tests are green, or the owner accepted each failure by name, do all checks of that section. Only when all pass, run part 3, `-Only publish`. If a check fails, publish nothing and report it.
+
+**Without a desktop** (`SessionId` is `0`), do this in place of `-From build` and of the checks by yourself:
+
+1. Run `-Only build`, `-Only package` and `-Only symbols`, all with `-NoUpload`, one after another: start a step only when the one before ended with `DONE`. If this build root held an earlier build, add `-CleanOut` to the first `-Only build` run only, never to a resumed one: it deletes the build output.
+2. Give the owner the exact command for the test step (`-Only test -NoUpload`), to run in a normal window on the desktop (BUILD.md § 5). If G1 is red, G3 did not run: when the owner accepted each failure by name, G3 still has to run on the desktop, before the checks (BUILD.md § 5).
+3. Then give the owner the PowerShell block of the checks on the finished build, for the same desktop. Ask for the path of `checks.txt` that `Start-Transcript` prints. Its folder is `$Check`. It must be the newest folder of this tag and later than the last test step. Set `$Root`, `$Tag` and `$Check` in your shell.
+4. Read the output, read the crash report, and compare the files yourself. Part 3 has the same condition as above.
 
 All parts together run preflight → tools → checkout → init → sync → build → package → symbols → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `-From <step> -NoUpload` – never wipe the root.
 - Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
