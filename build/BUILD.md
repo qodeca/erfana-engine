@@ -367,7 +367,7 @@ The run counts when each test fails on its own check, not at start-up. The spec 
 
 - Use a normal PowerShell 7 window on the desktop, in the clone folder: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only test -NoUpload`. To open a normal window from an administrator window: `explorer.exe "C:\Program Files\PowerShell\7\pwsh.exe"`.
 - Do not click in the window that runs the tests, and do not copy text from it. Marked text can stop the script at its next line of output, with no message, until the mark is removed (the probable cause of a stop of 48 minutes on 2026-12-24). To see the progress, read the logs in `<root>\logs\` from another window.
-- An agent's shell can run in Windows session 0, which has no desktop, and tests that need a screen fail in it. To check, run `(Get-Process -Id $PID).SessionId`. If it prints `0`, ask the owner to start the test step on the desktop.
+- An agent's shell can run in Windows session 0, which has no desktop, and tests that need a screen fail in it. To check, run `(Get-Process -Id $PID).SessionId`. If it prints `0`, ask the owner to run these on the desktop: the test step, and then the PowerShell block of the checks on the finished build (below), which opens windows too. The agent can read the crash report and compare the files itself.
 
 **Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on Windows (v46.0.0-beta.7-erfana.1), then passed 12 of 12 times alone ([issue #40](https://github.com/qodeca/erfana-engine/issues/40)). `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
 
@@ -397,7 +397,7 @@ cd <clone folder>
 pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.7 -Rev 1 -NoUpload    # builds in C:\b (§ 3 Windows, long paths)
 ```
 
-Useful options: `--no-upload` (build and test only), `--from build --no-upload` (resume after a fix), `--only publish` (upload an existing build, only after the checks on the finished build, § 5; without `--no-upload`, a run that reaches the end uploads by itself), `--skip-tests` (`-SkipG3` on Windows skips only G3). A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it. On macOS and Windows the test step needs the desktop, so run it by itself there (§ 5).
+Useful options: `--no-upload` (build and test only), `--from build --no-upload` (resume after a fix), `--only publish` (upload an existing build, only after the checks on the finished build, § 5; without `--no-upload`, a run that reaches the end uploads by itself), `--skip-tests` (`-SkipG3` on Windows skips only G3). A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it. On macOS and Windows the test step needs the desktop: when the shell that builds has none, run that step by itself in a window on the desktop (§ 5).
 
 | Option (Windows) | What it does |
 |---|---|

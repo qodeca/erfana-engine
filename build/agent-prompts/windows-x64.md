@@ -60,7 +60,11 @@ If an older key is password-protected, the owner must also give a password file 
 Check `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
 
 ## 5. Build, test, publish
-Use PowerShell 7 for these commands, not Git Bash (BUILD.md § 7). Run `(Get-Process -Id $PID).SessionId` first: if it prints `0`, your shell has no desktop, so run part 2 as single steps (`-Only build`, `-Only package`, `-Only symbols`, all with `-NoUpload`) and ask the owner to start the test step in a normal window on the desktop (BUILD.md § 5).
+Use PowerShell 7 to start the build script, not Git Bash (BUILD.md § 7); only the lines that save the source state run in Git Bash. Run `(Get-Process -Id $PID).SessionId` first. If it prints `0`, your shell has no desktop, so part 2 changes:
+
+1. Run `-Only build`, `-Only package` and `-Only symbols`, all with `-NoUpload`, one after another: start a step only when the one before ended with `DONE`. If part 2 needs `-CleanOut`, it goes on `-Only build`.
+2. Give the owner the exact commands to run in a normal window on the desktop (BUILD.md § 5): the test step (`-Only test -NoUpload`), and after it, when the tests are green or the owner accepted each failure, the PowerShell block of the checks on the finished build.
+3. Read their output yourself, read the crash report, and compare the files. Part 3 (`-Only publish`) starts only when all of this passed.
 
 Run the script detached so it survives your session, with output to a file in the root, e.g.:
 ```
