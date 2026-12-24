@@ -59,12 +59,12 @@ git show origin/main:build/keys/$K.pub > $K.pub &&
 minisign -V -p $K.pub -x SHASUMS256-$K.txt.minisig -m SHASUMS256-$K.txt &&
 sums SHASUMS256-$K.txt &&
 git ls-remote --exit-code origin "refs/tags/$TAG" &&
-grep series_repo_commit BUILD-INFO-*.json &&
+grep -E 'series_repo_commit|electron_patched_tree' BUILD-INFO-*.json &&
 echo "ALL COMMANDS PASSED"
 )
 ```
 
-Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`, is the commit of the release tag, and is the same in the `BUILD-INFO` files of all three platforms (the block prints them with `git ls-remote` and `grep`, so do this check after the third platform has published); the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
+Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`, is the commit of the release tag, and is the same in the `BUILD-INFO` files of all three platforms, as is `electron_patched_tree` (the block prints them with `git ls-remote` and `grep`, so do this check after the third platform has published); the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
 
 **Smoke-run on the platform** – the owner gives the agent on that platform this short task (it already knows the safety rules from its prompt):
 
@@ -81,5 +81,7 @@ The owner sends the same prompt with one extra line at the top of the parameters
 The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch; a new `REV` is a new tag, so it gets its own report and branch. A merge during the builds, a changed series included, means a new `REV`, so all three platforms rebuild from part 1 of § 5 of the prompt (§ 1, "Merge freeze").
 
 ## 5. Promote
+
+First, each build machine makes a second copy of its crash files ([BUILD.md § 8](BUILD.md#8-crash-files-read-a-crash-report)), and the owner moves it to a private place on another disk.
 
 When all three platforms verify and Erfana's own gates pass on this build (its Linux e2e and packaging dry run), the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.

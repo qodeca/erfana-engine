@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Open: a check of each system's files on another machine, a line in the release notes for each accepted test failure, Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Open: a check of the macOS files on another machine, a private place for the second copies of the crash files, Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -40,8 +40,9 @@ Shared work:
 - [x] Before the release: run the full screen tests on the unlocked Mac (2). All passed on 2026-12-23.
 - [x] Choose the `erfana.<n>` number of the final build and freeze the code (6). Done on 2026-12-24: `v46.0.0-beta.7-erfana.1`, commit `9b48437` (`erfana.0` was a trial build that was never published).
 - [x] Publish the test build (6).
-- [ ] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 no report of such a check is in `build/reports/`.
-- [ ] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
+- [ ] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 the test start passed on all 3 systems, and the Linux and Windows files passed the check on the Mac (`-verify` reports in [`build/reports/`](../../build/reports)). Open: the macOS files on a machine other than the Mac.
+- [ ] Move the second copy of the crash files of each system to a private place on another disk (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk.
+- [x] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
 - [ ] After Erfana's checks and the owner's yes, make it the normal release (6).
 
