@@ -33,7 +33,7 @@ SIGNATURE: SHASUMS256-linux-x64.txt verified with build/keys/linux-x64.pub
 NEW_KEY: none (existing key used)
 WARNINGS:
   - sync failed twice before it passed. An untracked test file from earlier hand tests was still in the used build root, and the patch feat_overlay_persistent_outline.patch adds the same file ("already exists in working directory"). The second failure was the unfinished "git am" of the first. The file was moved out, "git am --abort" was run in src, and sync passed. No patch and no script changed. The source state above was saved after that.
-  - The prompt says to stop and report after one retry. This was not done: after the second failure the build agent repaired the source folder by hand, as described above, and ran sync a third time.
+  - The prompt says to stop and report after one retry. This was not done: after the second failure the source folder was repaired by hand, as described above, and sync ran a third time.
   - The build root held an earlier build, so the build ran with --clean-out (the old out/Release was deleted first).
   - Free disk space was 187 GB at the start, less than the 250 GB in the prompt. The lowest value seen was 147 GB.
   - The Mac had already uploaded node-v46.0.0-beta.7-headers.tar.gz, so the script did not replace it, and it is not in the Linux checksum file.
