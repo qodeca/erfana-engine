@@ -12,7 +12,7 @@
 
 Each agent prints a `=== ERFANA-ENGINE BUILD REPORT ===` block for the owner. It also pushes the report as `build/reports/<platform>-<tag>.md` on branch `reports/<platform>-<tag>` and opens a pull request into `main`, which the owner merges.
 
-From the start of the first build until all three platforms have published, merge nothing into `main`, the report pull requests included: every build must have the same `series_repo_commit`. So merge the public key of a new machine (below) before the first build starts. When a fix must be merged during the builds, all three platforms build again from the new commit (§ 4). After the last publish, merge the reports one at a time. Each one changes `MANIFEST.sha256`, so after each merge the agent of the next report brings `main` into its branch and regenerates the manifest.
+From the start of the first build until all three platforms have published, merge nothing into `main`, the report pull requests included: every build must have the same `series_repo_commit`. So merge the public key of a new machine (below) before the first build starts. When something must be merged during the builds all the same (a fix or a replaced key), all three platforms build again from the new commit. If a platform has already published, they build with a new `REV`: the release tag stays on the old commit, and a second upload would replace files that were already checked. After the last publish, merge the reports one at a time. Each one changes `MANIFEST.sha256`, so after each merge the agent of the next report brings `main` into its branch and regenerates the manifest.
 
 | STATUS | What happens next |
 |---|---|
@@ -54,7 +54,7 @@ shasum -a 256 -c SHASUMS256-$K.txt
 )
 ```
 
-Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`; the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
+Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` on `main` (a checksum file signed by another platform's key fails – each machine has its own); the trusted comment is `erfana-engine <TAG> <K>` (`erfana-electron <TAG> <K>` for `v46.0.0-beta.5-erfana.1`, from before the rename) and `tag` in `BUILD-INFO-<platform>.json` is `<TAG>` (an older signed set would pass the signature check too); every platform file is in `SHASUMS256-<K>.txt` and its sha256 matches; the sizes match the report's FILES lines; `BUILD-INFO-<platform>.json` shows the expected `electron_version`, `chromium_version` and a `series_repo_commit` that is on `main`, is the commit of the release tag, and is the same in the `BUILD-INFO` files of all three platforms; the release is still a pre-release; the other platforms' `SHASUMS256-*.txt` files are unchanged since their own reports. `node-v<ver>-headers.tar.gz` is listed by exactly one platform's checksum file.
 
 **Smoke-run on the platform** – the owner gives the agent on that platform this short task (it already knows the safety rules from its prompt):
 
@@ -68,7 +68,7 @@ The owner sends the same prompt with one extra line at the top of the parameters
 - `RESUME: series fixed in <commit>; git pull, then run again from part 1 of § 5 of your prompt`
 - `RESUME: re-publish only: --only publish (the files are still the checked ones)`
 
-The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch. A changed series on the same Electron version means a new `REV`, so all three platforms rebuild (from part 1 of § 5 of the prompt).
+The agent resumes in the same build root (never wiped) and pushes a new report commit on the same branch. A changed series on the same Electron version means a new `REV`, so all three platforms rebuild (from part 1 of § 5 of the prompt). So does any other commit merged after a platform has published, if a platform must build from it.
 
 ## 5. Promote
 
