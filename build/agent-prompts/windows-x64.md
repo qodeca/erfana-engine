@@ -60,6 +60,8 @@ If an older key is password-protected, the owner must also give a password file 
 Check `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
 
 ## 5. Build, test, publish
+Use PowerShell 7 for these commands, not Git Bash (BUILD.md § 7). Run `(Get-Process -Id $PID).SessionId` first: if it prints `0`, your shell has no desktop, so run part 2 as single steps (`-Only build`, `-Only package`, `-Only symbols`, all with `-NoUpload`) and ask the owner to start the test step in a normal window on the desktop (BUILD.md § 5).
+
 Run the script detached so it survives your session, with output to a file in the root, e.g.:
 ```
 cd <clone folder>
