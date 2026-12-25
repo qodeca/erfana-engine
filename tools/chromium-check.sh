@@ -63,7 +63,7 @@ else
 fi
 
 # 4. Our patches, in order, with the same tool a real build uses (git am --3way).
-while IFS='|' read -r name subject; do
+while IFS='|' read -r name subject || [ -n "$name" ]; do
   case "$name" in ''|'#'*) continue;; esac
   pf="$here/series/chromium/$name"
   out="$(g am --3way --keep-cr "$pf" 2>&1)"

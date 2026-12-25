@@ -318,7 +318,7 @@ fi
 
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
-while IFS='|' read -r name subject; do
+while IFS='|' read -r name subject || [ -n "$name" ]; do
   case "$name" in ''|'#'*) continue;; esac
   # series/chromium/testing/ holds Testing-build-only patches; a release build must never carry one.
   case "$name" in */*) die "chromium-$name" "order.txt may list only top-level patches; series/chromium/testing/ is for Testing builds only";; esac
