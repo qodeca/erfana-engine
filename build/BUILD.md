@@ -57,6 +57,8 @@ Versions are what Electron 46 / Chromium 160.0.8195.20 require. Items marked **a
 ### Git config (all platforms)
 The pinned build-tools requires `branch.autosetuprebase=always` in the **global** git config (and recommends `core.fscache` / `core.preloadindex` on Windows). The scripts never write your real global config (`~/.gitconfig`). Instead, preflight writes `<root>/gitconfig-build` – an `[include]` of your own global config (so your identity and credential helpers keep working) followed by `core.autocrlf=false`, `core.filemode=false`, `core.longpaths=true`, `branch.autosetuprebase=always`, and on Windows `core.fscache=true`, `core.preloadindex=true` – and every step runs with `GIT_CONFIG_GLOBAL` pointing at it (also on `--from` / `--only` runs, which create the file if it is missing). If you run `git` or `e` by hand inside the build root, export `GIT_CONFIG_GLOBAL=<root>/gitconfig-build` first. A `git config --global` write found in an older run of these scripts can be undone by hand; current scripts make none.
 
+**Commits made on Windows: check the executable bit.** In a clone with `core.filemode=false`, Git does not compare the executable bit of a file on the disk with the last commit. A commit made on Windows on 2026-12-25 (`d48c64c`) still removed this bit from 10 scripts, `build/build-macos.sh` and `build/build-linux.sh` included; the cause is not known. Without the bit, macOS and Linux refuse `build/build-macos.sh …` with "Permission denied". Before each commit, `git diff --cached --summary` must show no `mode change 100755 => 100644`, and no `create mode 100644` for a new script that macOS or Linux starts directly. To repair a file: `git update-index --chmod=+x <file>`; the summary of that repair shows `100644 => 100755`, which is right. Before the push, check the whole branch in the same way: `git diff --summary origin/main...HEAD`. No script enforces this, and `MANIFEST.sha256` does not notice a lost bit.
+
 ### macOS arm64
 
 | Need | Version / command |
@@ -261,6 +263,8 @@ It must say `All 10 tests ran as expected`. Checked on macOS arm64 and on Linux 
 
 ### Checks on the finished build, before publishing
 
+Also do the extra checks that the open plan in [`docs/plans/`](../docs/plans) names for this build.
+
 Each platform does these checks on the program from its own release zip, after the test step and before the publish step (spec 027 of qodeca/erfana, 027-AC-005, 006, 015, 017, 022 and 026). **Nothing in the scripts enforces this**, and the publish step does not read the test results either: `--only publish` also uploads a build with a red G1. Publish such a build only when the owner accepted each failure by name ([RELEASE.md](RELEASE.md) § 2). So every command that builds, tests or resumes a release build has `--no-upload` (`-NoUpload`), and the only command that uploads is `--only publish` (`-Only publish`), after the checks. Do not change the commit of this clone (`git pull`, `git switch`) from part 1 until the publish step has finished.
 
 A shell may lose its variables between two parts, so set them again each time. On macOS and Linux, from the root of the clone:
@@ -386,6 +390,20 @@ If one point is not true, publish nothing and ask the owner again.
 - Use a normal PowerShell 7 window on the desktop, in the clone folder: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only test -NoUpload`. To open a normal window from an administrator window: `explorer.exe "C:\Program Files\PowerShell\7\pwsh.exe"`.
 - Do not click in the window that runs the tests, and do not copy text from it. Marked text can stop the script at its next line of output, with no message, until the mark is removed (the probable cause of a stop of 48 minutes on 2026-12-24). To see the progress, read the logs in `<root>\logs\` from another window.
 - An agent's shell can run in Windows session 0, which has no desktop, and tests that need a screen fail in it. To check, run `(Get-Process -Id $PID).SessionId`. If it prints `0`, the owner runs the test step and the checks on the finished build on the desktop: follow "Without a desktop" in § 5 of the [Windows prompt](agent-prompts/windows-x64.md).
+
+**Repeat G1 on a finished Windows build,** for example to see how often a test fails. This runs only the tests: it does not build or package the engine (the test runner may reinstall its own packages and rebuild a small test add-on). The build root needs one finished test step. Run the rounds before the checks on the finished build or after the publish step, not between them: each test run makes these checks stale. The block runs 10 rounds, about 4 to 6 minutes each on our machine (2026-12-25); change `1..10` for another number, and `C:\b` if your build root is another folder. Use a new normal PowerShell 7 window on the desktop, and close it at the end: the variables and the folder stay set in it.
+
+```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8   # else signs such as ✓ are broken in the logs
+$env:GIT_CONFIG_GLOBAL = 'C:\b\gitconfig-build'; $env:ELECTRON_OUT_DIR = 'Release'; $env:CI = '1'
+Set-Location C:\b\electron\src\electron
+$files = 'webview', 'api-web-contents', 'api-debugger', 'chromium', 'api-session', 'erfana-surface-embed-fixes', 'erfana-fullscreen-activation' | ForEach-Object { "spec/$_.spec.ts" }
+$logs = "C:\b\logs\g1-$(Get-Date -Format yyyyMMdd-HHmmss)"; New-Item -ItemType Directory $logs | Out-Null
+1..10 | ForEach-Object { node script/yarn.js test --runners=main --files @files *> "$logs\round-$_.log"; "round ${_}: exit $LASTEXITCODE" }
+Get-ChildItem $logs\round-*.log | ForEach-Object { $_.Name; (Get-Content $_) -replace "\x1b\[[0-9;]*m" | Select-String '^\s*(FAIL|Tests) |^\[retried\]' }
+```
+
+The file list is the one of `Step-Test` in `build/build-windows.ps1`; when that list changes, change it here too. In a normal window each round ends with exit 1, because of `chromium.spec.ts:2151`, so read the names after `FAIL`. A round without a `Tests` line did not finish and does not count. To see the result of one test, look for its name after `FAIL` and in the `[retried]` lines (a retried test does not count as passed). If it is in neither, it did not fail, but it can be skipped. The log names a passing test only when it was slow (more than 300 ms) or when another test in its file failed.
 
 **Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on Windows (v46.0.0-beta.7-erfana.1), then passed 12 of 12 times alone, and in 10 of 10 full rounds on the same build on 2026-12-25 ([issue #40](https://github.com/qodeca/erfana-engine/issues/40)). `api-web-contents.spec.ts:5979` `did-change-theme-color event > is triggered with correct theme color` timed out in 1 of these 10 rounds, then passed 10 of 10 times alone; it also timed out once with v46.0.0-beta.5-erfana.1 on Windows ([issue #54](https://github.com/qodeca/erfana-engine/issues/54)). `chromium.spec.ts` `navigator.serial > does not return a port if select-serial-port event is not defined` took 129.6 s on macOS with the same version and passed only on its first retry; the cause is not known ([issue #46](https://github.com/qodeca/erfana-engine/issues/46)). `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
 
