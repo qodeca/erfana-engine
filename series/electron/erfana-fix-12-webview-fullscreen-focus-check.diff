@@ -1,20 +1,88 @@
 diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
-index f7a61b3f4b..6d5170775f 100644
+index f7a61b3f4b..c080af3110 100644
 --- a/shell/browser/api/electron_api_web_contents.cc
 +++ b/shell/browser/api/electron_api_web_contents.cc
-@@ -2712,7 +2712,14 @@ void WebContents::OnEnterFullscreenModeForTab(
+@@ -2712,7 +2712,26 @@ void WebContents::OnEnterFullscreenModeForTab(
      // requests fullscreen to mirror the guest; it has no fullscreen frame yet.
      if (!native_lifecycle_->fullscreen_frame_)
        native_lifecycle_->fullscreen_frame_ = requesting_frame;
 -    DCHECK_EQ(native_lifecycle_->fullscreen_frame_, source->GetFocusedFrame());
-+    // The user's focus stays in that guest, so the focused frame is then the
-+    // guest's and not one of `source`: there is nothing to compare.
++#if DCHECK_IS_ON()
++    // The requesting frame has the focus, except when a <webview> guest of this
++    // page is involved: the focus can be in the guest, and a main frame that
++    // mirrors a fullscreen guest did not ask by itself, so the focus of its page
++    // can be anywhere.
 +    content::RenderFrameHost* focused_frame = source->GetFocusedFrame();
-+    const bool focus_is_in_guest =
-+        focused_frame &&
-+        content::WebContents::FromRenderFrameHost(focused_frame) != source;
-+    DCHECK(focus_is_in_guest ||
++    auto* focused_contents =
++        content::WebContents::FromRenderFrameHost(focused_frame);
++    auto* manager = WebViewManager::GetWebViewManager(source);
++    const bool guest_is_involved =
++        manager &&
++        manager->ForEachGuest(source, [&](content::WebContents* guest) {
++          WebContents* api_guest = WebContents::From(guest);
++          return guest == focused_contents ||
++                 (!requesting_frame->GetParent() && api_guest &&
++                  api_guest->is_html_fullscreen());
++        });
++    DCHECK(guest_is_involved ||
 +           native_lifecycle_->fullscreen_frame_ == focused_frame);
++#endif
      return;
    }
  
+diff --git a/spec/webview.spec.ts b/spec/webview.spec.ts
+index 499d27a460..aab3e492d1 100644
+--- a/spec/webview.spec.ts
++++ b/spec/webview.spec.ts
+@@ -698,6 +698,51 @@ describe('<webview> tag', () => {
+       await close;
+     });
+ 
++    // Erfana fix 12: the embedder requests fullscreen too, to mirror the guest. A debug check compares the focused frame.
++    describe('and the focus check of the mirror request', () => {
++      const enter = async (w: BrowserWindow, webview: WebContents) => {
++        const enterFullScreen = once(w, 'enter-full-screen');
++        await webview.executeJavaScript('document.getElementById("div").requestFullscreen()', true);
++        await enterFullScreen;
++        await waitUntil(() => w.webContents.executeJavaScript('isIframeFullscreen()'));
++      };
++
++      it('goes fullscreen again after the guest left fullscreen', async () => {
++        const [w, webview] = await loadWebViewWindow();
++        await w.webContents.executeJavaScript('document.getElementById("webview").focus()');
++        await enter(w, webview);
++
++        // macOS animates the change and tells its end only with the event; Linux may not send the event.
++        const leaveFullScreen = once(w, 'leave-full-screen');
++        await webview.executeJavaScript('document.exitFullscreen()');
++        if (process.platform === 'darwin') await leaveFullScreen;
++        await waitUntil(() => !w.isFullScreen());
++        await waitUntil(async () => !(await w.webContents.executeJavaScript('isIframeFullscreen()')));
++
++        await enter(w, webview);
++        expect(w.isFullScreen()).toBe(true);
++      });
++
++      it('goes fullscreen while the focus is in an iframe of the embedder', async () => {
++        const [w, webview] = await loadWebViewWindow();
++        await w.webContents.executeJavaScript(`new Promise((resolve) => {
++          const iframe = document.createElement('iframe');
++          iframe.srcdoc = '<input>';
++          iframe.onload = () => {
++            iframe.contentDocument.querySelector('input').focus();
++            resolve();
++          };
++          document.body.append(iframe);
++        })`);
++        const [iframe] = w.webContents.mainFrame.frames;
++        await waitUntil(() => w.webContents.focusedFrame === iframe);
++
++        await enter(w, webview);
++        expect(w.isFullScreen()).toBe(true);
++        expect(w.webContents.focusedFrame).toBe(iframe);
++      });
++    });
++
+     it('pressing ESC should unfullscreen window', async () => {
+       const [w, webview] = await loadWebViewWindow();
+       const enterFullScreen = once(w, 'enter-full-screen');

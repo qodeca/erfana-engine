@@ -44,7 +44,7 @@ The owner asks an agent on **another machine** than the one that built the platf
 Run this from the root of the clone, in bash or zsh (on Windows, Git Bash). First set `TAG`, `P` and `K` in the block to the release and the platform that you check. `P` is the platform in the file names (`darwin-arm64`, `win32-x64` or `linux-x64`); `K` is the key name (`macos-arm64`, `windows-x64` or `linux-x64`). Use minisign 2.0 or newer and always pass `-x` ([BUILD.md § 4](BUILD.md#4-signing-keys) says why). The public key comes from `origin/main`, never from the branch that is checked out. The block stops at the first command that fails, and only a full pass ends with `ALL COMMANDS PASSED`. (The `&&` signs do this. `set -e` does not stop the block in the shell of some agents.) It also stops when its folder exists from an earlier run: rename that folder, then run the block again. The file `node-v<ver>-win-x64.lib` is checked only for `windows-x64`.
 
 ```bash
-TAG=v46.0.0-beta.7-erfana.1
+TAG=v46.0.0-beta.8-erfana.1
 P=linux-x64
 K=linux-x64
 sums() { if command -v shasum >/dev/null; then shasum -a 256 -c "$1"; else sha256sum -c "$1"; fi; }
@@ -87,7 +87,7 @@ First, each build machine makes a second copy of its crash files ([BUILD.md § 8
 Then Erfana's own checks must pass while the release is still a pre-release. They run in `qodeca/erfana`, on a commit whose `electron-engine.lock.json` pins `<TAG>` for all three platforms ([UPDATE.md § 3](UPDATE.md#3-build-test-release) says how Erfana moves to a build):
 
 1. **Browser tests:** 0 failed and 0 flaky in the CI workflow `E2E (Linux, xvfb)`. Use a run whose shards ran, for example a push to `develop`, and write down the number of tests: on a change of documents only, the workflow is green with 0 tests.
-2. **Supply chain:** `node scripts/release-supply-chain.mjs --engine own --dry-run` ends with exit code 0. It checks only the platforms that Erfana ships (macOS arm64 and Windows x64). The spec asks for Linux too: run § 3 on the Linux files, and the owner decides if that is enough. § 3 does not check the fuses (switches inside the Electron binary), and it does not compare the zip with the sha256 in Erfana's lock.
+2. **Supply chain:** `node scripts/release-supply-chain.mjs --engine own --dry-run` ends with exit code 0. Its output must name `darwin-arm64`, `win32-x64` and `linux-x64`. On 2026-12-25 the script covered only the platforms that Erfana ships (macOS arm64 and Windows x64), and the owner decided that it must check the Linux files too: a check by hand (§ 3) is not enough. That change is made in `qodeca/erfana` before this check ([issue #67](https://github.com/qodeca/erfana-engine/issues/67), step 1b). § 3 does not check the fuses (switches inside the Electron binary), and it does not compare the zip with the sha256 in Erfana's lock.
 3. **Packaging:** a green dry run of the release workflow: `gh workflow run release.yml -R qodeca/erfana --ref <branch that pins TAG> -f dry-run=true`. The run waits for the owner's approval (`production-signing`), and then it signs and notarizes, but it uploads no release ([release.md](https://github.com/qodeca/erfana/blob/develop/docs/build/release.md), § Lessons 1).
 4. **Select outline:** in Erfana, the outline stays on the element when its area scrolls (027-AC-002).
 5. **Not in the spec; the owner decides if the promotion waits for it:** `npm run test:e2e` on macOS and on Windows, because Erfana's CI runs these tests only on Linux. Do it before Erfana ships at the latest.
