@@ -129,6 +129,33 @@ passes "5 --drop an old build root" drop_root "$W/oldroot"
 # 6. keep-awake: caffeinate that exits at once
 refuses "6 keep-awake (macOS): caffeinate exits" "caffeinate exited at once" bash -c "$(declare -f log die keep_awake); LOGDIR='$LOGDIR'; KEEP_AWAKE_OS=Darwin; caffeinate() { return 1; }; keep_awake"
 
+# Linux: the script must look at the lock itself. systemd-inhibit is a stub program that answers as STUB says:
+#   granted – holds the lock and lists it;  refused – says no after 2 s, as a password question that nobody answers;
+#   silent  – never answers;  other – never answers, and lists a lock of another run
+mkdir -p "$W/bin"
+cat > "$W/bin/systemd-inhibit" <<'STUBEND'
+#!/bin/bash
+if [ "$1" = --list ]; then
+  [ "$STUB" = granted ] && echo "erfana-engine 1000 user $(cat "$STUB_PID") systemd-inhibit sleep:idle erfana-engine build block"
+  [ "$STUB" = other ] && echo "erfana-engine 1000 user 1 systemd-inhibit sleep:idle erfana-engine build block"
+  exit 0
+fi
+case "$STUB" in
+  granted) echo $$ > "$STUB_PID"; sleep 3;;
+  refused) sleep 2; echo "Failed to inhibit: Connection timed out" >&2; exit 1;;
+  *) sleep 5;;
+esac
+STUBEND
+printf '#!/bin/bash\nshift; exec "$@"\n' > "$W/bin/timeout"   # macOS has no timeout
+chmod +x "$W/bin/systemd-inhibit" "$W/bin/timeout"
+awake() { # awake <stub answer>: the log lines of keep_awake on Linux
+  STUB="$1" STUB_PID="$W/stub.pid" PATH="$W/bin:$PATH" bash -c "$(declare -f log die keep_awake sleep_lock_held); LOGDIR='$LOGDIR'; KEEP_AWAKE_OS=Linux; KEEP_AWAKE_WAIT=4; keep_awake" 2>&1 | grep -o 'keep-awake: systemd-inhibit holds\|WARNING: no sleep lock'
+}
+check "6 keep-awake (Linux): lock held" "$(awake granted)" "keep-awake: systemd-inhibit holds"
+check "6 keep-awake (Linux): refused after 2 s" "$(awake refused)" "WARNING: no sleep lock"
+check "6 keep-awake (Linux): no answer" "$(awake silent)" "WARNING: no sleep lock"
+check "6 keep-awake (Linux): only another run holds a lock" "$(awake other)" "WARNING: no sleep lock"
+
 # 7. remote cache: config not switched; token invalid (e stub fails)
 echo '{"remoteBuild":"none"}' > "$BT/configs/evm.erfana-release.json"
 refuses "7 remote cache: config still none" "remoteBuild is 'none' but this run wants 'siso'" bash -c "$(declare -f log die guard_remote_cache); LOGDIR='$LOGDIR'; BT='$BT'; REMOTE_CACHE=1; guard_remote_cache"

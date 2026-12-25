@@ -199,8 +199,12 @@ drop_root() { # <dir>
 }
 # 6. Keep the machine awake for the whole run (a sleeping machine stops a multi-hour build).
 KEEP_AWAKE_OS="${KEEP_AWAKE_OS:-$(uname -s)}"
+sleep_lock_held() { # Linux: does the process <pid> hold a sleep lock with our name?
+  timeout 5 systemd-inhibit --list --no-pager --no-legend 2>/dev/null \
+    | awk -v pid="$1" '/erfana-engine/ { for (i = 1; i <= NF; i++) if ($i == pid) found = 1 } END { exit !found }'
+}
 keep_awake() {
-  local pid
+  local pid waited=0
   case "$KEEP_AWAKE_OS" in
     Darwin)
       command -v caffeinate >/dev/null || die "caffeinate not found – the Mac would sleep during the build"
@@ -210,9 +214,13 @@ keep_awake() {
     Linux)
       if command -v systemd-inhibit >/dev/null; then
         systemd-inhibit --what=sleep:idle --who=erfana-engine --why="erfana-engine build" --mode=block tail --pid=$$ -f /dev/null & pid=$!
-        sleep 1
-        if kill -0 "$pid" 2>/dev/null; then log "keep-awake: systemd-inhibit (pid $pid) until this run ends"
-        else log "WARNING: systemd-inhibit exited at once (no logind?) – the machine may sleep during the build"; fi
+        # The system can refuse late: after 25 s when it waits for an admin password that nobody types (a remote desktop
+        # session). So look for the lock itself, not only for the process.
+        while [ "$waited" -lt "${KEEP_AWAKE_WAIT:-30}" ] && kill -0 "$pid" 2>/dev/null; do
+          sleep 1; waited=$((waited + 1))
+          if sleep_lock_held "$pid"; then log "keep-awake: systemd-inhibit holds the sleep lock (pid $pid) until this run ends"; return 0; fi
+        done
+        log "WARNING: no sleep lock – the system did not give it, so the machine may sleep and stop the build. Switch off automatic suspend until the run ends (BUILD.md § 7)"
       else log "WARNING: systemd-inhibit not found – the machine may sleep during the build"; fi;;
     *) log "WARNING: no keep-awake for $KEEP_AWAKE_OS";;
   esac
