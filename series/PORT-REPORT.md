@@ -351,7 +351,7 @@ The first two were added on 2026-12-21, after the updates above.
 **Port check of 2026-12-25.** `origin/main` (`54b8578b4d`, Chromium 162.0.8224.0) failed for two reasons, and passes after these changes. Nothing was built.
 
 - Fix 10 did not apply, because Electron has its own fix there (electron/electron#55573). `tools/port.sh` now skips fix 10 when it finds that fix. Fixes 11 to 15 apply without changes.
-- `feat_overlay_persistent_outline.patch` did not apply: Chromium added `inspector_network_agent_test.cc` to the test list in `inspector/build.gni`, next to our two lines. Our lines are now after `inspector_media_context_impl_unittest.cc`, where 160 and 162 are the same. Only the place in this list changed, not the code.
+- `feat_overlay_persistent_outline.patch` did not apply: Chromium added `inspector_network_agent_test.cc` to the test list in `inspector/build.gni`, next to our two lines. Both hunks in that file now have 1 line of context on each side ([UPDATE.md § 2](../build/UPDATE.md#2-if-it-fails-refresh-the-series)), so the new line no longer matters. The result of the patch is the same as before.
 
 `v46.0.0-beta.7` and `origin/46-x-y` (`124b4cc442`) still pass, with all 18 commits.
 

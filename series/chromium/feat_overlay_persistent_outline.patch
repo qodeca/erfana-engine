@@ -130,24 +130,16 @@ diff --git a/third_party/blink/renderer/core/inspector/build.gni b/third_party/b
 index 66ced02..3dfee09 100644
 --- a/third_party/blink/renderer/core/inspector/build.gni
 +++ b/third_party/blink/renderer/core/inspector/build.gni
-@@ -100,6 +100,8 @@ blink_core_sources_inspector = [
-   "inspector_injected_script_manager.h",
-   "inspector_page_agent.cc",
+@@ -102,2 +102,4 @@ blink_core_sources_inspector = [
    "inspector_page_agent.h",
 +  "inspector_persistent_outline.cc",
 +  "inspector_persistent_outline.h",
    "inspector_performance_agent.cc",
-   "inspector_performance_agent.h",
-   "inspector_performance_timeline_agent.cc",
-@@ -169,6 +171,8 @@ blink_core_tests_inspector = [
+@@ -168,2 +170,4 @@ blink_core_tests_inspector = [
    "inspector_page_agent_test.cc",
-   "inspector_preload_agent_unittest.cc",
-   "inspector_media_context_impl_unittest.cc",
 +  "inspector_persistent_outline_scroll_test.cc",
 +  "inspector_persistent_outline_test.cc",
-   "inspector_session_state_test.cc",
-   "inspector_style_resolver_test.cc",
-   "invalidation_set_to_selector_map_test.cc",
+   "inspector_preload_agent_unittest.cc",
 diff --git a/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc b/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
 index 41f7b42..9cb96a1 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
