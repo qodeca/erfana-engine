@@ -453,6 +453,12 @@ check "port.sh fix 10: upstream fix - skipped" "$(fix10 "$new" 'const content::G
 check "port.sh fix 10: upstream call, but the pointer is still in the header - applied" "$(fix10 "$new" 'raw_ptr<content::BrowserContext> browser_context_ = nullptr;')" apply
 check "port.sh fix 10: pointer gone, but no upstream call - applied" "$(fix10 'return;' 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" apply
 check "port.sh fix 10: upstream call, but the header is gone - applied" "$(printf '%s\n' "$new" > "$H/n.cc"; hints="$H/n" bash -c "$cond"$'\n  echo skip\nelse echo apply; fi')" apply
+# The build step deletes the old macOS framework together with the stamp of its links; other stamps stay.
+B="$W/oldapp"; mkdir -p "$B/Electron Framework.framework/Versions/A" "$B/Electron.app" "$B/obj/electron"
+: > "$B/obj/electron/run_electron_framework_package.stamp"; : > "$B/obj/electron/other.stamp"
+( OUT="$B"; delete_old_app )
+check "build step: the old app, its framework and the stamp of the links are gone" "$(cd "$B" && find . -mindepth 1 | sort | tr '\n' ' ')" "./obj ./obj/electron ./obj/electron/other.stamp "
+check "build step: deletes the old app before the build" "$(declare -f step_build | grep -oE 'delete_old_app|src/e" build' | tr '\n' ' ')" 'delete_old_app src/e" build '
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
 # A commit made on Windows can take the executable bit from the scripts, and macOS and Linux then refuse them (d48c64c).

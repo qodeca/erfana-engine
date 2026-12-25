@@ -395,10 +395,17 @@ step_sync() {
   log "sync OK"
 }
 
+# Deletes the finished app, so that the build puts it together again. On macOS the stamp must go too: it says that the
+# links of the framework (Versions/Current) are made, and with it ninja does not make them again.
+delete_old_app() {
+  rm -rf "$OUT/Electron Framework.framework" "$OUT"/Electron*.app
+  rm -f "$OUT/obj/electron/run_electron_framework_package.stamp"
+}
+
 step_build() {
   if [ "$CLEAN_OUT" = 1 ]; then log "--clean-out: deleting $OUT"; rm -rf -- "$OUT" || die "cannot delete $OUT"; fi
   guard_remote_cache
-  rm -rf "$OUT/Electron Framework.framework" "$OUT"/Electron*.app
+  delete_old_app
   platform_prebuild
   local t0=$SECONDS
   ( cd "$ROOT" && NINJA_SUMMARIZE_BUILD=1 run_logged build node "$BT/src/e" build \
