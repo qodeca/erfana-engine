@@ -41,7 +41,7 @@ Shared work:
 - [x] Choose the `erfana.<n>` number of the final build and freeze the code (6). Done on 2026-12-24: `v46.0.0-beta.7-erfana.1`, commit `9b48437` (`erfana.0` was a trial build that was never published).
 - [x] Publish the test build (6).
 - [ ] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 the test start passed on all 3 systems, and the Linux and Windows files passed the check on the Mac (`-verify` reports in [`build/reports/`](../../build/reports)). Open: the macOS files on a machine other than the Mac.
-- [ ] Move the second copy of the crash files of each system to a private place on another disk (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk.
+- [ ] Move the second copy of the crash files of each system to a private place on another disk (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk. The Windows zip was checked again on 2026-12-25; its sha256 is `c6af9a5b4b978ba83da25f48e2200af34c7e5c5aea6b339ef965e289632d377d`. The owner copies it to another disk.
 - [x] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
 - [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
@@ -58,6 +58,7 @@ macOS only:
 - [x] Add one step to the Windows build script: pack the crash files and copy them out of the build folder (5).
 - [x] Build, check and sign the Windows version (6).
 - [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
+- [x] Run G1 10 more times on the published build, for issue #40. Done on 2026-12-25: the `searchInPath` test passed in all 10 rounds. One other test timed out in 1 round (issue #54), and `:2151` failed in each round, because a normal window may not make a network share.
 
 ### Set 3 – Linux
 
