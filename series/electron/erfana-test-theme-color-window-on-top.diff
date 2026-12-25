@@ -1,0 +1,14 @@
+diff --git a/spec/api-web-contents.spec.ts b/spec/api-web-contents.spec.ts
+index 5d5c47b6c1..d410f3d199 100644
+--- a/spec/api-web-contents.spec.ts
++++ b/spec/api-web-contents.spec.ts
+@@ -5979,7 +5979,8 @@ describe('webContents module', { retry: 0 }, () => {
+     it('is triggered with correct theme color', () =>
+       new Promise<void>((resolve, reject) => {
+         const done = (error?: unknown) => (error ? reject(error) : resolve());
+-        const w = new BrowserWindow({ show: true });
++        // The event needs a drawn page, and Windows does not draw a page whose window is fully covered.
++        const w = new BrowserWindow({ show: true, alwaysOnTop: true });
+         let count = 0;
+         w.webContents.on('did-change-theme-color', (e, color) => {
+           try {
