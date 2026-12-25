@@ -81,23 +81,33 @@ $p.Id | Set-Content '.local\run.pid'
 ```
 (If `Start-Process` is not allowed in your session, stop and ask the owner.)
 The build runs in three parts, because the finished build must pass its checks **before** the publish step. The command above is part 1, up to `sync`. Wait until `.local\run-part1.out` ends with `PART 1 OK`; do not start part 2 before that. Then save the state of the source (BUILD.md § 5, "Checks on the finished build", part 1), and start part 2 (with `SessionId` `0`, use the steps of "Without a desktop" below instead): `Start-Process pwsh -ArgumentList '-NoProfile','-File','build\build-windows.ps1','-Ref',$REF,'-Rev',$REV,'-From','build','-NoUpload' -RedirectStandardOutput '.local\run-part2.out' -RedirectStandardError '.local\run-part2.err' -PassThru`. If this build root held an earlier build, add `-CleanOut` to the first run of part 2. Every run except part 1 and `-Only publish` has `-NoUpload`, a resumed one too: without it the script uploads an unchecked build. Do not `git pull` or switch the branch until the publish step has finished.
-When part 2 ends with `DONE` and the tests are green, or the owner accepted each failure by name, do all checks of that section. Only when all pass, run part 3, `-Only publish`. If a check fails, publish nothing and report it.
+When part 2 ends with `DONE` and the tests are green, do all checks of that section. Only when all these checks on the finished build pass, run part 3, `-Only publish`. If a check fails, publish nothing and report it.
 
-**Without a desktop** (`SessionId` is `0`), do this in place of `-From build` and of the checks by yourself:
+**When G1 is red.** On our Windows machine this is expected in a normal window (BUILD.md § 5, "On Windows, one G1 round cannot be green"). The test step then stops before G3. Go on in this order:
 
-1. Run `-Only build`, `-Only package` and `-Only symbols`, all with `-NoUpload`, one after another: start a step only when the one before ended with `DONE`. If this build root held an earlier build, add `-CleanOut` to the first `-Only build` run only, never to a resumed one: it deletes the build output.
-2. Give the owner the exact command for the test step (`-Only test -NoUpload`), to run in a normal window on the desktop (BUILD.md § 5). If G1 is red, G3 did not run: when the owner accepted each failure by name, G3 still has to run on the desktop, before the checks (BUILD.md § 5).
-3. Then give the owner the PowerShell block of the checks on the finished build, for the same desktop. Ask for the path of `checks.txt` that `Start-Transcript` prints. Its folder is `$Check`. It must be the newest folder of this tag and later than the last test step. Set `$Root`, `$Tag` and `$Check` in your shell.
-4. Read the output, read the crash report, and compare the files yourself. Part 3 has the same condition as above.
+1. Offer the owner the second round in an administrator window, as that section says.
+2. Print the report of § 6 with `STATUS: FAILED-TESTS` and wait for the owner's decision. Do not commit it and do not switch the branch before the publish step has finished.
+3. Only after the owner accepted each failing test by name, run the test step again in a normal window. Set `$env:ALLOW_TEST_FAILURES = '1'`, start the part 2 command with `'-Only','test'` in place of `'-From','build'` and with new output file names, then run `Remove-Item Env:ALLOW_TEST_FAILURES`. This run includes G3.
+4. `DONE` is not enough here: the script accepts every failure in this run. Compare the failed tests in the TESTS block of its `REPORT-draft.md` with the accepted names. If another test failed, go back to step 2.
+5. If G3 says `NOT RUN`, run it by itself (BUILD.md § 5, "G3 on Windows"). Report a G3 FAIL; it does not stop the publish step.
+6. Do the checks on the finished build, then part 3, as above. Name the accepted tests in the report.
 
-All parts together run preflight → tools → checkout → init → sync → build → package → symbols → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `-From <step> -NoUpload` – never wipe the root.
-- Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
+**Without a desktop** (`SessionId` is `0`), do this in place of `-From build`. The owner runs everything that opens a window, in a normal PowerShell 7 window in the clone folder:
+
+1. Run `-Only build`, `-Only package` and `-Only symbols`, all with `-NoUpload`, detached and one after another: start a step only when the one before ended with `DONE`. If this build root held an earlier build, add `-CleanOut` to the first `-Only build` run only, never to a resumed one: it deletes the build output.
+2. Give the owner the exact command for the test step: `pwsh -File build\build-windows.ps1 -Ref <REF> -Rev <REV> -Only test -NoUpload`. The result is in the newest `<root>\logs\<run>\REPORT-draft.md`. If G1 is red, follow "When G1 is red". The owner then also starts the rerun: the same command, after `$env:ALLOW_TEST_FAILURES = '1'` in that window. Ask the owner to close that window after the rerun.
+3. Then give the owner the PowerShell block of the checks on the finished build. Ask for the path of `checks.txt` that `Start-Transcript` prints. Its folder is `$Check`. It must be the newest folder of this tag and later than the last test step. Set `$Root`, `$Tag` and `$Check` in your shell.
+4. Read the output, read the crash report, and compare the files yourself. Part 3 has the same condition as with a desktop.
+5. To resume after a fix, run the failed step and each later one up to `symbols` with `-Only <step> -NoUpload`, then do steps 2 to 4 again. Do not use `-From`: it goes on into the test step.
+
+All parts together run preflight → tools → checkout → init → sync → build → package → symbols → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `-From <step> -NoUpload` (without a desktop: step 5 of that list) – never wipe the root.
+- Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, follow "When G1 is red" above. Never set `ALLOW_TEST_FAILURES` before the owner accepted each failing test by name.
 - The publish step uploads only this platform's files plus `SHASUMS256-windows-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/windows-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
 - Windows G1 needs a logged-in, unlocked desktop session and a normal window, not an administrator one (BUILD.md § 5, known host-dependent failures); stop the machine from sleeping during the build (`powercfg /change standby-timeout-ac 0` needs the owner's OK).
 - Report every warning you see. Surface Embed probes have run on Windows before, and the test step runs one by itself (G3, BUILD.md § 5).
 
 ## 6. Report
-Write the report below and print it as your final message. Each run has its own folder in `<root>/logs/`, with its own `REPORT-draft.md` and `timings.txt`: take the timings from all of them, the tests from part 2 and the files from the publish run. Fill the other fields from `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
+Write the report below and print it as your final message. Each run has its own folder in `<root>/logs/`, with its own `REPORT-draft.md` and `timings.txt`: take the timings from all of them, the tests from every full run of the test step (with the time and the kind of window of each), G3 from the last run that reached it, and the files from the publish run. If G3 ran by itself, take it from the `g3-summary.txt` in its `-Out` folder. Fill the other fields from `BUILD-INFO-*.json` and the logs; write "n/a" rather than guessing.
 
 Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
 
@@ -130,7 +140,7 @@ TESTS:
   G0 patches + manifests: PASS/FAIL
   G7 versions: PASS/FAIL (<process.versions>)
   G1 spec subset: PASS/FAIL/SKIPPED (<failing test names>)
-  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from the TESTS block of `REPORT-draft.md`; <checks with ERROR>)
+  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from the TESTS block of `REPORT-draft.md`, or from `g3-summary.txt` when G3 ran by itself; <checks with ERROR>)
 CHECKS ON THE FINISHED BUILD (all before the publish step; time and output line of each):
   source state: <the lines of source-state.txt, with the reason for each change>
   full screen, clicks: PASS/FAIL (<last line of compare.js>)
@@ -146,5 +156,5 @@ ERROR: <BLOCKED only: the exact error, the step, the log path, the last 40 lines
 QUESTIONS: <for the owner, or none; if NEW_KEY is set: "Please store the secret key at NEW_KEY in 1Password">
 === END REPORT ===
 ```
-On a blocking problem: write this same report with `STATUS: BLOCKED`, push it the same way, print it, and stop. Exception: the stop after a new key (§ 4 step 7) only prints the report.
+On a blocking problem: write this same report with `STATUS: BLOCKED`, push it the same way, print it, and stop. Exceptions, which only print the report: the stop after a new key (§ 4 step 7), and the wait for the owner's decision about a red G1 (§ 5). If the owner then ends the build, commit the report.
 The printed block is for the owner. Do not send it to another session.
