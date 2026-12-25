@@ -3,16 +3,21 @@
 # on the program from the release zip. It publishes nothing and changes nothing in the release folder.
 #   build/finished-checks-linux.sh <tag>              for example v46.0.0-beta.7-erfana.1
 #   build/finished-checks-linux.sh --same <folder>    directly before the publish step: is the release folder unchanged?
-# Env: ERFANA_BUILD_ROOT, ERFANA_CRASH_FILES_DIR as in build-linux.sh. Results: .local/finished/<tag>-<time>/checks.txt
+# Env: ERFANA_BUILD_ROOT (set it when the build ran with --root) and ERFANA_CRASH_FILES_DIR, as in build-linux.sh. Results: .local/finished/<tag>-<time>/checks.txt
 # Exit code 0 only when every check passed.
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; cd "$REPO" || exit 1
 ROOT="${ERFANA_BUILD_ROOT:-$REPO/.local/build}"
 stop() { echo "STOPPED: $*" >&2; exit 2; }
 hashes() { (cd "$ROOT/release/$1" && sha256sum -- *); }
+clicks_ok() { [[ "$1" =~ :\ 0\ different\ of\ 18$ ]]; }   # the last line of compare.js; "10 different of 18" is not a pass
+all_passed() { grep -q '^== end.*: 0 failed$' "$1/checks.txt" 2>/dev/null; }
+# build/tests/run.sh reads this file for the functions above and stops here.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 if [ "${1:-}" = --same ]; then
   [ $# = 2 ] && [ -s "$2/files.sha256" ] && [ -s "$2/tag" ] || stop "usage: --same <the folder of an earlier run>"
+  all_passed "$2" || { echo "NOT ready: the checks in $2 did not all pass"; exit 1; }
   if hashes "$(cat "$2/tag")" | diff - "$2/files.sha256"; then echo same; exit 0; fi
   echo "NOT the same: do all checks again"; exit 1
 fi
@@ -24,7 +29,7 @@ ls "$ROOT/release/$TAG"/electron-v*-linux-x64.zip >/dev/null 2>&1 || stop "no El
 [ -f "$PACK/symbols.zip" ] && [ -x "$PACK/minidump_stackwalk" ] || stop "no crash files in $PACK"
 mkdir -p "$CHECK/app" && echo "$TAG" > "$CHECK/tag" && hashes "$TAG" > "$CHECK/files.sha256" \
   && unzip -q "$ROOT/release/$TAG"/electron-v*-linux-x64.zip -d "$CHECK/app" || stop "cannot unpack the release zip"
-echo "ready: $CHECK"
+echo "ready: $CHECK, files from $ROOT/release/$TAG"
 
 fails=0
 verdict() { # verdict <what> <0 when passed> <detail>
@@ -42,7 +47,7 @@ checks() {
   engine "$PROBE" --out="$CHECK/clicks.json" --user-data-dir="$CHECK/profile-1"
   line="$(node "$PROBE/compare.js" "$PROBE/out/stock-44.9.3-macos-arm64.json" "$CHECK/clicks.json" | tee "$CHECK/compare.txt" | tail -1)"
   cat "$CHECK/compare.txt"
-  [[ "$line" == *"0 different of 18"* ]] && ! grep -q case-timeout "$CHECK/clicks.json"
+  clicks_ok "$line" && ! grep -q case-timeout "$CHECK/clicks.json"
   verdict "full screen, clicks" $? "$line; lines with case-timeout: $(grep -c case-timeout "$CHECK/clicks.json")"
 
   echo "== key press and second window (027-AC-005, 026), $(date -u)"
@@ -68,5 +73,5 @@ checks() {
 checks > "$CHECK/checks.txt" 2>&1
 grep -E '^(PASS|FAIL|== end)' "$CHECK/checks.txt"
 echo "full output: $CHECK/checks.txt"
+all_passed "$CHECK" || { echo "NOT ready to publish"; exit 1; }
 echo "directly before the publish step: build/finished-checks-linux.sh --same $CHECK"
-grep -q '^== end.*: 0 failed$' "$CHECK/checks.txt"

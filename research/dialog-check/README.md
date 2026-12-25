@@ -26,7 +26,7 @@ The first command writes `<name>.json` and `<name>.log` into `.local/dialog-chec
 | `plain`: `reload`; `view`: `remove-view` | Stays | Stays | Stays |
 | The controls | Stays | Stays | Stays |
 
-So the two engines differ in 8 cases: the four in the first row, for `confirm` and `alert`. The last column comes from the code of fix 15; no finished build with it was tested yet.
+So the two engines differ in 8 cases: the four in the first row, for `confirm` and `alert`. The last column comes from the code of fix 15. This test has not run on a build with fix 15 yet. An older, smaller app did, on a release build with the fix: the boxes closed after `remove`, `guest-destroy` and `host-reload` (`series/PORT-REPORT.md`, fix 15).
 
 **Files:** `main.js` holds the cases and the steps for all systems. `count-<platform>.js` counts the boxes on one system; its name uses Node's platform name (`linux`, `darwin`, `win32`). Linux uses `boxes.py`, which asks the X server for visible windows with the title `BOX-…`. For another system, add a `count-<platform>.js` that exports a function: it returns the number of visible boxes, or a promise of it. Then start the app itself:
 

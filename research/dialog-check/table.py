@@ -9,7 +9,12 @@ folder, names = sys.argv[1], sys.argv[2:]
 runs = []
 for name in names:
     with open(os.path.join(folder, name + '.json'), encoding='utf-8') as f:
-        runs.append({(r['kind'], r['host'], r['act']): (r['shown'], r['left']) for r in json.load(f)['results']})
+        results = json.load(f)['results']
+    # The same rule as in main.js: every box opened, and the boxes of the control cases stayed.
+    invalid = [r for r in results if r['shown'] != 1 or (r['act'] in ('nothing', 'other-page-destroyed') and r['left'] != 1)]
+    if invalid:
+        print(f'NOT VALID: {name}, {len(invalid)} cases – do not use its numbers')
+    runs.append({(r['kind'], r['host'], r['act']): (r['shown'], r['left']) for r in results})
 width = max(12, *(len(n) + 2 for n in names))
 print('case (boxes shown -> boxes left)'.ljust(42) + ''.join(n.ljust(width) for n in names))
 different = 0
