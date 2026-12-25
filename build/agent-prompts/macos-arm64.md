@@ -36,8 +36,8 @@ The script does **not** change the global git config: every step runs with `GIT_
 ## 4. Signing key (this machine's own)
 This machine signs its own `SHASUMS256-macos-arm64.txt` with its **own** minisign key; no key is ever copied from or to another machine (BUILD.md § 4). Run these from the clone folder, after § 1:
 - First check that `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
-- Then run `gh pr list --head reports/macos-arm64-key --state open`. If it prints a pull request, a new or replaced key waits for its merge: tell the owner and stop. `main` still has the old key or none, so a build would run for hours and fail at the publish step.
-- If `build/keys/macos-arm64.pub` exists **and** this machine has the matching secret key – check with `test -f "${ERFANA_MINISIGN_KEY:-.local/keys/erfana-electron-macos-arm64.key}" && echo present`, never read the file – use it. If the owner gave another path, set `ERFANA_MINISIGN_KEY` to it.
+- Then run `gh pr list --head reports/macos-arm64-key --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number'`. If it prints a pull request, a new or replaced key waits for its merge: tell the owner and stop. `main` still has the old key or none, so a build would run for hours and fail at the publish step.
+- If `build/keys/macos-arm64.pub` exists **and** this machine has the matching secret key – check with `test -f "${ERFANA_MINISIGN_KEY:-.local/keys/erfana-electron-macos-arm64.key}" && echo present`, never read the file – use it. If the owner gave another path, set `ERFANA_MINISIGN_KEY` to it. If the variable names a file that does not exist, also look at the default path `.local/keys/erfana-electron-macos-arm64.key`; if a key is there, stop and ask the owner which one is right.
 - If `build/keys/macos-arm64.pub` does **not** exist but this machine already has the secret key, its pull request (`reports/macos-arm64-key`) is not merged yet: tell the owner and stop. Do not create a second pair.
 - If neither exists, create this machine's key pair now, without a password (`-W`), and do not show, read or copy the secret key:
   ```
@@ -53,7 +53,7 @@ This machine signs its own `SHASUMS256-macos-arm64.txt` with its **own** minisig
   5. `git push origin reports/macos-arm64-key` (plain push, no `-f`).
   6. `gh pr create --base main --head reports/macos-arm64-key --title "chore: public signing key for macos-arm64" --body "Public minisign key of the macos-arm64 build machine. The secret key stays on that machine."`
   7. `git switch main`. Print the report of § 6 with `STATUS: BLOCKED`, `ERROR: the public key waits for its merge` and `NEW_KEY` set to the secret key's full path (`<clone>/.local/keys/erfana-electron-macos-arm64.key`, resolved), so the owner can store it in 1Password. Do not commit this report. Then stop: the owner merges the pull request and sends you this prompt again in a new session.
-- If `build/keys/macos-arm64.pub` exists but this machine has no secret key (for example a new or re-installed machine), do **not** create a new pair over it: ask the owner "build/keys/macos-arm64.pub exists but this machine has no matching secret key – restore it from 1Password to <path>, or approve a replacement key pair?" and wait. A replacement is created as above, overwriting `build/keys/macos-arm64.pub`, and goes through the same steps 1–7. Only for this case, add `-f` to the `minisign -G` command: without it, minisign stops because the `.pub` exists. Before you run it, check again that this machine has no secret key at that path, because `-f` also overwrites a secret key. Never use `-f` in another case.
+- If `build/keys/macos-arm64.pub` exists but this machine has no secret key (for example a new or re-installed machine), do **not** create a new pair over it: ask the owner "build/keys/macos-arm64.pub exists but this machine has no matching secret key – restore it from 1Password to <path>, or approve a replacement key pair?" and wait. A replacement is created as above, overwriting `build/keys/macos-arm64.pub`, and goes through the same steps 1–7. Before the `minisign -G` command, only move the old public key away: `mv build/keys/macos-arm64.pub .local/old-macos-arm64.pub`. Never add `-f` to that command, because `-f` overwrites a secret key. Without it, minisign stops when a key file exists: then stop too, and tell the owner. In step 6, write "replacement public signing key" in the title. To replace a leaked key that is still on this machine, the owner first moves the old secret key file away; do not move or delete it yourself.
 If an older key is password-protected, the owner must also give a password file path for `ERFANA_MINISIGN_PASSWORD_FILE`.
 
 ## 5. Build, test, publish
@@ -81,7 +81,7 @@ Write the report below and print it as your final message. Each run has its own 
 Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
 
 1. Save the report as `.local/report.md`.
-2. Switch to the report branch. `gh pr list --head reports/macos-arm64-<TAG> --state open` shows which case it is:
+2. Switch to the report branch. `gh pr list --head reports/macos-arm64-<TAG> --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number'` shows which case it is (the filter leaves out pull requests from forks: anybody can open one with the same branch name):
    - It prints a pull request: `git fetch origin && git switch -C reports/macos-arm64-<TAG> origin/reports/macos-arm64-<TAG>`
    - It prints nothing (the first report for this tag, or the earlier pull request is merged): `git fetch origin && git switch --no-track -C reports/macos-arm64-<TAG> origin/main`
 3. `cp .local/report.md build/reports/macos-arm64-<TAG>.md`.
@@ -90,7 +90,7 @@ Then commit it in this clone, after the build has stopped. Never create a git wo
 6. `git status --short` must list only the report and `MANIFEST.sha256` – never a `.key` file.
 7. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report macos-arm64 <TAG>"`
 8. `git push origin reports/macos-arm64-<TAG>` (plain push, no `-f`). If the push is refused, stop and tell the owner: the branch on GitHub holds a commit that is not on `main`.
-9. If no pull request is open for the branch (`gh pr list --head reports/macos-arm64-<TAG> --state open` prints nothing): `gh pr create --base main --head reports/macos-arm64-<TAG> --title "docs: build report macos-arm64 <TAG>" --body-file .local/report.md`. The owner merges it.
+9. If no pull request is open for the branch (the command of step 2 prints nothing): `gh pr create --base main --head reports/macos-arm64-<TAG> --title "docs: build report macos-arm64 <TAG>" --body-file .local/report.md`. The owner merges it.
 10. `git switch main`.
 
 ```
