@@ -80,7 +80,9 @@ After the build (2026-12-25; details in the [Linux `-verify` report](../../build
 - [x] Start the published build on Wayland, start `chromedriver` and `mksnapshot`, and run the G3 probe.
 - [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 depends on timing and fails on official Electron too. #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
 - [x] Close the dialog of a page whose `<webview>` was removed (engine issue #16): fix 15, tested on Linux (2026-12-25). Windows has the same problem without the fix (Set 2); the fix is not tested on Windows or macOS yet.
-- [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on all 3 systems, check it as before, and move Erfana to it. `erfana.1` does not have the fix. The owner decided on 2026-12-25 to fix the dialog before the normal release.
+- [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on all 3 systems, check it as before, and move Erfana to it. `erfana.1` does not have the fix. The owner decided on 2026-12-25 to fix the dialog before the normal release. Extra check for issue #16 on Windows and macOS, before the publish step:
+  - The two specs "with an open JavaScript dialog" in `spec/webview.spec.ts` (part of G1) pass. They use a stand-in for the dialog, so real dialogs need their own check.
+  - Real dialogs: the test app of 2026-12-25 is not in the repository, so make a small one. Open `alert()` and `confirm()` in the page of a `<webview>`. With the dialog open, remove the `<webview>`, call `guest.destroy()`, or reload the host page; do each case 2 times. Count the visible dialog windows of the app before, and 1.5 s after (on Windows: window class `#32770`). Pass: the dialog is open before and closed after in all 12 cases, and the app sends no `-cancel-dialogs` itself.
 
 ### Who waits for whom
 
