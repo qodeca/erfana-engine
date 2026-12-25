@@ -19,7 +19,7 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
 | `build/g3-windows.ps1` | The Surface Embed probe as test gate G3 on Windows ([BUILD.md § 5](build/BUILD.md#5-test-gates)) |
 | `build/tests/run.sh` | Self-tests of the build scripts: the G1 summary parser and one forced failure per release guard |
-| [`build/reports/`](build/reports) | The build agents' reports, named `<platform>-<tag>.md`; not every tag has one |
+| [`build/reports/`](build/reports) | The build agents' reports, named `<platform>-<tag>.md`, and `<platform>-<tag>-verify.md` for the check of the published files; not every tag has them |
 | [`docs/plans/`](docs/plans) | Plans, such as the work left before Erfana can ship this engine |
 | [`docs/erfana-workarounds.md`](docs/erfana-workarounds.md) | Engine behaviours that Erfana works around. Look here first for a `<webview>` bug report |
 | `build/keys/<platform>.pub` | Each build machine's own minisign public key (`macos-arm64`, `windows-x64`, `linux-x64`). A platform's release files are verified with `SHASUMS256-<platform>.txt`, its `.minisig` and that key. Secret keys stay on their machine (`.local/keys/`, git-ignored) and in 1Password – never in git ([BUILD.md § 4](build/BUILD.md#4-signing-keys)) |

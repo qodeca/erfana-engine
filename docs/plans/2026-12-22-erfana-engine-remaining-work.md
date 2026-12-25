@@ -138,7 +138,7 @@ All planned tests are written.
   2. **Prove:** each machine crashes its finished build once on purpose and reads the report with the kept files.
   3. **Write down:** `build/BUILD.md` gets a few lines: where the files are, and the exact command that reads a report.
 - **Not included:** collecting or sending crash reports from Erfana, a server, a public download, and files for older builds.
-- **Limits:** a user must send us the report by hand. There is one copy per system, so a broken disk loses it.
+- **Limits:** a user must send us the report by hand. The crash files are safe from a broken disk only when the second copy is on another disk (status: Set 1).
 - **Done when:** on each of the 3 systems, the report of the test crash shows the name of the function that crashed.
 
 ### 6. Make and publish one final build
