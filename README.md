@@ -18,6 +18,8 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
 | `build/g3-windows.ps1` | The Surface Embed probe as test gate G3 on Windows ([BUILD.md § 5](build/BUILD.md#5-test-gates)) |
+| `build/g3-linux.sh` | The same probe on Linux, in a container ([BUILD.md § 5](build/BUILD.md#5-test-gates)) |
+| `build/finished-checks-linux.sh` | The checks on the finished Linux build before the publish step ([BUILD.md § 5](build/BUILD.md#checks-on-the-finished-build-before-publishing)) |
 | `build/tests/run.sh` | Self-tests of the build scripts: the G1 summary parser and one forced failure per release guard |
 | [`build/reports/`](build/reports) | The build agents' reports, named `<platform>-<tag>.md`, and `<platform>-<tag>-verify.md` for the check of the published files; not every tag has them |
 | [`docs/plans/`](docs/plans) | Plans, such as the work left before Erfana can ship this engine |
@@ -45,7 +47,7 @@ Small text and code files are in git. Large binaries are GitHub Release assets o
 | `surface-embed-pr54314/probe-app/` | Probe app (Electron main process + generated host pages) used to test Surface Embed on stock builds | `…/probe-app/` |
 | `surface-embed-pr54314/probe-app-fixed/` | The same probe, adjusted for the patched build | `…/probe-app-fixed/` |
 | `surface-embed-pr54314/probe-app-linux/` | The probe adapted for Linux (adds an AT-SPI accessibility dump) | `…/probe-app-linux/` |
-| `surface-embed-pr54314/probe-linux-ctl/` | Dockerfiles and scripts that ran the Linux probe (X11, Wayland, x64) | `…/probe-linux-ctl/` |
+| `surface-embed-pr54314/probe-linux-ctl/` | Dockerfiles and scripts that ran the Linux probe (X11, Wayland, x64). `start.sh` is a record with paths of one Mac; to run the probe, use `build/g3-linux.sh` | `…/probe-linux-ctl/` |
 | `surface-embed-pr54314/probe-out-linux/` | Linux probe results: JSON results, logs, accessibility trees, screenshots | `…/probe-out-linux/` |
 | `surface-embed-pr54314/build/REBUILD.sh` | **How to rebuild** – the exact commands used for the local macOS build, step by step | `…/build/REBUILD.sh` |
 | `surface-embed-pr54314/build/sync.sh` | `gclient sync` wrapper used by REBUILD.sh | `…/build/sync.sh` |
@@ -60,8 +62,8 @@ Small text and code files are in git. Large binaries are GitHub Release assets o
 | `research/select-outline-without-page-injection/` | Report, probe results, raw research notes, probes and screenshots for drawing the Select-mode outline without injecting into the page | `.local/select-outline-without-page-injection/` |
 | `research/a0-probes/` | A0 early measurements of the Surface Embed `<webview>` on `v46.0.0-beta.6-erfana.0` (Linux, Windows, macOS): probe app, one results file per platform plus an addendum for real input on macOS, raw logs and screenshots. In the logs, `<repo>` replaces the local path of the clone, and `probes/a0` is the folder's old name | – |
 | `research/fullscreen-activation/` | Probe for the full screen rules (engine issue #1, spec 027 of `qodeca/erfana`) with its results; also a check on each finished build ([BUILD.md § 5](build/BUILD.md#checks-on-the-finished-build-before-publishing)) | – |
+| `research/dialog-check/` | Test with real `alert()` and `confirm()` boxes: which ones stay on screen after their page is gone (engine issue #16). Runs on Linux. The cases are shared; the box counter for Windows is there too (`boxes-windows.ps1`), but it is not connected to the test yet | – |
 | `research/crash-check/` | Small app that crashes on purpose, to prove that a crash report can be read with the kept crash files ([BUILD.md § 8](build/BUILD.md#8-crash-files-read-a-crash-report)) | – |
-| `research/dialog-check/` | Test with real dialog boxes (engine issue #16). So far only the counter for Windows, `boxes-windows.ps1`; the test itself comes with issue #62 | – |
 | `MANIFEST.sha256`, `RELEASE-ASSETS.sha256` | sha256 of every file in git (`shasum -a 256 -c MANIFEST.sha256` from the repo root, or `sha256sum -c MANIFEST.sha256` where `shasum` is not installed, as on our Fedora build machine; regenerate with the command in its header, there with `sha256sum` in place of `shasum -a 256`) and of every release asset, kept apart so the git check does not look for assets | – |
 
 All "Original location" paths are under `/Users/marcinobel/Projects/erfana/.local/downloads/electron-surface-embed-pr54314/` unless they say otherwise.
