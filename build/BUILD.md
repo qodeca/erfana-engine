@@ -305,7 +305,13 @@ mkdir -p "$CHECK/app" && shasum -a 256 "$ROOT/release/$TAG"/* > "$CHECK/files.sh
   date -u; "$APP" research/crash-check --dumps="$CHECK/dumps" "${QUIET[@]}"; } 2>&1 | tee "$CHECK/checks.txt"
 ```
 
-On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Linux, the `research/crash-check` line prints `Segmentation fault` (exit code 139): that is the expected crash. Where `shasum` is not installed (Fedora), use `sha256sum` in place of `shasum -a 256`, here and in the `same` check below. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
+On Linux, one script does all of this, the crash included, and prints PASS or FAIL for each check (about 2 minutes; checked on 2026-12-25 with `v46.0.0-beta.7-erfana.1`):
+
+```bash
+build/finished-checks-linux.sh "$TAG"
+```
+
+It writes `.local/finished/<tag>-<time>/checks.txt`, and ends with exit code 0 only when every check passed. Its last line gives the command for the `same` check directly before the publish step (`--same <folder>`). To do the steps by hand on Linux instead: use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Linux, the `research/crash-check` line prints `Segmentation fault` (exit code 139): that is the expected crash. Where `shasum` is not installed (Fedora), use `sha256sum` in place of `shasum -a 256`, here and in the `same` check below. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
 
 ```powershell
 $Ref = 'v46.0.0-beta.7'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
@@ -327,7 +333,7 @@ Stop-Transcript
 | Key press and second window (027-AC-005, 026) | `rules: exit 0`, and `rules.json` holds 6 cases |
 | Crash (027-AC-015) | `dumps` holds one `.dmp` file. Read it as § 8 says (Windows: this needs "Debugging Tools for Windows"): line `0` names `electron::ElectronBindings::Crash`. Read it once more without the crash files (macOS, Linux: the reader with the report only; Windows: `-y` on an empty folder): this name is not there. Add both lines `0`, with the time, to `checks.txt` |
 
-Directly before the publish step, prove that the release folder still holds exactly the checked files. It must print `same`. On macOS and Linux:
+Directly before the publish step, prove that the release folder still holds exactly the checked files. It must print `same`. On macOS, and on Linux after the steps by hand (after the Linux script, use its `--same` command):
 
 ```bash
 shasum -a 256 "$ROOT/release/$TAG"/* | diff - "$CHECK/files.sha256" && echo same

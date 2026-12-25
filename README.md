@@ -18,6 +18,7 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
 | `build/g3-windows.ps1` | The Surface Embed probe as test gate G3 on Windows ([BUILD.md § 5](build/BUILD.md#5-test-gates)) |
+| `build/finished-checks-linux.sh` | The checks on the finished Linux build before the publish step ([BUILD.md § 5](build/BUILD.md#checks-on-the-finished-build-before-publishing)) |
 | `build/tests/run.sh` | Self-tests of the build scripts: the G1 summary parser and one forced failure per release guard |
 | [`build/reports/`](build/reports) | The build agents' reports, named `<platform>-<tag>.md`, and `<platform>-<tag>-verify.md` for the check of the published files; not every tag has them |
 | [`docs/plans/`](docs/plans) | Plans, such as the work left before Erfana can ship this engine |
