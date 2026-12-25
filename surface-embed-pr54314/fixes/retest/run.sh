@@ -7,7 +7,8 @@
 # g3-summary.txt: one line per check - ok, ERROR or SKIPPED - and the verdict.
 # PASS: every step finished (no watchdog, no fatal error) and no check reported ERROR or SKIPPED - the same rule as
 # build/g3-windows.ps1. It does not compare values: read the result files for that.
-# The step dbg2 loads a real site, so it runs only with --with-network; else it is not in the summary.
+# The step dbg2 loads a heavy real site, so it runs only with --with-network or when you name it; else it is not in the
+# summary. Check 13 in step a always loads https://example.com/.
 # Needs an unlocked desktop that nobody uses meanwhile, and the right to record the screen.
 # Exit: 0 PASS, 1 FAIL, 2 bad arguments or no usable desktop.
 # The folders logs/ and out/ next to this script hold the run of 2026-12-17; this script does not write there.
@@ -76,6 +77,7 @@ for s in $steps; do case $s in
   k4)   front p-k4 --checks=8b ;;
 esac; done
 verdict=PASS; [ "$failed" = 0 ] || verdict=FAIL
-{ echo "G3 Surface Embed probe (macOS): $verdict - ${APP/#$REPO/<clone>}"; printf '%s\n' "${lines[@]}"; } > "$OUT/g3-summary.txt"
+SHOWN="${APP/#$REPO/<clone>}"; SHOWN="${SHOWN/#$HOME/<home>}"   # the summary goes into a public report
+{ echo "G3 Surface Embed probe (macOS): $verdict - $SHOWN"; printf '%s\n' "${lines[@]}"; } > "$OUT/g3-summary.txt"
 echo "G3: $verdict - $OUT/g3-summary.txt"
 [ "$failed" = 0 ]

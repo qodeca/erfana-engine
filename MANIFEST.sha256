@@ -11,7 +11,7 @@ cf0a7dc9d27ca9eaf37e659d5e39ded0dd6ce34cadc8fc56ba97359e43478230  LICENSE
 efd552fd4773127a0d35b76479664591e6a37d183318924ddf69f6763ee0ca45  README.md
 01ac11385f1be49c919ecc15038d2085b2465ef70a9e48688ccf87ba57e2bb88  RELEASE-ASSETS.sha256
 7aa3dd14a42cccf16176c682f53359af7bb22d40684312a9d8b678f846425222  SDLC.md
-0ed06ca7010d526d4ce345737ab70198c3600f1cd070001b28403f847b48e6d5  build/BUILD.md
+038448466fa1ebd52fe875496a0788c2c38db12f754d8cc078c9db611661eaba  build/BUILD.md
 4cc6a43b366bf04f6d047d5e012e9859598ba2a918f894fe3988e86f3fde1bea  build/RELEASE.md
 1a781c82eae53816ef327c6fe99f82e2b50e6cd2da7f827c9b9a9dbc64991917  build/UPDATE.md
 2db81504459ddc22a47232f629b73878270d3ca667775017a6702df54188454f  build/agent-prompts/linux-x64.md
@@ -730,7 +730,7 @@ ead0327f3a1971aece9b3cb56531568b5b33b9d2c76bc0ee08a6e12b21488b76  surface-embed-
 a1b0e924a8b9209e0c4b18462df222f1f70486b5ce5d940811ce294335455bfa  surface-embed-pr54314/fixes/retest/run-1-fixes1-3/out/shots/p-b-c5b-zoomfactor-0.5-capturePage.png
 d7e75217c4c256ee5e9c01b9b9b94198c1887f21857bbbaa7d153edd6f7290f5  surface-embed-pr54314/fixes/retest/run-1-fixes1-3/out/shots/p-b-c5b-zoomfactor-1.5-capturePage.png
 6e1123ee28c2e3c8567c6d2068b163534b1b10890116588e3c5184b679cead59  surface-embed-pr54314/fixes/retest/run-2-fixes1-5.console.log
-a46e4666af6c1725dd375d0e1a4a297cd39f23b3ec5572b9fad3b4f9ddf37195  surface-embed-pr54314/fixes/retest/run.sh
+89007aa6615f31bb6a8b167bd3e372e3464ac16c0598c7cdd6b18faa2ab4c63b  surface-embed-pr54314/fixes/retest/run.sh
 cf91516c5ff1c295cbde972d20ae2e2a63a2acd0e83a034515b68e575862d8c1  surface-embed-pr54314/probe-app-fixed/evil-preload.js
 7c3e30a3046cf25dac9ced93b206dacf42513a9126bb5b9ef11e6cd4badec42f  surface-embed-pr54314/probe-app-fixed/gen/host-default_none.html
 919b678bf0a19f8158417f9d4259fe57a8d04b2ac116efb80d6470ce62d73273  surface-embed-pr54314/probe-app-fixed/gen/host-default_none_object_self.html
