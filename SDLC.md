@@ -95,6 +95,8 @@ Each line needs named evidence: the command and its output, the run, the screens
 - [ ] `MANIFEST.sha256` matches every tracked file.
 - [ ] Documents the change makes wrong are fixed in the same pull request.
 
+For an issue that must stay open, write "#N stays open". At the merge, GitHub closes each issue whose number comes directly after a form of close, fix or resolve in the pull request text or a commit, also in "No issue is closed: #N".
+
 ## Review and gates
 
 A verdict names the commit it certifies; a new push makes it stale. Nobody approves their own work.
