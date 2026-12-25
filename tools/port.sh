@@ -316,6 +316,23 @@ else
   die erfana-fix-14-fullscreen-active-window "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix14.err" | tr '\n' ';')"
 fi
 
+# --- Erfana fix 15 (Electron side) -------------------------------------------
+fix15="$here/series/electron/erfana-fix-15-close-dialogs-of-destroyed-guest.diff"
+if g apply --3way --index "$fix15" >/dev/null 2>"$here/.local/scratch/fix15.err"; then
+  g commit -q --no-verify -m "fix: close the JavaScript dialogs of a destroyed <webview> guest
+
+A guest is now a browser-owned WebContents. When its <webview> is removed or
+its embedder reloads, it is destroyed without '-cancel-dialogs', so an open
+alert() or confirm() stayed on screen without its page.
+
+Close the open dialogs when the WebContents is destroyed.
+
+Erfana fix 15 on top of electron/electron#54314." || die fix15 "commit failed"
+  echo "STEP|erfana-fix-15-close-dialogs|OK|applied"
+else
+  die erfana-fix-15-close-dialogs "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix15.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject || [ -n "$name" ]; do
