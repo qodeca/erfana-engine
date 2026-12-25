@@ -84,4 +84,16 @@ The agent resumes in the same build root (never wiped) and pushes a new report c
 
 First, each build machine makes a second copy of its crash files ([BUILD.md § 8](BUILD.md#8-crash-files-read-a-crash-report)), and the owner moves it to a private place on another disk.
 
-When all three platforms verify and Erfana's own gates pass on this build (its Linux e2e and packaging dry run), the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+Then Erfana's own checks must pass while the release is still a pre-release. They run in `qodeca/erfana`, on a commit whose `electron-engine.lock.json` pins `<TAG>` for all three platforms ([UPDATE.md § 3](UPDATE.md#3-build-test-release) says how Erfana moves to a build):
+
+1. **Browser tests:** 0 failed and 0 flaky in the CI workflow `E2E (Linux, xvfb)`. Use a run whose shards ran, for example a push to `develop`, and write down the number of tests: on a change of documents only, the workflow is green with 0 tests.
+2. **Supply chain:** `node scripts/release-supply-chain.mjs --engine own --dry-run` ends with exit code 0. It checks only the platforms that Erfana ships (macOS arm64 and Windows x64). The spec asks for Linux too: run § 3 on the Linux files, and the owner decides if that is enough. § 3 does not check the fuses (switches inside the Electron binary), and it does not compare the zip with the sha256 in Erfana's lock.
+3. **Packaging:** a green dry run of the release workflow: `gh workflow run release.yml -R qodeca/erfana --ref <branch that pins TAG> -f dry-run=true`. The run waits for the owner's approval (`production-signing`), and then it signs and notarizes, but it uploads no release ([release.md](https://github.com/qodeca/erfana/blob/develop/docs/build/release.md), § Lessons 1).
+4. **Select outline:** in Erfana, the outline stays on the element when its area scrolls (027-AC-002).
+5. **Not in the spec; the owner decides if the promotion waits for it:** `npm run test:e2e` on macOS and on Windows, because Erfana's CI runs these tests only on Linux. Do it before Erfana ships at the latest.
+
+Write each result, and the owner's yes with its date, in `verification/results.md` of spec 027 in `qodeca/erfana` **before** the promotion, and save the full outputs in the same `verification/` folder. Nobody can repeat this later. Also save the output of `gh release view <TAG> -R qodeca/erfana-engine --json isPrerelease` while the checks run (`true`) and after the promotion (`false`). The checks are 027-AC-002, -020 and -021 in [its acceptance list](https://github.com/qodeca/erfana/blob/develop/specs/spec-t3-027-erfana-engine-ship-ready/requirements/03-acceptance.md). If a check fails or did not run, the release stays a pre-release, and a repair gets a new `REV`.
+
+Only a dry run accepts a pre-release engine. A real Erfana release refuses it, so the promotion comes before the Erfana release. The source code in `qodeca/electron` is a separate decision of the owner ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6).
+
+When all three platforms verify and these checks pass, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
