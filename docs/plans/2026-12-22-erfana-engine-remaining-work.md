@@ -59,6 +59,8 @@ macOS only:
 - [x] Build, check and sign the Windows version (6).
 - [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 - [x] Run G1 10 more times on the published build, for issue #40. Done on 2026-12-25: the `searchInPath` test passed in all 10 rounds. One other test timed out in 1 round (issue #54), and `:2151` failed in each round, because a normal window may not make a network share.
+- [x] Check on Windows if a dialog stays open when its page is removed (issue #16). Done on 2026-12-25 with the published `erfana.1`: the dialog stayed in 12 of 12 cases (`alert` and `confirm`; `<webview>` removed, guest destroyed, host reloaded; 2 runs each). When the test app sent the event `-cancel-dialogs` at `destroyed`, which has the same effect as fix 15, the dialog closed in 12 of 12. Fix 15 itself was not in this build.
+- [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on Windows and check it (the item for all 3 systems is at the end of Set 3).
 
 ### Set 3 – Linux
 
@@ -77,7 +79,7 @@ Linux only:
 After the build (2026-12-25; details in the [Linux `-verify` report](../../build/reports/linux-x64-v46.0.0-beta.7-erfana.1-verify.md)):
 - [x] Start the published build on Wayland, start `chromedriver` and `mksnapshot`, and run the G3 probe.
 - [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 depends on timing and fails on official Electron too. #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
-- [x] Close the dialog of a page whose `<webview>` was removed (engine issue #16): fix 15, tested on Linux (2026-12-25).
+- [x] Close the dialog of a page whose `<webview>` was removed (engine issue #16): fix 15, tested on Linux (2026-12-25). Windows has the same problem without the fix (Set 2); the fix is not tested on Windows or macOS yet.
 - [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on all 3 systems, check it as before, and move Erfana to it. `erfana.1` does not have the fix. The owner decided on 2026-12-25 to fix the dialog before the normal release.
 
 ### Who waits for whom
