@@ -128,6 +128,15 @@ passes "5 --drop an old build root" drop_root "$W/oldroot"
 
 # 6. keep-awake: caffeinate that exits at once
 refuses "6 keep-awake (macOS): caffeinate exits" "caffeinate exited at once" bash -c "$(declare -f log die keep_awake); LOGDIR='$LOGDIR'; KEEP_AWAKE_OS=Darwin; caffeinate() { return 1; }; keep_awake"
+# The Bluetooth question comes before G1 (issue #46): a stub app that never ends is a question nobody answers.
+printf '#!/bin/sh\nexec sleep 60\n' > "$W/app-waits"; printf '#!/bin/sh\nexit 3\n' > "$W/app-fails"; printf '#!/bin/sh\nexit 0\n' > "$W/app-ok"
+chmod +x "$W"/app-*
+refuses "Bluetooth question: nobody answers" "nobody answered the macOS question" ask_bluetooth_question "$W/app-waits" 2
+refuses "Bluetooth question: the app fails" "Bluetooth question app failed (exit 3)" ask_bluetooth_question "$W/app-fails" 5
+passes "Bluetooth question: answered" ask_bluetooth_question "$W/app-ok" 5
+# The macOS script must define the hook, and the test step must call it before it runs the specs.
+check "Bluetooth question: build-macos.sh asks it" "$(grep -c '^platform_pretest() { ask_bluetooth_question ' "$HERE/../build-macos.sh")" 1
+check "Bluetooth question: asked before G1" "$(declare -f step_test | grep -oE '^ *platform_pretest;|--runners=main' | tr -d ' ' | tr '\n' ' ')" "platform_pretest; --runners=main "
 
 # Linux: the script must look at the lock itself. systemd-inhibit is a stub program that answers as STUB says:
 #   granted – holds the lock and lists it;  refused – says no after 2 s, as a password question that nobody answers;
@@ -458,6 +467,25 @@ for f in port.sh chromium-check.sh; do
   got="$(printf 'a.patch|one\nb.patch|two' | bash -c "$loop"$'\n  echo "$name"\ndone' | tr '\n' ' ')"
   check "$f: reads the last patch without a final newline" "$got" "a.patch b.patch "
 done
+# port.sh skips fix 10 only when Electron has its own fix (electron/electron#55573) and the old member is gone from both files.
+cond="$(grep -F "if grep -qF 'frame_host->GetBrowserContext()'" "$HERE/../../tools/port.sh")"
+H="$W/hints"; mkdir -p "$H"
+fix10() { # fix10 <text of the .cc> <text of the .h>
+  printf '%s\n' "$1" > "$H/h.cc"; printf '%s\n' "$2" > "$H/h.h"
+  hints="$H/h" bash -c "$cond"$'\n  echo skip\nelse echo apply; fi'
+}
+new='electron::api::Session::FromBrowserContext( frame_host->GetBrowserContext());'
+check "port.sh fix 10: old code - applied" "$(fix10 'FromBrowserContext(browser_context_);' 'raw_ptr<content::BrowserContext> browser_context_ = nullptr;')" apply
+check "port.sh fix 10: upstream fix - skipped" "$(fix10 "$new" 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" skip
+check "port.sh fix 10: upstream call, but the pointer is still in the header - applied" "$(fix10 "$new" 'raw_ptr<content::BrowserContext> browser_context_ = nullptr;')" apply
+check "port.sh fix 10: pointer gone, but no upstream call - applied" "$(fix10 'return;' 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" apply
+check "port.sh fix 10: upstream call, but the header is gone - applied" "$(printf '%s\n' "$new" > "$H/n.cc"; hints="$H/n" bash -c "$cond"$'\n  echo skip\nelse echo apply; fi')" apply
+# The build step deletes the old macOS framework together with the stamp of its links; other stamps stay.
+B="$W/oldapp"; mkdir -p "$B/Electron Framework.framework/Versions/A" "$B/Electron.app" "$B/obj/electron"
+: > "$B/obj/electron/run_electron_framework_package.stamp"; : > "$B/obj/electron/other.stamp"
+( OUT="$B"; delete_old_app )
+check "build step: the old app, its framework and the stamp of the links are gone" "$(cd "$B" && find . -mindepth 1 | sort | tr '\n' ' ')" "./obj ./obj/electron ./obj/electron/other.stamp "
+check "build step: deletes the old app before the build" "$(declare -f step_build | grep -oE 'delete_old_app|src/e" build' | tr '\n' ' ')" 'delete_old_app src/e" build '
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
 # G3 on Linux: the reader of the probe results (g3-linux.sh --judge) must fail on an ERROR, a missing check, a program that

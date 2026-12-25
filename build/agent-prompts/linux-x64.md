@@ -7,8 +7,8 @@ Paste everything below the line into a fresh Claude Code session on the Linux x6
 You are building one platform (linux-x64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. The owner coordinates the work and has your result verified on another machine; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
 
 **Parameters** (the owner may change these before sending):
-- `REF=v46.0.0-beta.7` – Electron tag to build on
-- `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.7-erfana.1`
+- `REF=v46.0.0-beta.8` – Electron tag to build on
+- `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.8-erfana.1`
 - `PLATFORM=linux-x64`
 
 ## Safety rules (always)
@@ -63,7 +63,7 @@ Run the script detached so it survives your session, with output to a file in th
 cd ~/src/erfana-engine
 # export ERFANA_MINISIGN_KEY=<path>      # only if the key is not at the default .local/keys path
 mkdir -p .local
-REF=v46.0.0-beta.7; REV=1      # the parameters above; set them again in every new shell
+REF=v46.0.0-beta.8; REV=1      # the parameters above; set them again in every new shell
 ( trap '' HUP; for s in preflight tools checkout init sync; do build/build-linux.sh --ref "$REF" --rev "$REV" --only $s || exit 1; done; echo "PART 1 OK" ) > .local/run-$REV-part1.out 2>&1 < /dev/null &
 echo $! > .local/run-$REV.pid
 ```

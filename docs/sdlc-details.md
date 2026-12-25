@@ -4,7 +4,7 @@ Binding rules for special cases. [SDLC.md](../SDLC.md) holds the rules for every
 
 ## Tickets and specs
 
-- Issues here use GitHub's default labels. A bug carries the `[Bug]: ` title prefix and the `bug` label. Labels describe the work; no process or check reads them.
+- Issues here use GitHub's default labels and these: `macos`, `windows` and `linux` say which machine does the work, and `release: …` groups the issues of one release. A bug carries the `[Bug]: ` title prefix and the `bug` label. Labels describe the work; no process or check reads them.
 - Never put a security vulnerability in a public issue. Tell the owner directly: private vulnerability reporting is off in this repository.
 - Mark each open question blocking or non-blocking. The maintainer may waive a readiness item by saying so on the ticket.
 - A covering spec lives in the Erfana repository (`specs/registry.json`). It adds the acceptance criteria (each with an ID), the business rules, the happy and main unhappy paths, the impact on data and permissions, and the dependencies.

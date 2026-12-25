@@ -1,5 +1,5 @@
 # sha256 of every file in git except this one (paths relative to the repo root).
-# Check: shasum -a 256 -c MANIFEST.sha256    Regenerate: git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256 | sed -E 's/^([0-9a-f]{64}) \*/\1  /'
+# Check: shasum -a 256 -c MANIFEST.sha256    Regenerate: git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256
 # Release assets are listed in RELEASE-ASSETS.sha256.
 8eceed814b1edb962de6667cbcf2987ad4e59bf16c9592c17f37d16432ab167f  .claude/settings.json
 3eabebb2ce42f24da9a7ca1bd036c863be08694c491dfdb53c9ae4171918a103  .gitattributes
@@ -8,17 +8,17 @@ a0cdfcff8660d1ffd29a8e02da3fa79f4dbe011d5afd95e44426a2be6fe83322  .gitignore
 0fb88b440ab862835adce0dfd82bfefaf58175f19797a9efc0088b2fda0e1d56  CLAUDE.md
 cf0a7dc9d27ca9eaf37e659d5e39ded0dd6ce34cadc8fc56ba97359e43478230  LICENSE
 6c9f1a02be23b0df83d8a88871630f1c6bcd7f87ffc69ce55164bffbd7e63407  LICENSE-BSD-3-Clause
-1ba172915875f27debfa243fd1acae6e506d0c4fcd4ed37df0cb12ca9b624d47  README.md
+b6fd9a9269836a62bc0d1577b92678acbc02b03cb8a7b03563fcfa880b422229  README.md
 01ac11385f1be49c919ecc15038d2085b2465ef70a9e48688ccf87ba57e2bb88  RELEASE-ASSETS.sha256
-ce018f4f6dc8aab8cef283d3cadcd4c3ccc92e9eff46a241bf674d7cbdf86772  SDLC.md
-052be7b853276471935fa0631d2f8f323f3628a6712e57882221f189d70c2224  build/BUILD.md
-4ffc79dbde6d755174786e9b3d9cd82725b1876b57fc2ae6da5694140f4c0c2b  build/RELEASE.md
-3cf0f741c1cd5a8b7ae6f72c8f3f6f4c32cbdceb030c42bd4d402b86f76e1fad  build/UPDATE.md
-07963e72ddbdd126e9ab842591fb28cd070f8489ef40b19dcced9f60aea6812e  build/agent-prompts/linux-x64.md
-861e5a51c6af289111ab018b846eaaa61cd33c09d898c82d09afa91f9467a12f  build/agent-prompts/macos-arm64.md
-3e5b72aa1ccd836408db117fd702cd4eb75348237413c01eeb0bb46c8a02103c  build/agent-prompts/windows-x64.md
+7aa3dd14a42cccf16176c682f53359af7bb22d40684312a9d8b678f846425222  SDLC.md
+1dfeea6654e6ac2a09037559d317c312651c763cc9e8320caab9f295bfa12ec2  build/BUILD.md
+4cc6a43b366bf04f6d047d5e012e9859598ba2a918f894fe3988e86f3fde1bea  build/RELEASE.md
+9d1232265d364dbc6e71d54017ee45981e460dc28cecd73a2fdf7a6d333f2bfa  build/UPDATE.md
+5b5a26c208698042ccf95d2ce9f4868c7f16bc430ebca730a850f4c199add45e  build/agent-prompts/linux-x64.md
+d616de04f0acff1204ab321b9afc12dc348ad2611f87a88497efe398ec7aa900  build/agent-prompts/macos-arm64.md
+780af3572ca366dc5f6231c70545c20d7ecd48a9f3fe213f19546e409d900b02  build/agent-prompts/windows-x64.md
 3f85d2ff874cde89a9f19a7d92f23712a31e4212d75f1d1e45ea00d09de287c7  build/build-linux.sh
-b089edbfd54108ca890186a9d47385c19d190ba710745f46fbb4579b9ec49839  build/build-macos.sh
+3bf2b1989525f67fa7351a3729864f6158b409da9f74be75662fcf474ae9ca46  build/build-macos.sh
 512f55e4384d6391b6dc2e04965fa95a5b7d881efddd25bca643f0fba1c4d7a3  build/build-windows.ps1
 b637e591d79ade2dc18835235751dfcec536a97aebfec1539e2643cae7b8d41f  build/finished-checks-linux.sh
 8206a0bef0d82bd3ccddd6a13e1bb93b2b5d211f68bbe5f9d1be2f9f9534299f  build/g3-linux.sh
@@ -26,7 +26,10 @@ b637e591d79ade2dc18835235751dfcec536a97aebfec1539e2643cae7b8d41f  build/finished
 3a1a8f5d951d59c67bb2a3fd3a43798a9f6bb9c70010925f0fd3cd9c67ca55f4  build/keys/linux-x64.pub
 8ace9a8a986faedca693e345da3fb0e26af29aebd239f6806c09d26661882d59  build/keys/macos-arm64.pub
 6036b73e3910c715bbaac5b73081c9bdd626203e15b8b70ebdc1e2275f0ac00c  build/keys/windows-x64.pub
-3c082f96432073d1f9c99e7be37be809aa99f7d123ced7fc145d772d4c1afcbe  build/lib/common.sh
+3249737b321faf46299ebe4e9d368d6ed649dad269060ad2c0b28f53636b55bb  build/lib/bluetooth-question/blank.html
+8d897a87d3112fed363253a7a5070bd0ec62354ed4c340e37ed4d7d355a58d0e  build/lib/bluetooth-question/main.js
+5e9e7e69ec02b83dd71e40f00acc989b567d2def1510d301c35ac124afb218a6  build/lib/bluetooth-question/package.json
+4be8fe174882cb75c1ba2457892e6d617b9daf97cab9c90f3a7780fee1b8be9a  build/lib/common.sh
 9c5d33341e08f7a4b9ba7dc82806aa021ae857ae7910e6c6c6f5bba91bfd4d4f  build/reports/linux-x64-v46.0.0-beta.5-erfana.1.md
 993e282c635b3544783b56d502b48bdcbec00db84bf365f3a20e8cdff7db5b58  build/reports/linux-x64-v46.0.0-beta.7-erfana.1-verify.md
 e0e1bcb8120e0d727e186da3ca58be4552977761bcbc5321f0a62addddea5a5a  build/reports/linux-x64-v46.0.0-beta.7-erfana.1.md
@@ -38,10 +41,10 @@ cbf42a3be6061dbb266ffc6ff4f4f28fafd726bd7e211689f66fb790fd5ef504  build/reports/
 8f50fd32599241f210285a2941b428ad4cdeb7cdac2c867b3ea2711aef8e7074  build/reports/windows-x64-v46.0.0-beta.7-erfana.1.md
 491d83668b1f7696e99ecc00d043d366cdbb0cee3287af9fa7fed0ffe75edf5b  build/tests/g1-vitest-fail.log
 1c1d06a0e17b0ff817ef0d90c3728d7c6b6d02fada19414045371774a08f7db3  build/tests/g1-vitest-pass.log
-260d1691f98b615ccf4c9345a5497a3b8f0c2eb9e3ac54f7144ee2f04adc4ba9  build/tests/run.sh
+293ce46f14221dc1724290c992a29e4e1f1151ae03498481a6da929bd258002f  build/tests/run.sh
 57d0f374120bc9a6d7b40e0bc59d230f6418629919105eda198dd8f5936a09ae  docs/erfana-workarounds.md
-e8f97c095fdfad64cb4a64ed7c62dc797a36edf500c6680bf5a34889085b3ae4  docs/plans/2026-12-22-erfana-engine-remaining-work.md
-0c199470b689862124e5440b8f80d55ba345fac4af16965777fd258fe9f097e9  docs/sdlc-details.md
+29c7aba9c56e9ffa408d1017ed0c265ac612c24664e268365370fb31e87e4004  docs/plans/2026-12-22-erfana-engine-remaining-work.md
+eb0c58c783c1bca6a19dae23ffe93e9947d840db7bc741c9372c49c89d7504fd  docs/sdlc-details.md
 9a56be7ea13df6be56e383194d4a409f2db5e87f07aab5ce4ad01d4628e315eb  research/a0-probes/host.html
 0f0d990b1c15850a3d769dcd41e579f366afdef8bc73b8c4faca27f408c941e0  research/a0-probes/host.js
 eb0bc99adacfd09957c0f5e2f86d3dfd43618b6df83467428745308650ace21b  research/a0-probes/linux/Dockerfile
@@ -290,9 +293,12 @@ a38e3fb9bb3a2a2b0a3f08bb3abefcb75942b78bd117c9faef5bdad7f3c49d87  research/brows
 f94660dcdcd68d1174bd0164ada6a2912ed38df762d8e1a30a02a9339e294d07  research/browser-tab-direction/windows-test-handoff.md
 d362a098b58de0e7d899e2f713720dd1e5eb451a30ecde6c6c0558770ff38256  research/crash-check/main.js
 585a39c3b80f74ece6be5d4abfb5bfe01eb69e33962ccb46a7c55d3fb713553f  research/crash-check/package.json
-79df60ccbded2005903789906ffebc4cbf063c7898664666d874dfe73b4df362  research/dialog-check/README.md
+eb2d271b417ae436b0114d88687c5461cfa87df6b4b7e11e744451a4074be57f  research/dialog-check/README-macos.md
+babf412cf99f5bd07e3e5cd97af211beed735a6ddc1e116726c3dd40152ef34f  research/dialog-check/README.md
+ecee4f8e2197c59ce37ccdf967a81589f314e920ed2a66297b63705000efd37b  research/dialog-check/boxes-macos.swift
 936832e66797de16283b04a5f0df2265684a10c27e49cd8b562b9d3613dba48c  research/dialog-check/boxes-windows.ps1
 f9cd1c73a9cc330d53abb80c27c300c273628112e06d85b0fced069483c695f1  research/dialog-check/boxes.py
+619e49f77de94d8321fc9cf7cd8ef1eab45d814effa5c380040e961afa4aae8b  research/dialog-check/count-darwin.js
 8c81bd3c584320118e621fab0db7ec23bc8c2e73048ae0fd59b4d9c5e7c66aa5  research/dialog-check/count-linux.js
 7a5991d9c7ff1c3827ef646b3e813af00cb944fbbcf6f4e6a128fd28e40146fc  research/dialog-check/main.js
 03015be682614c591eec9d79fba4a5314a0827182efdae30c6bbb498a508e252  research/dialog-check/package.json
@@ -440,9 +446,9 @@ ec73ce24238cf32a239b902e80d7fc891a62de50be70b948a913205d93ed655c  research/selec
 28f29703b439e5b7c2db45d28b5201edad2fc7345f9a8b95d45a74d12089a14d  research/select-outline-without-page-injection/raw/isolated-render-layers.md
 34c71112c08997dd073d82036ee025a9268ad401bed07015fcb0456c8bd1857a  research/select-outline-without-page-injection/raw/webview-host-overlay.md
 bf30b4f70bb4cfde54d034bf3284282c16873227fc35353208438279e8f3e788  research/select-outline-without-page-injection/report.md
-e0311379be2eedbeba43a006c09e2047e78e1f28d2a9302563c87fd5a9a9d244  series/PORT-REPORT.md
+1a8bfaad54ca1c651a8b41728031049df6cc0b157686c0687288d4537bb90604  series/PORT-REPORT.md
 c8b6c36a4ddf2341e4c4230a765f71997a3ecd6ec2494444ab24f1a82405dfec  series/chromium/erfana_keep_compositor_dsf_in_remote_frame_screen_infos.patch
-e8044d0a674c5b54da83dc0cfecf5fedb24ee9dc8548adb00eb267c2f5b6a0c8  series/chromium/feat_overlay_persistent_outline.patch
+bafeabbb56f349b67bc0e227cb9d0a5fec0c4413bbb0d741aedffafd0b8c12f9  series/chromium/feat_overlay_persistent_outline.patch
 074fa27b9b07ddf5f9486583ddb7921f6c7b88b1207155b5f6417cba761a41de  series/chromium/order.txt
 19a86159842ba64afde4e54076bb04decc029fed36746fe88089e9525c7c41d7  series/chromium/surface_embed_keep_touch_emulation_inside_the_embedded_webcontents.patch
 d5ace6ae0f81600bdad6181ca79dbcd69886ebe947f1061880a9fcefa5fa8946  series/chromium/surface_embed_return_focus_to_the_parent_when_the_embed_element_blurs.patch
@@ -450,9 +456,9 @@ d5ace6ae0f81600bdad6181ca79dbcd69886ebe947f1061880a9fcefa5fa8946  series/chromiu
 c533e3f0ff493c82c8a10300b5c7221d082c2e517cce0a639c2ff4fedd8e7248  series/chromium/testing/erfana_test_helpers_for_electron_dialog_and_pointer_lock.patch
 8b2eca4d4ae71be317f67cfec0ebc5a9eed6f30a85356943c83bdd01b073f063  series/electron/erfana-fix-10-network-hints-browser-context.diff
 4c3e58a40ac53386a6b0e697bf6dd99a86d1fe3ada417b9e55a95ba6e57fb227  series/electron/erfana-fix-11-fullscreen-after-click.diff
-d9ec7ad1cc5535fb3e2863e4bf269274f3b20d36afb6e4ea663df660bbe76a2d  series/electron/erfana-fix-12-webview-fullscreen-focus-check.diff
+18165e31aab3b9252ac131eec7970d9863cfa7da3b51fd2390501b686bb1541b  series/electron/erfana-fix-12-webview-fullscreen-focus-check.diff
 ff4e990dc09d7097ba740ebf91e4ef5e4153d2ec89308635f4c5821e071575f6  series/electron/erfana-fix-13-late-guest-fullscreen-mirror.diff
-9a440969e941a4b36a564f99ee0262ec95be3a437b9cc3a4d6f545e1d25753f5  series/electron/erfana-fix-14-fullscreen-active-window.diff
+41f9d4b47ab758319fe386cf9335426f798d99e48fdce15c0d9cbe80a8e253e3  series/electron/erfana-fix-14-fullscreen-active-window.diff
 ec7599216cd988f4dcdc9ba1a22361374d8ac16e765a9f97e2ce0f3c372a3fc7  series/electron/erfana-fix-15-close-dialogs-of-destroyed-guest.diff
 1adfc387c132510f39650570d4df245faf60dddd255f971ec0d970df72dceb78  series/electron/erfana-fix-3-guest-lifetime-on-embedder-reload.diff
 80a3cffc98c4a9013b2ceca7b03a48741c795c04da90bdca75940c9aaea28233  series/electron/erfana-fix-6-webview-fullscreen-mirror.diff
@@ -517,7 +523,7 @@ cbc12b04df0993708899ab1cd80e97653b9a32df564ebb6d8eafcb4e130f2836  surface-embed-
 bbe877990cc635aafaed8642ccc367fbf231bcf77f49610223dd13c81f39fb92  surface-embed-pr54314/fixes/4-select-outline-layer/orig/third_party/blink/renderer/core/inspector/build.gni
 5ba191e7f9af2397eca5f0287e9bcdde762a014187f97850b46bb76e19992a6b  surface-embed-pr54314/fixes/4-select-outline-layer/orig/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
 251989501db598ecb435a296cf3ba5f68f52f6ace77638982da9458c37d7f620  surface-embed-pr54314/fixes/4-select-outline-layer/orig/third_party/blink/renderer/core/inspector/inspector_overlay_agent.h
-f0fa37f019b0da4e15925797d24391a135e922cb68c38f448df176819730d4e7  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/main.js
+9c0c4d94fc40c01c5ac310c4c8c64d5ce2203f832fcb04c4c42dd0dac23248ef  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/main.js
 eb1e8552c244245395a60b0a4a5ffb639fb5a7270cbecf26f8e70841fc7c7760  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/out/after-scroll-0.png
 0aed40c5d55e850bb5b55abe4ee4b1c7b93837d532760647db516137da29cda6  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/out/after-scroll-250.png
 91f3b4a599db056860dc98f48322685220c760f7a2fb38b60fc381d6e3aabad9  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/out/after-scroll-440.png
@@ -527,7 +533,7 @@ c232892cdf9bb3d4162b943d99dbc1cbb9de3791c32039e746e4e77db267b4ac  surface-embed-
 db0c8c057185c34f5e97ffd441398cd63f295ba432c3bfca7f0010c88f6a63a1  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/out/result-after.json
 354a51132ebd3ed9b46eb2063d924e1566a90615273e18e60f2d637eac06f257  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/out/result-before.json
 a883d2c4a395ec4da8ac7fee0203d388848dae22a6d722cac7ccff0fc687ee43  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/package.json
-2d91d24647e2596894f13ec4cdd7e0caf5216acf5efd7a409901ed36895b3582  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/page.html
+13d0f071e8e14ddda65d63b52dc747216ce6212fe0448f8df3dd67ac892c7eb8  surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/page.html
 16e9b0dd6d7078c29808cecffdf416a8cb5a594b9412b287daa2984b2011387c  surface-embed-pr54314/fixes/4-select-outline-layer/src/third_party/blink/public/devtools_protocol/domains/Overlay.pdl
 23397e11b4d468afcc0a5162f6bc6a8084456b678c44314c51a77c14f7177121  surface-embed-pr54314/fixes/4-select-outline-layer/src/third_party/blink/renderer/core/inspector/build.gni
 57431b8c92ed3683709fad7ac0562ecf99d0e0bfcd007f1c638b78d3d91431ee  surface-embed-pr54314/fixes/4-select-outline-layer/src/third_party/blink/renderer/core/inspector/inspector_overlay_agent.cc
@@ -736,7 +742,7 @@ ead0327f3a1971aece9b3cb56531568b5b33b9d2c76bc0ee08a6e12b21488b76  surface-embed-
 a1b0e924a8b9209e0c4b18462df222f1f70486b5ce5d940811ce294335455bfa  surface-embed-pr54314/fixes/retest/run-1-fixes1-3/out/shots/p-b-c5b-zoomfactor-0.5-capturePage.png
 d7e75217c4c256ee5e9c01b9b9b94198c1887f21857bbbaa7d153edd6f7290f5  surface-embed-pr54314/fixes/retest/run-1-fixes1-3/out/shots/p-b-c5b-zoomfactor-1.5-capturePage.png
 6e1123ee28c2e3c8567c6d2068b163534b1b10890116588e3c5184b679cead59  surface-embed-pr54314/fixes/retest/run-2-fixes1-5.console.log
-59f7f2f0aadf3e5cf74b9ae918c664fde540fd9ae49d30f814aab6224995599c  surface-embed-pr54314/fixes/retest/run.sh
+17d6b4ddf9861801657e1f217c517231cfdac244f198ea14bc30e9c8660ea2a4  surface-embed-pr54314/fixes/retest/run.sh
 cf91516c5ff1c295cbde972d20ae2e2a63a2acd0e83a034515b68e575862d8c1  surface-embed-pr54314/probe-app-fixed/evil-preload.js
 7c3e30a3046cf25dac9ced93b206dacf42513a9126bb5b9ef11e6cd4badec42f  surface-embed-pr54314/probe-app-fixed/gen/host-default_none.html
 919b678bf0a19f8158417f9d4259fe57a8d04b2ac116efb80d6470ce62d73273  surface-embed-pr54314/probe-app-fixed/gen/host-default_none_object_self.html
@@ -1331,7 +1337,7 @@ f4940ab0e9f72fd2030b8f3b0d52228e1ad11d413dff575257c3b6e4743b054e  tools/chromium
 d4005061c7b5293f8a88f4f28e5b891eedaa9890d797be5fc4e56779dd02e66e  tools/chromium-patch-files.txt
 ad3d64e487a3748dbc3b8b9aaac1f2cb094b09faf5e00ca06eb9b1846c6b8eaa  tools/fetch-chromium.sh
 f88add6469e34385463d41167a695f1d14f4005dddef0ac569ce02056397076a  tools/port-check.sh
-850c034c0c51b047c334bf78ae67bd80eca4d6f7ee34a110268376c4674ce611  tools/port.sh
+603af610397ee6bb39d2ea3088b67ddbadf602f0a728c3c067f0d875cec1f088  tools/port.sh
 9eff8dc157f77c1b3dd6fa99812c8f2f1c3a15a77467cac232627400dd59c1aa  tools/resolve_56291.py
 061c5c00955d8983172e195e53575ca1d4423c5a1eb8f47b6d0a1c98b1a9020d  tools/resolve_union.py
 a588ac46814c749af3cb358c1edd4a90f55fff5a26d20048674d2abee4e5ace6  tools/resolve_wc.py
