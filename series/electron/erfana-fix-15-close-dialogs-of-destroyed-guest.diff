@@ -1,0 +1,83 @@
+diff --git a/lib/browser/api/web-contents.ts b/lib/browser/api/web-contents.ts
+index ab27edc984..bcba7bc0c5 100644
+--- a/lib/browser/api/web-contents.ts
++++ b/lib/browser/api/web-contents.ts
+@@ -417,12 +417,16 @@ WebContents.prototype._init = function () {
+     }
+   });
+ 
+-  this.on('-cancel-dialogs', () => {
++  const cancelDialogs = () => {
+     for (const controller of openDialogs) {
+       controller.abort();
+     }
+     openDialogs.clear();
+-  });
++  };
++  this.on('-cancel-dialogs', cancelDialogs);
++  // A <webview> guest hosted through Surface Embed is destroyed without '-cancel-dialogs',
++  // so close its dialogs here; they would stay on screen without their page.
++  this.once('destroyed', cancelDialogs);
+ 
+   (this as NodeJS.EventEmitter).on('newListener', (eventName: string | symbol, listener: (...args: any[]) => void) => {
+     if (eventName === 'console-message') {
+diff --git a/spec/webview.spec.ts b/spec/webview.spec.ts
+index 115c2d9008..2c77f7be26 100644
+--- a/spec/webview.spec.ts
++++ b/spec/webview.spec.ts
+@@ -1,4 +1,4 @@
+-import { BrowserWindow, session, ipcMain, app, type WebContents } from 'electron/main';
++import { BrowserWindow, dialog, session, ipcMain, app, type WebContents } from 'electron/main';
+ 
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+ 
+@@ -336,6 +336,49 @@ describe('<webview> tag', () => {
+       expect(guest.isDestroyed()).toBe(true);
+       expect(newGuest.isDestroyed()).toBe(false);
+     });
++
++    describe('with an open JavaScript dialog', () => {
++      const originalShowMessageBox = dialog.showMessageBox;
++      afterEach(() => {
++        dialog.showMessageBox = originalShowMessageBox;
++      });
++
++      // Opens confirm() in the guest and returns the signal that closes its message box.
++      const openGuestDialog = async (guest: WebContents) => {
++        if (guest.isLoading()) await once(guest, 'did-stop-loading');
++        const signal = new Promise<AbortSignal>((resolve) => {
++          dialog.showMessageBox = (...args: any[]) => {
++            const options: Electron.MessageBoxOptions = args[args.length - 1];
++            resolve(options.signal!);
++            return new Promise((resolve) => {
++              options.signal!.addEventListener('abort', () => resolve({ response: 1, checkboxChecked: false }));
++            });
++          };
++        });
++        guest.executeJavaScript("setTimeout(() => confirm('x'), 0); 1").catch(() => {});
++        return signal;
++      };
++
++      it('closes the dialog when the <webview> is removed', async () => {
++        const { w, guest } = await createWindowWithAttachedWebview();
++        const signal = await openGuestDialog(guest);
++        expect(signal.aborted).toBe(false);
++        const guestDestroyed = once(guest, 'destroyed');
++        await w.webContents.executeJavaScript("document.querySelector('webview').remove(); 1");
++        await guestDestroyed;
++        expect(signal.aborted).toBe(true);
++      });
++
++      it('closes the dialog when the embedder reloads', async () => {
++        const { w, guest } = await createWindowWithAttachedWebview();
++        const signal = await openGuestDialog(guest);
++        expect(signal.aborted).toBe(false);
++        const guestDestroyed = once(guest, 'destroyed');
++        w.webContents.reload();
++        await guestDestroyed;
++        expect(signal.aborted).toBe(true);
++      });
++    });
+   });
+ 
+   describe('did-attach event', () => {

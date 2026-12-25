@@ -10,7 +10,7 @@ out="$here/.local/chromium-files/$ver"
 mkdir -p "$out"
 fail=0
 for list in "$@"; do
-  while IFS= read -r line; do
+  while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue;; esac
     opt=0; path="$line"
     case "$line" in '?'*) opt=1; path="${line#?}";; esac
