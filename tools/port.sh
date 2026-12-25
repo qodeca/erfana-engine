@@ -98,7 +98,7 @@ pick "$PR_GNFMT" "pr54314-gn-format" ""
 # --- sanity checks a line-based merge cannot give -----------------------------
 cd "$wt" || exit 1
 grep -rIl '^<<<<<<< \|^>>>>>>> ' BUILD.gn filenames.gni lib shell typings patches/chromium/.patches 2>/dev/null | head -3 | grep -q . && die sanity "conflict markers left in the tree"
-while IFS= read -r n; do case "$n" in ''|'#'*) continue;; esac; [ -f "patches/chromium/$n" ] || die sanity ".patches lists $n but the file is missing"; done < patches/chromium/.patches
+while IFS= read -r n || [ -n "$n" ]; do case "$n" in ''|'#'*) continue;; esac; [ -f "patches/chromium/$n" ] || die sanity ".patches lists $n but the file is missing"; done < patches/chromium/.patches
 left="$(grep -rnE 'WebViewGuestDelegate|guest_delegate_|web_view_guest_delegate|::AttachToIframe|OuterFrame|attached_guest|GetOuterDelegateFrameTreeNodeId|attachToIframe|detachFromOuterFrame' BUILD.gn filenames.gni lib shell typings 2>/dev/null | head -5)"
 [ -z "$left" ] || die sanity "code still refers to what the PR removed: $(echo "$left" | tr '\n' ';')"
 for need in 'SurfaceEmbedChildWebContentsAttached@shell/browser/api/electron_api_web_contents.cc' '_getSurfaceEmbedToken@shell/browser/api/electron_api_web_contents.cc' '_getSurfaceEmbedToken@typings/internal-electron.d.ts' 'surface_embed::SurfaceEmbedHost::Create@shell/browser/electron_browser_client.cc' 'surface_embed::MaybeCreatePlugin@shell/renderer/renderer_client_base.cc' '//components/surface_embed/browser@BUILD.gn' 'application/x-chromium-surface-embed@lib/renderer/web-view/web-view-impl.ts'; do

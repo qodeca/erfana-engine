@@ -18,7 +18,7 @@ rc=0
 
 # 1. Scratch tree holding only the Chromium files our patches touch.
 rm -rf "$scratch"; mkdir -p "$scratch"
-while IFS= read -r f; do
+while IFS= read -r f || [ -n "$f" ]; do
   case "$f" in ''|'#'*) continue;; esac
   if [ "${f#\?}" != "$f" ]; then
     f="${f#\?}"
@@ -38,9 +38,9 @@ if [ ! -d "$pdir/patches/chromium" ]; then
   mkdir -p "$pdir"; git -C "$repo" archive "$commit" patches/chromium | tar -x -C "$pdir"
 fi
 ours="$(grep -v '^#' "$here/series/chromium/order.txt" | cut -d'|' -f1)"
-inc=(); while IFS= read -r f; do case "$f" in ''|'#'*|'?'*) ;; *) inc+=("--include=$f");; esac; done < "$here/tools/chromium-patch-files.txt"
+inc=(); while IFS= read -r f || [ -n "$f" ]; do case "$f" in ''|'#'*|'?'*) ;; *) inc+=("--include=$f");; esac; done < "$here/tools/chromium-patch-files.txt"
 pre=0
-while IFS= read -r name; do
+while IFS= read -r name || [ -n "$name" ]; do
   [ -n "$name" ] || continue
   echo "$ours" | grep -qxF "$name" && continue
   pf="$pdir/patches/chromium/$name"

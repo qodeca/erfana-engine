@@ -431,4 +431,6 @@ for f in port.sh chromium-check.sh; do
   got="$(printf 'a.patch|one\nb.patch|two' | bash -c "$loop"$'\n  echo "$name"\ndone' | tr '\n' ' ')"
   check "$f: reads the last patch without a final newline" "$got" "a.patch b.patch "
 done
+# No loop in these scripts may drop the last line of a list file that has no final newline.
+check "port.sh, chromium-check.sh, fetch-chromium.sh: every read loop keeps the last line" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }

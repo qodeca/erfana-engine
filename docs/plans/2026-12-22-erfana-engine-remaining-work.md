@@ -75,7 +75,7 @@ Linux only:
 
 After the build (2026-12-25; details in the [Linux `-verify` report](../../build/reports/linux-x64-v46.0.0-beta.7-erfana.1-verify.md)):
 - [x] Start the published build on Wayland, start `chromedriver` and `mksnapshot`, and run the G3 probe.
-- [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19). Neither needs a change in the engine.
+- [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 depends on timing and fails on official Electron too. #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
 - [ ] A page's `confirm()` dialog stays on screen after its `<webview>` is removed (engine issue #16), on Linux as on macOS. A fix in the engine needs a new build on all 3 systems; the owner decides.
 
 ### Who waits for whom
