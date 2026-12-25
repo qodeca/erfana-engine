@@ -21,10 +21,14 @@ rl|7b|
 dbg|7|--cycles=56'
 stop() { echo "NOT RUN: $*" >&2; exit 2; }
 # What comes out of the container is untrusted: a link in it could make this script write to another file of this machine.
-only_plain_files() { [ -d "$1" ] && [ -z "$(find "$1" ! -type f ! -type d)" ]; }
+# A folder that find cannot read is refused too (it could hide a link), and so are programs with a set-user-ID bit.
+only_plain_files() {
+  local odd
+  [ -d "$1" ] && odd="$(find "$1" \( ! -type f ! -type d \) -o -type f \( -perm -4000 -o -perm -2000 \))" && [ -z "$odd" ]
+}
 
 judge() { # reads raw/<group>/results-<group>.json, prints one line per check, writes g3-summary.txt
-  only_plain_files "$1/raw" || stop "$1/raw is missing, or holds something that is not a plain file"
+  only_plain_files "$1/raw" || stop "$1/raw is missing, or holds something that is not a plain file, or cannot be read"
   rm -f "$1/g3-summary.txt"
   G3_GROUPS="$GROUPS_G3" node - "$1" <<'JS' | tee "$1/g3-summary.txt"
 const fs = require('node:fs'), path = require('node:path');

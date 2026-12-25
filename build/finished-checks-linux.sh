@@ -29,7 +29,8 @@ ls "$ROOT/release/$TAG"/electron-v*-linux-x64.zip >/dev/null 2>&1 || stop "no El
 [ -f "$PACK/symbols.zip" ] && [ -x "$PACK/minidump_stackwalk" ] || stop "no crash files in $PACK"
 mkdir -p "$CHECK/app" && echo "$TAG" > "$CHECK/tag" && hashes "$TAG" > "$CHECK/files.sha256" \
   && unzip -q "$ROOT/release/$TAG"/electron-v*-linux-x64.zip -d "$CHECK/app" || stop "cannot unpack the release zip"
-echo "ready: $CHECK, files from $ROOT/release/$TAG"
+echo "files from: $ROOT/release/$TAG"
+echo "ready: $CHECK"
 
 fails=0
 verdict() { # verdict <what> <0 when passed> <detail>

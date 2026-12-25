@@ -488,6 +488,11 @@ check "G3 Linux: no new line in the summary from the results" "$(g3_case newline
 g3_case link '' >/dev/null; echo keep > "$W/victim"; ln -s "$W/victim" "$W/g3-link/raw/a/x" 2>/dev/null
 if [ -L "$W/g3-link/raw/a/x" ]; then
   check "G3 Linux: a link in the results" "$(bash "$HERE/../g3-linux.sh" --judge "$W/g3-link" 2>&1 | grep -c 'not a plain file')" 1
+  if [ "$(id -u)" != 0 ]; then   # root reads every folder
+    chmod 0311 "$W/g3-link/raw/a"
+    check "G3 Linux: a link in a folder that cannot be listed" "$(bash "$HERE/../g3-linux.sh" --judge "$W/g3-link" 2>&1 | grep -c 'not a plain file')" 1
+    chmod 0755 "$W/g3-link/raw/a"
+  fi
 else echo "skip G3 Linux: a link in the results (this system made no link)"; fi
 g3_case sumlink '' >/dev/null; rm "$W/g3-sumlink/g3-summary.txt"; ln -s "$W/victim" "$W/g3-sumlink/g3-summary.txt"; bash "$HERE/../g3-linux.sh" --judge "$W/g3-sumlink" >/dev/null
 check "G3 Linux: the summary never follows a link" "$(cat "$W/victim")" keep

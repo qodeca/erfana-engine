@@ -439,11 +439,13 @@ ROOT=$PWD/.local/build                                  # from the root of the c
 COPY=MyTest                                             # the name of the new folder
 cd "$ROOT/electron/src"
 export PATH="$ROOT/build-tools/third_party/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0
-test ! -e out/$COPY && cp -a --reflink=always out/Release out/$COPY    # must be a new name
-touch "$ROOT/before-copy-build"
-buildtools/linux64/gn gen out/$COPY                     # never leave this out, see below
-third_party/ninja/ninja -C out/$COPY -j 14 electron
-find out/Release -newer "$ROOT/before-copy-build" -type f    # must print nothing
+if [ -e "out/$COPY" ]; then echo "out/$COPY exists already: take a new name"; else
+  cp -a --reflink=always out/Release "out/$COPY" &&
+  touch "$ROOT/before-copy-build" &&
+  buildtools/linux64/gn gen "out/$COPY" &&              # never leave this out, see below
+  third_party/ninja/ninja -C "out/$COPY" -j 14 electron
+  find out/Release -newer "$ROOT/before-copy-build" -type f    # must print nothing
+fi
 ```
 
 Without `gn gen`, the copied build files still hold the full path of `out/Release` (`build/bundle/bundle.gni` in the Electron source, `--output-path`). The build then writes the new bundle into `out/Release`, and the copy keeps the old code. So also check that your change is in `out/<copy>/gen/internal/electron/js2c/`. To run a spec on the copy, use the test command of "Showing that a new spec can fail" with the name of the copy in `ELECTRON_OUT_DIR`.
