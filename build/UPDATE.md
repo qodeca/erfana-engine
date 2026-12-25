@@ -40,7 +40,7 @@ Run it weekly on `origin/main` and on the release line we ship from: a break sho
 | `STEP\|sanity\|FAILED` | The PR commits applied, but the result is wrong; the line names the problem (conflict markers, a listed patch without its file, code that refers to what the PR removed, or an expected addition that is missing). Our fixes and patches were not tried yet. Teach `tools/port.sh` or a resolver to handle it |
 | `API\|MISSING\|…` | Chromium changed or moved a name that our Electron code compiles against: adapt the Electron side of the series, then update `tools/chromium-check.sh` |
 | A patch is no longer needed (upstream fixed it) | Remove it from `series/chromium/order.txt` and say why in the commit message, as was done for `tolerate_a_stale_content_id…` |
-| Chromium removed or reshaped Surface Embed / GuestContents | Not a refresh – stop and tell the owner (stock-Electron fallback) |
+| Chromium removed or reshaped Surface Embed / GuestContents | Not a refresh – stop and tell the owner. There is no ready fallback: since 2026-12-24 Erfana's `develop` branch runs only on this engine, and on stock Electron its browser tab has no `<webview>` host |
 
 A new Chromium patch: add the file to `series/chromium/`, a line to `order.txt` (`<file>|<commit subject>`), its touched files to `tools/chromium-patch-files.txt`. Re-run `port-check.sh` until it passes, then commit (`fix:` / `chore:`) and open a pull request. The build uses the commit that is merged into `main`.
 
@@ -52,7 +52,12 @@ On each machine, with the new ref and a revision number (`1` for a new Electron 
 build/build-macos.sh --ref v46.0.3 --rev 1 --no-upload      # build/build-linux.sh, build\build-windows.ps1 -Ref v46.0.3 -Rev 1 -NoUpload
 ```
 
-Then follow [BUILD.md](BUILD.md) § Test gates (with the checks on the finished build, then `--only publish`) and [RELEASE.md](RELEASE.md) to verify and promote the pre-release `v46.0.3-erfana.1`. When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag.
+When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the stable tag. Then, for each new build, also when only `REV` is new:
+
+1. **Test and publish** the pre-release `v46.0.3-erfana.1`: [BUILD.md § 5](BUILD.md#5-test-gates), with the checks on the finished build, then `--only publish`.
+2. **Verify** the files and their signatures: [RELEASE.md § 3](RELEASE.md#3-verify-a-platform-result). Erfana's install script checks the sha256, but not the signature.
+3. **Move Erfana** with a change in `qodeca/erfana`: the `electron` version in `package.json` and `package-lock.json`, and one pin for each of `darwin-arm64`, `win32-x64` and `linux-x64` in `electron-engine.lock.json` (`node scripts/engine-lock.mjs pin <platform> <tag>`). Then compare each `sha256` in the lock with the checksum file that you verified in step 2, and run `npm ci`, which also brings the new types. After a new Electron version, record `device-parity.golden.json` again (`e2e/fixtures/browser/README.md` there). Its guide is [dependencies.md](https://github.com/qodeca/erfana/blob/develop/docs/build/dependencies.md#erfanas-own-electron-build-engine-lock). If the build changes one of the [behaviours that Erfana works around](../docs/erfana-workarounds.md), open an issue there.
+4. **Promote** after Erfana's checks: [RELEASE.md § 5](RELEASE.md#5-promote).
 
 ## 4. Moving to a new major line
 

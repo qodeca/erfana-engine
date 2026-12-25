@@ -1,12 +1,12 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Open: a check of the macOS files on another machine, a private place for the second copies of the crash files, Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since the same day (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). Open: a check of the macOS files on another machine, a private place for the second copies of the crash files, the rest of Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
-erfana-engine is our own build of Electron. It lets a web page sit inside Erfana's own window, so Erfana's menus, find bar and Select outline can appear over the page. With standard Electron, Erfana needs workarounds for that.
+erfana-engine is our own build of Electron. It lets a web page sit inside Erfana's own window, so Erfana's menus, find bar and Select outline can appear over the page. With standard Electron, Erfana needed workarounds for that.
 
-The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana can integrate it now**, on the pre-release `v46.0.0-beta.7-erfana.1`. Check the signature of the files first ([RELEASE.md](../../build/RELEASE.md) § 3). **The 6 items below are needed before we ship it to users.**
+The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana uses it now**, on the pre-release `v46.0.0-beta.7-erfana.1`: its `electron-engine.lock.json` pins the files of all 3 systems by sha256. Erfana's install script does not check the minisign signature, so check it by hand for each new build ([RELEASE.md](../../build/RELEASE.md) § 3). **The 6 items below are needed before we ship it to users.**
 
 **Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
 
@@ -44,7 +44,10 @@ Shared work:
 - [ ] Move the second copy of the crash files of each system to a private place on another disk (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk.
 - [x] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
-- [ ] After Erfana's checks and the owner's yes, make it the normal release (6).
+- [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
+- [ ] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Nothing of Erfana's move was run on Windows, except the checks in its CI (type check, unit tests and similar).
+- [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the steps are in [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). The owner also decides if the check of the Linux files in § 3 can stand in for Erfana's supply-chain check, which does not cover Linux.
+- [ ] After Erfana's checks and the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
 
 macOS only:
 - [x] Build, check and sign the macOS version (6).
@@ -87,14 +90,14 @@ Linux only:
 - **Confirmed on the Mac (2026-12-23):** 11 of 13 tests crash before the fix, 10 because of this bug. An ordinary element has no paint position of its own.
 - **Fix, as Linux proposed (done):** Chromium keeps the paint position of every outlined element, as it already does for the tap highlight. All 13 tests and 3 new ones pass on macOS, together with the test repair from Linux (item 4).
 - **Shown in a test app, not in Erfana:** `surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/` has pictures from before and after.
-- **Done when:** all 13 tests and the new scroll test (item 4) pass, and the outline follows an element in a scrolling area in Erfana.
+- **Done when:** all 13 tests and the new scroll test (item 4) pass, and the outline follows an element in a scrolling area in Erfana (027-AC-002, still open).
 
 ### 2. Full screen only after a click
-- **Problem:** Electron 46 blocks a site's full-screen button unless Erfana also lets pages go full screen with no click. Erfana allows that today, and the owner accepted it for now.
+- **Problem:** stock Electron 46 blocks a site's full-screen button unless the app also lets pages go full screen with no click. Erfana allowed that until 2026-12-24. With this build it refuses `automatic-fullscreen` again (qodeca/erfana#675).
 - **Cause (measured on macOS):** not the permission. Chromium 160 refuses full screen when the page's view has no keyboard focus, also right after a click. With focus, the button works on stock Electron 46 too. The clicks in this test were synthetic; a real mouse click may give the view the focus.
 - **Where:** engine issue #1. The patch is `series/electron/erfana-fix-11-fullscreen-after-click.diff`; the probe and its results are in `research/fullscreen-activation/`.
 - **Owner's decision (2026-12-23):** keep the patch, although it turns a Chromium safety check off for every page. README.md and the release notes name the risk.
-- **Limit (fix 14, tested on all 3 systems):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check allows it for a browser tab today, so fix 14 does nothing in Erfana until that changes. Spec 027 of qodeca/erfana asks for this (027-FR-021).
+- **Limit (fix 14, tested on all 3 systems):** a page is refused when its window is not the active one, also just after a click, while the app's permission check refuses `automatic-fullscreen`. Erfana's check refuses it since 2026-12-24, so fix 14 now applies in Erfana too, as 027-FR-021 of its spec 027 asks.
 - **Checked together with this patch (done):** on Linux, the Escape key at random did not leave full screen (engine issue #26). Cause: the outer page also asks for full screen (fix 6), and that request could arrive after Escape. Fixes 10, 11 and 12 did not repair it (3 of 30 runs failed). Fix 13 refuses the late request: 30 of 30 runs pass on Linux (2026-12-23). On a macOS Testing build both new tests pass in 5 of 5 runs and the Escape test in 30 of 30. The two tests of fix 13 are in the test step of the Windows build of `v46.0.0-beta.7-erfana.1`, and they passed there.
 - **Done when:** the button works after a click, a page that asks without a click is refused, and a new engine test checks both.
 
