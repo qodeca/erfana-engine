@@ -1,0 +1,39 @@
+# Dialogs of a page that is gone – test
+
+**Question:** when a page has an open `alert()` or `confirm()` box and the page goes away, does the box leave the screen? [Engine issue #16](https://github.com/qodeca/erfana-engine/issues/16), closed by fix 15.
+
+The two specs of fix 15 replace the box with a stand-in. This test opens real boxes and counts them on the screen: 16 cases, each with `confirm()` and with `alert()`, so 32.
+
+**Run it on Linux** (X11 on a virtual screen, about 80 s), from the root of the clone:
+
+```bash
+research/dialog-check/run-dialogs.sh <electron program> <name>
+python3 research/dialog-check/table.py .local/dialog-check <name> [<other name> ...]
+```
+
+The first command writes `<name>.json` and `<name>.log` into `.local/dialog-check/`. The second one prints a table and marks each case that is not the same in all runs.
+
+**Run it on macOS:** [README-macos.md](README-macos.md), with the result there.
+
+**The control cases** show that the counter works. In `nothing` the page stays, and in `app-box other-page-destroyed` the box belongs to the app and another page is destroyed. These boxes must stay on every engine. When one of them is gone, or a box never opened, the run prints `NOT VALID` and ends with exit code 1: do not use its numbers.
+
+**Result on Linux x64** (2026-12-25, 1 run each; all controls stayed):
+
+| Case, the same for `confirm` and `alert` | Official 46.0.0-beta.7 | `v46.0.0-beta.7-erfana.1` (no fix 15) | Expected with fix 15 |
+|---|---|---|---|
+| `webview`: `remove`, `host-reload`, `host-close`, `host-destroy` | Closes | **Stays** | Closes |
+| `webview`: `guest-destroy` | Stays | Stays | Closes |
+| `plain`: `close`, `destroy`; `view`: `wc-close` | Stays | Stays | Closes (accepted by the owner, 2026-12-25) |
+| `plain` and `webview`: `navigate` | Closes | Closes | Closes |
+| `plain`: `reload`; `view`: `remove-view` | Stays | Stays | Stays |
+| The controls | Stays | Stays | Stays |
+
+So the two engines differ in 8 cases: the four in the first row, for `confirm` and `alert`. The last column comes from the code of fix 15. On macOS, a build with fix 15 gives this last column in all 32 cases ([README-macos.md](README-macos.md)); on Linux this test has not run on such a build yet. An older, smaller app did, on a release build with the fix: the boxes closed after `remove`, `guest-destroy` and `host-reload` (`series/PORT-REPORT.md`, fix 15).
+
+**Files:** `main.js` holds the cases and the steps for all systems. `count-<platform>.js` counts the boxes on one system; its name uses Node's platform name (`linux`, `darwin`, `win32`). Linux uses `boxes.py`, which asks the X server for visible windows with the title `BOX-…`; macOS uses `boxes-macos.swift`. For another system, add a `count-<platform>.js` that exports a function: it returns the number of visible boxes, or a promise of it. For Windows the counter itself exists, `boxes-windows.ps1`, but `count-win32.js`, which must call it, does not exist yet. Then start the app itself:
+
+```bash
+<electron program> research/dialog-check --out=<file> --user-data-dir=<new folder>
+```
+
+**Limit:** the test never clicks a box. It does not show what `confirm()` returns to the page.

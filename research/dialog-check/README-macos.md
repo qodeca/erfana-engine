@@ -1,23 +1,26 @@
-# Counting dialog boxes on macOS
+# The dialog test on macOS
 
-`boxes-macos.swift` counts the visible dialog boxes of one app (engine issue #16). The shared test app with all cases comes from issue #62; this is only the counter for macOS.
+How to run the [shared test](README.md) on macOS, and its result. The screen must be unlocked; one run takes about 85 s. The Xcode command line tools must be installed, because `count-darwin.js` compiles `boxes-macos.swift` at the start of each run.
 
 ```bash
-swift research/dialog-check/boxes-macos.swift <pid> <window number of each own window>
+N=<name>; mkdir -p .local/dialog-check
+<path>/Electron.app/Contents/MacOS/Electron research/dialog-check --out="$PWD/.local/dialog-check/$N.json" \
+  --user-data-dir="$PWD/.local/dialog-check/profile-$N" -ApplePersistenceIgnoreState YES
+python3 research/dialog-check/table.py .local/dialog-check "$N" [<other name> ...]
 ```
 
-In Electron, the window number is the middle part of `win.getMediaSourceId()` (`window:<number>:0`). The script prints the number of boxes, and one line for each box on stderr. Compile it with `swiftc` when a test calls it often: a start with `swift` takes about a second.
+**How the boxes are counted.** On macOS a box can be a sheet with no title, so the titles `BOX-…` do not help. `boxes-macos.swift` counts every visible window of the app without the app's own windows, whose numbers Electron gives with `win.getMediaSourceId()`. It reads no titles and no pixels, so it needs no permission.
 
-**Measured on 2026-12-25** on macOS arm64 with a small test app: a page in a `<webview>` opens a box, and the box is counted before it opens, while it is open, and 1.5 s after the step. `alert()` and `confirm()` gave the same numbers, 1 run each.
+**Result on macOS arm64** (2026-12-25, 1 run each, 32 cases, 0 not valid; all controls stayed):
 
-| Step | `v46.0.0-beta.7-erfana.1` (no fix 15) | Testing build of `v46.0.0-beta.8` with fix 15 |
+| Case, the same for `confirm` and `alert` | `v46.0.0-beta.7-erfana.1` (no fix 15) | Local release build of `v46.0.0-beta.8` with fix 15 |
 |---|---|---|
-| Nothing happens (control: the box must stay) | 0, 1, **1** | 0, 1, **1** |
-| `<webview>` removed | 0, 1, **1** (stays) | 0, 1, **0** (closes) |
-| Host page reloaded | 0, 1, **1** (stays) | 0, 1, **0** (closes) |
-| `guest.destroy()` | 0, 1, **1** (stays) | 0, 1, **0** (closes) |
-| Host window destroyed | 0, 1, **0** | 0, 1, **0** |
+| `webview`: `remove`, `host-reload`, `guest-destroy`; `view`: `wc-close` | **Stays** | Closes |
+| `webview`: `host-close`, `host-destroy`; `plain`: `close`, `destroy` | Closes | Closes |
+| `plain` and `webview`: `navigate` | Closes | Closes |
+| `plain`: `reload`; `view`: `remove-view` | Stays | Stays |
+| The controls | Stays | Stays |
 
-On macOS the box closed with its destroyed window also without fix 15.
+With fix 15, every case is as [README.md](README.md) expects. Unlike on Linux, a box closes with its window on macOS also without the fix.
 
-**Not measured here:** a normal close of the host window, an app's own box, and official Electron.
+**Not measured:** official Electron on macOS.

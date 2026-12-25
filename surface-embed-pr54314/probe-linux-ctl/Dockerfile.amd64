@@ -1,5 +1,5 @@
 # x64 probe image (runs under qemu emulation on Apple Silicon). Library list from Erfana's e2e/docker/Dockerfile.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates xvfb xauth x11-utils x11-apps openbox xdotool dbus dbus-x11 imagemagick procps \

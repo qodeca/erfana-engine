@@ -138,6 +138,33 @@ passes "Bluetooth question: answered" ask_bluetooth_question "$W/app-ok" 5
 check "Bluetooth question: build-macos.sh asks it" "$(grep -c '^platform_pretest() { ask_bluetooth_question ' "$HERE/../build-macos.sh")" 1
 check "Bluetooth question: asked before G1" "$(declare -f step_test | grep -oE '^ *platform_pretest;|--runners=main' | tr -d ' ' | tr '\n' ' ')" "platform_pretest; --runners=main "
 
+# Linux: the script must look at the lock itself. systemd-inhibit is a stub program that answers as STUB says:
+#   granted – holds the lock and lists it;  refused – says no after 2 s, as a password question that nobody answers;
+#   silent  – never answers;  other – never answers, and lists a lock of another run
+mkdir -p "$W/bin"
+cat > "$W/bin/systemd-inhibit" <<'STUBEND'
+#!/bin/bash
+if [ "$1" = --list ]; then
+  [ "$STUB" = granted ] && echo "erfana-engine 1000 user $(cat "$STUB_PID") systemd-inhibit sleep:idle erfana-engine build block"
+  [ "$STUB" = other ] && echo "erfana-engine 1000 user 1 systemd-inhibit sleep:idle erfana-engine build block"
+  exit 0
+fi
+case "$STUB" in
+  granted) echo $$ > "$STUB_PID"; sleep 3;;
+  refused) sleep 2; echo "Failed to inhibit: Connection timed out" >&2; exit 1;;
+  *) sleep 5;;
+esac
+STUBEND
+printf '#!/bin/bash\nshift; exec "$@"\n' > "$W/bin/timeout"   # macOS has no timeout
+chmod +x "$W/bin/systemd-inhibit" "$W/bin/timeout"
+awake() { # awake <stub answer>: the log lines of keep_awake on Linux
+  STUB="$1" STUB_PID="$W/stub.pid" PATH="$W/bin:$PATH" bash -c "$(declare -f log die keep_awake sleep_lock_held); LOGDIR='$LOGDIR'; KEEP_AWAKE_OS=Linux; KEEP_AWAKE_WAIT=4; keep_awake" 2>&1 | grep -o 'keep-awake: systemd-inhibit holds\|WARNING: no sleep lock'
+}
+check "6 keep-awake (Linux): lock held" "$(awake granted)" "keep-awake: systemd-inhibit holds"
+check "6 keep-awake (Linux): refused after 2 s" "$(awake refused)" "WARNING: no sleep lock"
+check "6 keep-awake (Linux): no answer" "$(awake silent)" "WARNING: no sleep lock"
+check "6 keep-awake (Linux): only another run holds a lock" "$(awake other)" "WARNING: no sleep lock"
+
 # 7. remote cache: config not switched; token invalid (e stub fails)
 echo '{"remoteBuild":"none"}' > "$BT/configs/evm.erfana-release.json"
 refuses "7 remote cache: config still none" "remoteBuild is 'none' but this run wants 'siso'" bash -c "$(declare -f log die guard_remote_cache); LOGDIR='$LOGDIR'; BT='$BT'; REMOTE_CACHE=1; guard_remote_cache"
@@ -461,6 +488,62 @@ check "build step: the old app, its framework and the stamp of the links are gon
 check "build step: deletes the old app before the build" "$(declare -f step_build | grep -oE 'delete_old_app|src/e" build' | tr '\n' ' ')" 'delete_old_app src/e" build '
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
+# G3 on Linux: the reader of the probe results (g3-linux.sh --judge) must fail on an ERROR, a missing check, a program that
+# did not finish, too few cycles, a missing result file and a mix of engines. Fixtures only: no container, no engine.
+g3_case() { # g3_case <name> <JavaScript that changes the results r, by group>: PASS or FAIL, and the exit code
+  mkdir -p "$W/g3-$1/raw"
+  node -e '
+    const fs = require("node:fs"), groups = { a: "1,2,3,6,5,9,10,13", b: "1,2,4,5b", k3: "8,8b", t5c: "5c", os: "3os,8os,8f", axs: "11,S", rl: "7b", dbg: "7" }, r = {};
+    for (const [tag, list] of Object.entries(groups)) {
+      r[tag] = { versions: { electron: "1.2.3", chrome: "9.9" }, finished: "now", initialWebview: { attached: true }, checks: {} };
+      for (const id of list.split(",")) { r[tag].checks[id] = id === "7" ? { done: 56, allGuestsDestroyed: true } : {}; r[tag].checks[id + "-ms"] = 1; }
+    }
+    new Function("r", process.argv[2])(r);
+    for (const tag in r) { const d = `${process.argv[1]}/raw/${tag}`; fs.mkdirSync(d); fs.writeFileSync(`${d}/results-${tag}.json`, JSON.stringify(r[tag])); }' "$W/g3-$1" "$2"
+  bash "$HERE/../g3-linux.sh" --judge "$W/g3-$1" > "$W/g3-$1.out"; echo "$? $(grep -o '^G3 [A-Z]*: [0-9]* problems' "$W/g3-$1.out")"
+}
+check "G3 Linux: all checks finished" "$(g3_case good '')" "0 G3 PASS: 0 problems"
+check "G3 Linux: a check reports ERROR" "$(g3_case error 'r.a.checks["9"] = { ERROR: "x" }')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: a check did not run" "$(g3_case missing 'delete r.os.checks["8f"]')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: the program stopped early" "$(g3_case early 'delete r.k3.finished')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: 7 with too few cycles" "$(g3_case cycles 'r.dbg.checks["7"].done = 50')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: 7 left a guest alive" "$(g3_case alive 'r.dbg.checks["7"].allGuestsDestroyed = false')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: no result file" "$(g3_case nofile 'delete r.rl')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: results of two engines" "$(g3_case mixed 'r.b.versions.electron = "1.2.4"')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: no new line in the summary from the results" "$(g3_case newline 'for (const t in r) r[t].versions.electron = "1\nG3 PASS: 0 problems"' >/dev/null; grep -c '^G3 ' "$W/g3-newline.out")" 1
+# A link from the container could make the script write to another file of the build machine, so it must stop.
+# (Git Bash on Windows makes a copy, not a link, unless the user may create links; then there is nothing to test.)
+g3_case link '' >/dev/null; echo keep > "$W/victim"; ln -s "$W/victim" "$W/g3-link/raw/a/x" 2>/dev/null
+if [ -L "$W/g3-link/raw/a/x" ]; then
+  check "G3 Linux: a link in the results" "$(bash "$HERE/../g3-linux.sh" --judge "$W/g3-link" 2>&1 | grep -c 'not a plain file')" 1
+  if [ "$(id -u)" != 0 ]; then   # root reads every folder
+    chmod 0311 "$W/g3-link/raw/a"
+    check "G3 Linux: a link in a folder that cannot be listed" "$(bash "$HERE/../g3-linux.sh" --judge "$W/g3-link" 2>&1 | grep -c 'not a plain file')" 1
+    chmod 0755 "$W/g3-link/raw/a"
+  fi
+else echo "skip G3 Linux: a link in the results (this system made no link)"; fi
+g3_case sumlink '' >/dev/null; rm "$W/g3-sumlink/g3-summary.txt"; ln -s "$W/victim" "$W/g3-sumlink/g3-summary.txt"; bash "$HERE/../g3-linux.sh" --judge "$W/g3-sumlink" >/dev/null
+check "G3 Linux: the summary never follows a link" "$(cat "$W/victim")" keep
+
+# The checks on the finished Linux build: what counts as a pass, and --same only after a run where all checks passed.
+clicks() { ( source "$HERE/../finished-checks-linux.sh"; clicks_ok "$1" && echo pass || echo fail ); }
+check "finished checks: 0 of 18 different" "$(clicks '46.0.0-beta.7 against 44.9.3: 0 different of 18')" pass
+check "finished checks: 10 of 18 different" "$(clicks '46.0.0-beta.7 against 44.9.3: 10 different of 18')" fail
+check "finished checks: no result" "$(clicks '')" fail
+same() { ERFANA_BUILD_ROOT="$W/fc" bash "$HERE/../finished-checks-linux.sh" --same "$W/fc-run" 2>&1 | tail -1; }
+sha() { if command -v sha256sum >/dev/null; then sha256sum -- "$@"; else shasum -a 256 -- "$@"; fi; }
+mkdir -p "$W/fc/release/v1-erfana.0" "$W/fc-run"; echo zip > "$W/fc/release/v1-erfana.0/a.zip"; echo v1-erfana.0 > "$W/fc-run/tag"
+(cd "$W/fc/release/v1-erfana.0" && sha *) > "$W/fc-run/files.sha256"
+check "finished checks: --same after an interrupted run" "$(same)" "NOT ready: the checks in $W/fc-run did not all pass"
+echo "== end, now: 1 failed" > "$W/fc-run/checks.txt"
+check "finished checks: --same after a failed run" "$(same)" "NOT ready: the checks in $W/fc-run did not all pass"
+echo "== end, now: 0 failed" > "$W/fc-run/checks.txt"
+if command -v sha256sum >/dev/null; then
+  check "finished checks: --same, nothing changed" "$(same)" same
+  echo other > "$W/fc/release/v1-erfana.0/a.zip"
+  check "finished checks: --same, a file changed" "$(same)" "NOT the same: do all checks again"
+else echo "skip finished checks: --same compares files (the script is for Linux and needs sha256sum)"; fi
+
 # A commit made on Windows can take the executable bit from the scripts, and macOS and Linux then refuse them (d48c64c).
 # The Git index holds the bit on every system; the disk does not on Windows.
 lost_exec_bits() { # prints each script in the index without mode 100755, on one line; a list with no script at all is an error

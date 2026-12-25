@@ -171,7 +171,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
 | G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fixes 11 and 14) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | The run stops at the test step (a later `--only publish` does not look at this result). For a build that will be published, `--skip-tests` also needs the owner's yes. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained and the owner has accepted each one by name for this build, re-run `--from test --no-upload` with `ALLOW_TEST_FAILURES=1`, read its result ("Read the rerun" below), then do the checks on the finished build, then `--only publish`; the report must list them |
-| G3 | Surface Embed probe | macOS: manual, `APP=<path>/Electron.app surface-embed-pr54314/fixes/retest/run.sh` on an unlocked desktop. It writes to `.local/g3/` and ends with PASS or FAIL, by the same rule as on Windows; the step with a heavy real site runs only with `--with-network`, but check 13 always loads `https://example.com/`. Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: manual, no ready script for a release build (the script records `MANUAL`); the Linux probe is `surface-embed-pr54314/probe-app-linux/` with `probe-linux-ctl/` | Report it; recorded, not a stop yet |
+| G3 | Surface Embed probe | macOS: manual, `APP=<path>/Electron.app surface-embed-pr54314/fixes/retest/run.sh` on an unlocked desktop. It writes to `.local/g3/` and ends with PASS or FAIL, by the same rule as on Windows; the step with a heavy real site runs only with `--with-network`, but check 13 always loads `https://example.com/`. Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: by hand, `build/g3-linux.sh` (below); the build script records `MANUAL` | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | In `qodeca/erfana`, after the pre-release exists: its CI (e2e on Linux) and runs by hand (macOS, Windows; the owner decides if the promotion waits for them) | Not part of this runbook; the list is in [RELEASE.md § 5](RELEASE.md#5-promote) |
 
 **G3 on Windows.** `build-windows.ps1`'s test step runs `build\g3-windows.ps1` (skip it with `-SkipG3`; `-SkipTests` skips it too). It runs the macOS steps of `fixes/retest/run.sh` plus checks 11 (accessibility tree) and S (native `<select>` popup), each in a fresh probe process, and writes `g3-summary.txt` and `g3-summary.json` (one line per check: ok, ERROR or SKIPPED). The test step copies the text summary into `tests.txt`. PASS means every step finished and no check reported ERROR or SKIPPED; it does not compare values – read the result files for that, as on macOS. Real keys, the foreground window, screen grabs and the UI Automation tree come from one helper process, `probe-app-fixed\win\probe-input.ps1`, which sends keys only while the probe owns the foreground. **It needs a visible, unlocked desktop:** a disconnected Remote Desktop session occludes every window, Chromium then draws no frames, and the own engine's `<webview>` never attaches (stock Electron attaches anyway; it attaches within ~30 ms once the window is shown – probe check H). The script refuses such a session with `NOT RUN`. A build over Remote Desktop that is left disconnected therefore records `NOT RUN`; run G3 by itself from a connected session, or on a VM's console desktop.
@@ -183,6 +183,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build\g3-windows.ps1 -Electr
 ```
 
 This run writes its summary and result files into that folder and does not change `tests.txt`.
+
+**G3 on Linux.** `build/g3-linux.sh` runs the probe `surface-embed-pr54314/probe-app-linux/` on a finished build, in an Ubuntu 24.04 container with its own X11 screen. It needs Docker and the internet: the first run builds the image, and check 13 opens `https://example.com`. Give it the folder of the unpacked Electron zip, for example the `app` folder that `build/finished-checks-linux.sh` made:
+
+```bash
+build/g3-linux.sh .local/finished/<tag>-<time>/app
+```
+
+It takes about 4 minutes and runs checks 1, 2, 3, 3os, 4, 5, 5b, 5c, 6, 7 (56 cycles), 7b, 8, 8b, 8f, 8os, 9, 10, 11, 13 and S. PASS means that every check finished, none reported ERROR, and check 7 destroyed every guest; it compares no other values, so read the result files in `.local/g3/<time>/raw/` for that. The summary is `.local/g3/<time>/g3-summary.txt`. Only the group with check 13 gets a network, and the engine folder is mounted read-only. The base image is pinned by its digest; the Ubuntu packages in it are not pinned, so two machines can have different versions. **Docker is a trust decision:** a user who can start containers without `sudo` can read every file of the machine, the signing key included. Use only the image that this script builds. Checks 7c (a heavy internet site) and 12 (input method) are not part of it. **Check 11 proves nothing today:** the accessibility tool sees no elements at all in the container, not even those of the app's own page; the script says so. Checked on 2026-12-25 with `v46.0.0-beta.7-erfana.1`: PASS.
 
 **How G1 runs, and why.** Run no other engine test at the same time: on Linux, a spec run disturbed `race20.sh` (`surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/`). The spec run gets `CI=1` on all three platforms, so Electron's own CI skip rules apply (for example specs guarded by `hasCapturableScreen()`); without it a spec can run on a host it was never meant for and fail for reasons unrelated to our build. On Linux the run is wrapped in `env -u WAYLAND_DISPLAY -u DISPLAY XDG_SESSION_TYPE=x11 ELECTRON_OZONE_PLATFORM_HINT=x11 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`: this keeps Electron off the live desktop (a run from a GNOME Wayland session drew on the real desktop instead of Xvfb; unsetting `WAYLAND_DISPLAY` alone is not enough, because with `XDG_SESSION_TYPE=wayland` Chromium still finds the default `wayland-0` socket – check that `test.log` has no `--ozone-platform=wayland` line), and the screen matches Electron CI (`pipeline-segment-electron-test.yml`) – Fedora's `xvfb-run` otherwise starts a 640x480x24 screen. The G1 summary parser has a self-test: `bash build/tests/run.sh` (it also checks the PowerShell copy when `pwsh` is installed).
 
@@ -305,7 +313,13 @@ mkdir -p "$CHECK/app" && shasum -a 256 "$ROOT/release/$TAG"/* > "$CHECK/files.sh
   date -u; "$APP" research/crash-check --dumps="$CHECK/dumps" "${QUIET[@]}"; } 2>&1 | tee "$CHECK/checks.txt"
 ```
 
-On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Linux, the `research/crash-check` line prints `Segmentation fault` (exit code 139): that is the expected crash. Where `shasum` is not installed (Fedora), use `sha256sum` in place of `shasum -a 256`, here and in the `same` check below. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
+On Linux, one script does all of this, the crash included, and prints PASS or FAIL for each check (about 2 minutes; checked on 2026-12-25 with `v46.0.0-beta.7-erfana.1`):
+
+```bash
+build/finished-checks-linux.sh "$TAG"
+```
+
+It writes `.local/finished/<tag>-<time>/checks.txt`, and ends with exit code 0 only when every check passed. Then its last line gives the command for the `same` check directly before the publish step (`--same <folder>`). To do the steps by hand on Linux instead: use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Linux, the `research/crash-check` line prints `Segmentation fault` (exit code 139): that is the expected crash. Where `shasum` is not installed (Fedora), use `sha256sum` in place of `shasum -a 256`, here and in the `same` check below. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
 
 ```powershell
 $Ref = 'v46.0.0-beta.8'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
@@ -327,7 +341,7 @@ Stop-Transcript
 | Key press and second window (027-AC-005, 026) | `rules: exit 0`, and `rules.json` holds 6 cases |
 | Crash (027-AC-015) | `dumps` holds one `.dmp` file. Read it as § 8 says (Windows: this needs "Debugging Tools for Windows"): line `0` names `electron::ElectronBindings::Crash`. Read it once more without the crash files (macOS, Linux: the reader with the report only; Windows: `-y` on an empty folder): this name is not there. Add both lines `0`, with the time, to `checks.txt` |
 
-Directly before the publish step, prove that the release folder still holds exactly the checked files. It must print `same`. On macOS and Linux:
+Directly before the publish step, prove that the release folder still holds exactly the checked files. It must print `same`. On macOS, and on Linux after the steps by hand (after the Linux script, use its `--same` command):
 
 ```bash
 shasum -a 256 "$ROOT/release/$TAG"/* | diff - "$CHECK/files.sha256" && echo same
@@ -410,12 +424,34 @@ The file list is the one of `Step-Test` in `build/build-windows.ps1`; when that 
 
 **Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on Windows (v46.0.0-beta.7-erfana.1); its cause is not known, but the owner closed [issue #40](https://github.com/qodeca/erfana-engine/issues/40) on 2026-12-25, after it passed 12 of 12 times alone and in 10 of 10 full rounds. `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
 
-**Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22:
+**Known failures outside G1** – first seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22. The causes were examined there on 2026-12-25. No run of these tests on macOS or Windows is recorded:
 
 | Test | Result |
 |---|---|
 | `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s. They pass on official Electron 46.0.0-beta.7. Cause (2026-12-25, [issue #18](https://github.com/qodeca/erfana-engine/issues/18)): on this engine a `<webview>` attaches only when its page is visible, and these tests put it in a `WebContentsView` with no size in a hidden window. It attached within 14 ms after the view was shown with a size. With visible views, the same four moves worked in 3 of 3 rounds on `v46.0.0-beta.7-erfana.1`. Fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) does not change these tests |
 | `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Passes in some runs and fails in others, on official Electron 46.0.0-beta.7 as on our build, so our series does not cause it ([issue #19](https://github.com/qodeca/erfana-engine/issues/19)). On 2026-12-25 the fast runs (about 520 ms) failed: official 3 of 3, ours 1 of 1. Later runs were slower (about 720 ms) and passed: official 9 of 9, ours 6 of 6. Inferred, not proven, also that the speed decides: the 50 garbage collections of the test can end before the network code lets the stream go. Fix 9 does not change this test |
+
+### Building one TypeScript change in a second output folder
+
+**Do this only in a build root whose release build is already published:** a mistake writes into `out/Release`. Use it for a quick test of one change in `<root>/electron/src/electron/lib/`, without a full build. It is for the test only: the lasting place of the change is a diff in `series/electron/`, so undo the edit in the checkout after the test ([UPDATE.md](UPDATE.md) § 2).
+
+A copy was built with these steps on Linux x64 on 2026-12-25; the block as written here was not run as a whole. `--reflink=always` makes the copy at once and with almost no extra disk space; it needs a file system that supports it, such as Btrfs.
+
+```bash
+ROOT=$PWD/.local/build                                  # from the root of the clone
+COPY=MyTest                                             # the name of the new folder
+cd "$ROOT/electron/src"
+export PATH="$ROOT/build-tools/third_party/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0
+if [ -e "out/$COPY" ]; then echo "out/$COPY exists already: take a new name"; else
+  cp -a --reflink=always out/Release "out/$COPY" &&
+  touch "$ROOT/before-copy-build" &&
+  buildtools/linux64/gn gen "out/$COPY" &&              # never leave this out, see below
+  third_party/ninja/ninja -C "out/$COPY" -j 14 electron
+  find out/Release -newer "$ROOT/before-copy-build" -type f    # must print nothing
+fi
+```
+
+Without `gn gen`, the copied build files still hold the full path of `out/Release` (`build/bundle/bundle.gni` in the Electron source, `--output-path`). The build then writes the new bundle into `out/Release`, and the copy keeps the old code. So also check that your change is in `out/<copy>/gen/internal/electron/js2c/`. To run a spec on the copy, use the test command of "Showing that a new spec can fail" with the name of the copy in `ELECTRON_OUT_DIR`.
 
 ## 6. Run it
 
@@ -457,7 +493,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 3 | No `--clobber` on a promoted release | publish, before and after the create | The release is no longer a pre-release |
 | 4 | Licence notices | package, publish | Any zip of the release (`electron-`, `chromedriver-`, `mksnapshot-`) has no `LICENSES.chromium.html`, or it lists fewer than 100 products (a full build lists about 500), or the release folder has no zip. The file is Chromium's real credits, made by the build (`tools/licenses/licenses.py` through Electron's GN targets); the package step records the Electron zip's count as `licence_products` in BUILD-INFO (494 on the macOS beta.6 build) |
 | 5 | `--clean-out` / `--drop` | start of the run | See the table above |
-| 6 | Keep-awake | start of the run | macOS: `caffeinate` is missing or exits at once. Windows: `SetThreadExecutionState([uint32]2147483651)` (continuous, system, display) returns 0 – the flags are a `[uint32]`, because the pwsh hex literal `0x80000003` is a negative `Int32`. Linux: `systemd-inhibit` holds sleep and idle when it is installed; when it is missing or exits at once, the run only warns |
+| 6 | Keep-awake | start of the run | macOS: `caffeinate` is missing or exits at once. Windows: `SetThreadExecutionState([uint32]2147483651)` (continuous, system, display) returns 0 – the flags are a `[uint32]`, because the pwsh hex literal `0x80000003` is a negative `Int32`. Linux: never stops the run. The script asks `systemd-inhibit` for a lock on sleep and idle, and looks for that lock in the system's list for up to 30 s. The log then says `keep-awake: systemd-inhibit holds the sleep lock`, or `WARNING: no sleep lock` (§ 7) |
 | 7 | Remote cache | build | See `--remote-cache` above |
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
@@ -490,6 +526,7 @@ Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a m
 | Windows: preflight stops with "regenerate gen/ after moving a root" | Generated files still name the root the build was moved from | Delete the files it lists and resume (§ 3 Windows, long paths – moving an existing build, step 6) |
 | Windows: TypeScript step fails with `ValueError: path is on mount 'C:', start on mount 'B:'` (`ts_library.py` / `validate_tsconfig.py`) | The build ran from a `subst` drive (or a junction); Chromium's tools resolve real paths | Use the real folder as the root – move the build to a short real root, not an alias (§ 3 Windows, long paths) |
 | Link killed / out of memory | Too many parallel links | Re-run `--from build --no-upload`; if it repeats, set `ERFANA_BUILD_JOBS` (macOS and Linux) to a lower number, for example 14 on a 32 GB machine; on Windows, report it to the owner |
+| Linux: the log says `WARNING: no sleep lock`, often after `Failed to inhibit: Connection timed out` or `Access denied` | The system did not give the sleep lock, so the machine can sleep and stop the build. The cause on our Fedora 45 machine (2026-12-25): the desktop session is a remote one (`loginctl show-session <id> -p Remote` says `yes`). For such a session, the system wants an administrator password for `org.freedesktop.login1.inhibit-block-sleep`; nobody types it, and the request ends after 25 s. A session at the machine itself gets the lock without a password, by the system's default rules (not tried here) | The build itself can go on. Switch off automatic suspend until it ends. On GNOME, `gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type` must say `'nothing'` (this is for mains power); if not, change it in the system settings, under Power. Do not suspend the machine by hand |
 | `minisign signing failed` | Encrypted key without a password file | Set `ERFANA_MINISIGN_PASSWORD_FILE` |
 | macOS: link fails with `ld64.lld: error: … Too many open files in system` | The whole system's file table is full (`sysctl kern.num_files` near `kern.maxfiles`). Seen with a long-running Colima/Docker VM that held about 218,000 files of shared `node_modules` | Find the holder with `lsof -n \| awk '{print $1" "$2}' \| sort \| uniq -c \| sort -rn \| head`; restart that VM when idle (`colima restart`), then resume `--from build --no-upload` |
 | macOS: G7 fails with `got ''`, and `test.log` shows `dyld: Library not loaded: @rpath/Electron Framework.framework/Electron Framework` | An incremental relink of the framework (after a failed link, and also after a normal patch rebuild) leaves the bundle without its `Versions/Current` links, and ninja still sees the package step as done. The link step can also stop with `framework not found for -framework Electron Framework` (2026-12-25). The build step now deletes the stamp of that step itself | Should not happen any more. If it does: delete `out/Release/obj/electron/run_electron_framework_package.stamp` and resume `--from build --no-upload` |
