@@ -15,7 +15,13 @@ SMOKE RUN ON THE PLATFORM (run on the platform's build machine; its results were
   --version (xvfb-run -a): exit 0, v46.0.0-beta.7
   window with a <webview> on about:blank, 5 s (xvfb-run -a, --ozone-platform=x11): exit 0, window and webview loaded, no process ended early. With --no-sandbox: the same
 WARNINGS: a Fontconfig cache warning of the host; one line per process "atom_cache.cc:239 Add _GTK_WORKAREAS to kAtomsToCache". No crash output
-NOT RUN: chromedriver and mksnapshot; Ubuntu; Wayland
+LATER CHECKS (25 December 2026, on the platform's build machine, with the published files):
+  Wayland (GNOME desktop, --ozone-platform=wayland): exit 0, window and webview loaded, no process ended early
+  chromedriver: exit 0, 160.0.8195.45; it started the published Electron and opened a session
+  mksnapshot: exit 0, made a snapshot from a one-line script
+  G3 probe (surface-embed-pr54314/probe-app-linux, Ubuntu 24.04 container, X11): checks 1, 2, 3, 3os, 4, 5, 5b, 5c, 6, 7 (56 cycles), 7b, 8, 8b, 8f, 8os, 9, 10, 11, 13 and S finished, none with ERROR. The accessibility tool in check 11 saw no elements at all, not even of the app's own page, so that check says nothing about the system accessibility tree
+  dialog of a removed page (issue #16): FOUND on Linux too. The confirm() dialog stayed on screen after its <webview> was removed, in 2 of 2 runs with pictures; on official Electron 46.0.0-beta.7 it closed in 2 of 2
+NOT RUN: G3 check 7c (needs the network) and 12 (input method); a user's Ubuntu desktop
 ERROR: none
 QUESTIONS: none
 === END REPORT ===
