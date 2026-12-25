@@ -77,7 +77,8 @@ for s in $steps; do case $s in
   k4)   front p-k4 --checks=8b ;;
 esac; done
 verdict=PASS; [ "$failed" = 0 ] || verdict=FAIL
-SHOWN="${APP/#$REPO/<clone>}"; SHOWN="${SHOWN/#$HOME/<home>}"   # the summary goes into a public report
-{ echo "G3 Surface Embed probe (macOS): $verdict - $SHOWN"; printf '%s\n' "${lines[@]}"; } > "$OUT/g3-summary.txt"
+summary="$(echo "G3 Surface Embed probe (macOS): $verdict - $APP"; printf '%s\n' "${lines[@]}")"
+summary="${summary//"$REPO"/<clone>}"   # the summary goes into a public report, so it names no folder of this machine
+printf '%s\n' "${summary//"$HOME"/<home>}" > "$OUT/g3-summary.txt"
 echo "G3: $verdict - $OUT/g3-summary.txt"
 [ "$failed" = 0 ]
