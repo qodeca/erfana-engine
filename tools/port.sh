@@ -273,8 +273,9 @@ requesting frame is the focused one. The focus is in the guest, which since
 electron/electron#54314 is a WebContents of its own, so the check failed and
 stopped every build that has DCHECKs on. Release builds do not contain it.
 
-Skip the comparison only when the focused frame belongs to another
-WebContents.
+Skip the comparison only when a guest of the requesting page has the focus or
+is in full screen. In the second case the page mirrors that guest, so its own
+focus can be anywhere, for example in an iframe.
 
 Erfana fix 12 on top of electron/electron#54314." || die fix12 "commit failed"
   echo "STEP|erfana-fix-12-webview-fullscreen-focus-check|OK|applied"

@@ -340,7 +340,7 @@ The first two were added on 2026-12-21, after the updates above.
 | 9 | The fix is only tests: "ignores native updates after an externally owned webContents is destroyed" in `spec/api-web-contents-view.spec.ts`; "releases an attached guest and its embedder after their window is destroyed" and "disposes frame wrappers when an attached guest wrapper is destroyed" in `spec/cpp-heap.spec.ts` | 3 | 0 |
 | 10 | `surface-embed-pr54314/fixes/5-touch-emulation-scope/probe/race20.sh`, 20 runs on a Testing build. It is a script, not one of the 55 tests; its 20 runs are from before fix 14 was committed (`c763b68`), not from `f704baf`. Without the fix it stops in run 1 with `Check failed: !errors.` The cause is in the README of that folder, § 9.6 | 1 script | 0 |
 | 11 | `spec/erfana-fullscreen-activation.spec.ts`. The click test fails without the fix with "rejected: not granted" (release build, and Testing build without fixes 10 and 11); the test without a click is a guard. Since fix 14 the click test also needs the active window | 2 | 0 |
-| 12 | The group "requestFullscreen from webview" in `spec/webview.spec.ts`, on a Testing build: the fix corrects a `DCHECK`, which a release build does not have. 5 of 5 group runs pass. On macOS the group stops without the fix | 6 | 0 |
+| 12 | The group "requestFullscreen from webview" in `spec/webview.spec.ts`, on a Testing build: the fix corrects a `DCHECK`, which a release build does not have. 5 of 5 group runs passed on Linux; on macOS the group stops without the fix. Changed on 2026-12-25 with 2 new tests: see "Fix 12 made narrower" below | 6 | 0 |
 | 13 | `spec/webview.spec.ts`, group "when the mirror request is late". 30 of 30 runs passed with the specs of `f5c17a0`. One of the two specs changed with fix 14 (`c763b68`); that final version passed 5 of 5 runs on a release build and 5 of 5 on a Testing build | 2 | 0 |
 | 14 | `spec/erfana-fullscreen-activation.spec.ts`: "refuses full screen after a click when the user went to another window" and "stays out of full screen when the app allows it after the user went to another window" fail without the fix; the same steps in one window are two guards. The probe `research/fullscreen-activation --rules` also gives 6 of 6 expected results on Linux, 1 run each on a release and a Testing build | 4 | 0 |
 | 15 | `spec/webview.spec.ts`, group "with an open JavaScript dialog". Not part of the 55 tests: added on 2026-12-25, on the series of `v46.0.0-beta.7-erfana.1` plus this fix | 2 | 0 |
@@ -356,3 +356,18 @@ The first two were added on 2026-12-21, after the updates above.
 `v46.0.0-beta.7` and `origin/46-x-y` (`124b4cc442`) still pass, with all 18 commits.
 
 **All fixes together** (macOS arm64, Testing build, 2026-12-23): 16 of 16 outline tests pass and all 18 full screen cases match Electron 44.9.3. With fix 10, the stop at exit (`Check failed: !errors.`) no longer happens in the full screen runs.
+
+**Fix 12 made narrower (2026-12-25, [issue #27](https://github.com/qodeca/erfana-engine/issues/27)).** The debug check compares the frame that is in full screen with the frame that has the focus. Before, it was skipped when the focus was in any other `WebContents`. Now it is skipped only when a `<webview>` guest of the requesting page has the focus, or is in full screen itself: the page then only mirrors its guest, so its own focus can be anywhere. The code is inside `#if DCHECK_IS_ON()`, so a release build does not contain it. Fix 14 changes the lines next to it, so its diff was made again; its added and removed lines are the same.
+
+Measured on macOS arm64, Testing build of `v46.0.0-beta.8` with the whole series:
+
+| Case | Old check | New check |
+|---|---|---|
+| New test "goes fullscreen while the focus is in an iframe of the embedder" | Stops: `DCHECK failed: focus_is_in_guest \|\| native_lifecycle_->fullscreen_frame_ == focused_frame` | 5 of 5 runs pass |
+| New test "goes fullscreen again after the guest left fullscreen". Without fix 12 it stops (`v46.0.0-beta.7`, Testing build: `DCHECK failed: native_lifecycle_->fullscreen_frame_ == source->GetFocusedFrame()`) | Passes | 5 of 5 runs pass |
+| Whole group "requestFullscreen from webview" (9 tests on macOS) | – | 5 of 5 runs pass, no retry |
+| A page with no guest: the main frame is in full screen, and an iframe of another site with the focus asks for it (a local script) | – | Stops, as it should |
+
+**Port check on beta.8.** `tools/port-check.sh v46.0.0-beta.8` (`124b4cc442`, Chromium 160.0.8195.45, 2026-12-25): PASS, 18 commits, with fix 12 as above.
+
+**Fix 15** (closes the dialogs of a destroyed page) is in no published build yet. Its first release is `v46.0.0-beta.8-erfana.1`.
