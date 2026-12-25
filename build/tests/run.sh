@@ -455,4 +455,22 @@ check "port.sh fix 10: pointer gone, but no upstream call - applied" "$(fix10 'r
 check "port.sh fix 10: upstream call, but the header is gone - applied" "$(printf '%s\n' "$new" > "$H/n.cc"; hints="$H/n" bash -c "$cond"$'\n  echo skip\nelse echo apply; fi')" apply
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
+# A commit made on Windows can take the executable bit from the scripts, and macOS and Linux then refuse them (d48c64c).
+# The Git index holds the bit on every system; the disk does not on Windows.
+lost_exec_bits() { # prints each script in the index without mode 100755, on one line; a list with no script at all is an error
+  local list
+  # -z: without it Git puts names with a quote, a tab or a backslash in quotes, and the end is not .sh any more
+  list="$(git -C "$HERE/../.." ls-files -s -z -- '*.sh' tools/resolve_56291.py | tr '\n\000' '?\n')"
+  [ -n "$list" ] || { echo "no script found in the Git index"; return; }
+  printf '%s\n' "$list" | awk '!/^100755 / {print substr($0, index($0, "\t") + 1)}' | tr '\n' ' '
+}
+check "index: every script is executable (repair: git update-index --chmod=+x <file>, then commit)" "$(lost_exec_bits)" ""
+# Forced failures, on a copy of the index: the real one is not touched.
+cp "$(git -C "$HERE/../.." rev-parse --path-format=absolute --git-path index)" "$W/index"
+( export GIT_INDEX_FILE="$W/index"; git -C "$HERE/../.." update-index --chmod=-x build/build-macos.sh tools/resolve_56291.py )
+check "index: a lost executable bit is found" "$(GIT_INDEX_FILE="$W/index" lost_exec_bits)" "build/build-macos.sh tools/resolve_56291.py "
+( export GIT_INDEX_FILE="$W/index"; git -C "$HERE/../.." update-index --chmod=+x build/build-macos.sh tools/resolve_56291.py
+  git -C "$HERE/../.." -c core.protectNTFS=false update-index --add --cacheinfo "100644,$(git -C "$HERE/../.." rev-parse :build/build-macos.sh),tools/a\"b.sh" )
+check "index: a script with a quote in its name is found" "$(GIT_INDEX_FILE="$W/index" lost_exec_bits)" 'tools/a"b.sh '
+check "index: an empty list is not a pass" "$(GIT_INDEX_FILE="$W/no-index" lost_exec_bits)" "no script found in the Git index"
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }
