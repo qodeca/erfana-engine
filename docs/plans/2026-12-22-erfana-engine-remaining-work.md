@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-25): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since the same day (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). Open: a new build with fix 15 (`erfana.2`), a private place for the second copies of the crash files, the rest of Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-25): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since the same day (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The next release is `v46.0.0-beta.8-erfana.1`** (owner decision, 2026-12-25; see § The release `v46.0.0-beta.8-erfana.1`). `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -8,9 +8,33 @@ erfana-engine is our own build of Electron. It lets a web page sit inside Erfana
 
 The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana uses it now**, on the pre-release `v46.0.0-beta.7-erfana.1`: its `electron-engine.lock.json` pins the files of all 3 systems by sha256. Erfana's install script does not check the minisign signature, so check it by hand for each new build ([RELEASE.md](../../build/RELEASE.md) § 3). **The 6 items below are needed before we ship it to users.**
 
-**Version (owner decision, 2026-12-22):** we integrate and ship the current Electron 46, not a later stable one. The newest is 46.0.0-beta.7. Our fixes apply to it without changes (`tools/port-check.sh v46.0.0-beta.7`, PASS).
+**Version (owner decision, 2026-12-25):** the release is built on Electron `v46.0.0-beta.8`. This replaces the decision of 2026-12-22, which named beta.7, the newest one then. What stays: we ship the current Electron 46, not a later stable one. Our fixes apply to beta.8 (`tools/port-check.sh v46.0.0-beta.8`, PASS).
 
-**When it is done:** all 6 items are finished, and one signed beta.7 build from the main branch is the normal release for all 3 systems.
+**When it is done:** all 6 items are finished, and one signed beta.8 build from the main branch is the normal release for all 3 systems.
+
+## The release `v46.0.0-beta.8-erfana.1`
+
+The order of work, the freeze and the owner's part are in [issue #59](https://github.com/qodeca/erfana-engine/issues/59). Each machine works from its own issues. Open work is tracked there, not in the sets below, which are the record of `v46.0.0-beta.7-erfana.1`.
+
+| Step | macOS | Windows | Linux |
+|---|---|---|---|
+| Before the freeze | #56 (pull request), #27, #46, #60 | #54, #61 | #62, then #63 (last test) |
+| Build, check, publish | #57 | #64 | #65 |
+| After the builds | #66 (source code), #67 (move Erfana), #69 (proof and promotion) | #68 (Erfana's browser tests) | – |
+
+#16 holds the proof that dialogs close, for all 3 systems. Not part of this release: #70, a test build on Electron `main`.
+
+**Decisions of the owner (2026-12-25):**
+- The release is built on beta.8. The work goes up to the normal release, Erfana's own checks included.
+- The source code is published in `qodeca/electron` as part of this release.
+- #27, #46 and #54 are solved before the freeze. #2, #19 and #40 are closed.
+- Fix 15 also closes the dialog of a plain window that closes or is destroyed. Official Electron leaves it open. This is accepted.
+- Erfana's browser tests must also pass by hand on Windows and macOS before the promotion.
+- The full screen patch may have 64 changed lines (fixes 11, 13 and 14), more than the 30 of 027-NFR-001.
+- The engine tests and the checks on the finished build may run on the owner's own Mac screen.
+- 027-AC-011 (the tests build from a fresh copy) is dropped.
+- Erfana's supply-chain script must check the Linux engine files too.
+- A build session may post its results in its own build issue, in #59 and in #16 (`SDLC.md` § Untrusted input).
 
 ## What each item unlocks
 
@@ -46,7 +70,7 @@ Shared work:
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
 - [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
 - [ ] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Nothing of Erfana's move was run on Windows, except the checks in its CI (type check, unit tests and similar).
-- [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the steps are in [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). The owner also decides if the check of the Linux files in § 3 can stand in for Erfana's supply-chain check, which does not cover Linux.
+- [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the steps are in [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check does not cover Linux yet; the owner decided on 2026-12-25 that it must (#67, step 1b).
 - [ ] After Erfana's checks and the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
 
 macOS only:
@@ -60,7 +84,7 @@ macOS only:
 - [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
 - [x] Run G1 10 more times on the published build, for issue #40. Done on 2026-12-25: the `searchInPath` test passed in all 10 rounds. One other test timed out in 1 round (issue #54), and `:2151` failed in each round, because a normal window may not make a network share.
 - [x] Check on Windows if a dialog stays open when its page is removed (issue #16). Done on 2026-12-25 with the published `erfana.1`: the dialog stayed in 12 of 12 cases (`alert` and `confirm`; `<webview>` removed, guest destroyed, host reloaded; 2 runs each). When the test app sent the event `-cancel-dialogs` at `destroyed`, which has the same effect as fix 15, the dialog closed in 12 of 12. Fix 15 itself was not in this build.
-- [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on Windows and check it (the item for all 3 systems is at the end of Set 3).
+- Dropped on 2026-12-25: build `v46.0.0-beta.7-erfana.2` with fix 15 on Windows. Fix 15 comes with `v46.0.0-beta.8-erfana.1` (#64).
 
 ### Set 3 – Linux
 
@@ -80,7 +104,7 @@ After the build (2026-12-25; details in the [Linux `-verify` report](../../build
 - [x] Start the published build on Wayland, start `chromedriver` and `mksnapshot`, and run the G3 probe.
 - [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 depends on timing and fails on official Electron too. #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
 - [x] Close the dialog of a page whose `<webview>` was removed (engine issue #16): fix 15, tested on Linux (2026-12-25). Windows has the same problem without the fix (Set 2); the fix is not tested on Windows or macOS yet.
-- [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on all 3 systems, check it as before, and move Erfana to it. `erfana.1` does not have the fix. The owner decided on 2026-12-25 to fix the dialog before the normal release. Extra check for issue #16 on Windows and macOS, before the publish step:
+- Dropped on 2026-12-25: build `v46.0.0-beta.7-erfana.2` with fix 15 on all 3 systems. Fix 15 comes with `v46.0.0-beta.8-erfana.1` (#57, #64, #65). What the plan was: `erfana.1` does not have the fix. The owner decided on 2026-12-25 to fix the dialog before the normal release. Extra check for issue #16 on Windows and macOS, before the publish step:
   - The two specs "with an open JavaScript dialog" in `spec/webview.spec.ts` (part of G1) pass. They use a stand-in for the dialog, so real dialogs need their own check.
   - Real dialogs: the test app of 2026-12-25 is not in the repository, so make a small one. Open `alert()` and `confirm()` in the page of a `<webview>`. With the dialog open, remove the `<webview>`, call `guest.destroy()`, or reload the host page; do each case 2 times. Count the visible dialog windows of the app before, and 1.5 s after (on Windows: window class `#32770`). Pass: the dialog is open before and closed after in all 12 cases, and the app sends no `-cancel-dialogs` itself.
 
@@ -171,4 +195,4 @@ All planned tests are written.
 
 ## Small cleanup
 
-- Engine issue #2 (embedded pages in phone and tablet mode) stays open. The size is fixed, but an embedded page still reports the pixel ratio of the real display (spec 027 of qodeca/erfana, § Out of scope).
+- Engine issue #2 (embedded pages in phone and tablet mode) was closed on 2026-12-25. The size is fixed. An embedded page still reports the pixel ratio of the real display, and the owner accepted that.

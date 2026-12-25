@@ -171,7 +171,7 @@ Each platform's `SHASUMS256-<platform>.txt` is signed with a minisign key that b
 | G0 | Series applies (`port.sh` sanity checks), Electron and our Chromium patches apply during sync, zips match Electron's manifests | Script, every build | Build stops |
 | G7 | `process.versions` of the built binary equals the upstream Electron and Chromium versions (run with `ELECTRON_RUN_AS_NODE=1`, no display needed) | Script, every build | Build stops |
 | G1 | Electron's spec subset: `spec/webview.spec.ts`, `api-web-contents`, `api-debugger`, `chromium`, `api-session`, `erfana-surface-embed-fixes` (the series' own specs for Chromium fixes 1, 2, 4 and 5), `erfana-fullscreen-activation` (fixes 11 and 14) via `CI=1 node script/yarn.js test --runners=main --files …` (under Xvfb on Linux; macOS and Windows need a logged-in desktop) | Script, every build unless `--skip-tests` | The run stops at the test step (a later `--only publish` does not look at this result). For a build that will be published, `--skip-tests` also needs the owner's yes. G1 is FAIL when the run exits non-zero **or** vitest's summary line (`Tests  N failed \| M passed`) counts any failure; `tests.txt` lists the failed tests from the `FAIL` / `×` lines. Known failures: see below. If every failure is explained and the owner has accepted each one by name for this build, re-run `--from test --no-upload` with `ALLOW_TEST_FAILURES=1`, read its result ("Read the rerun" below), then do the checks on the finished build, then `--only publish`; the report must list them |
-| G3 | Surface Embed probe | macOS: manual, `surface-embed-pr54314/fixes/retest/run.sh` against the built `Electron.app` (see its header). Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: manual, no ready script for a release build (the script records `MANUAL`); the Linux probe is `surface-embed-pr54314/probe-app-linux/` with `probe-linux-ctl/` | Report it; recorded, not a stop yet |
+| G3 | Surface Embed probe | macOS: manual, `APP=<path>/Electron.app surface-embed-pr54314/fixes/retest/run.sh` on an unlocked desktop. It writes to `.local/g3/` and ends with PASS or FAIL, by the same rule as on Windows; the step that needs the internet runs only with `--with-network`. Windows: automatic in the test step, `build\g3-windows.ps1` (below). Linux: manual, no ready script for a release build (the script records `MANUAL`); the Linux probe is `surface-embed-pr54314/probe-app-linux/` with `probe-linux-ctl/` | Report it; recorded, not a stop yet |
 | G4–G6 | Erfana's own e2e and packaging smoke against this build | In `qodeca/erfana`, after the pre-release exists: its CI (e2e on Linux) and runs by hand (macOS, Windows; the owner decides if the promotion waits for them) | Not part of this runbook; the list is in [RELEASE.md § 5](RELEASE.md#5-promote) |
 
 **G3 on Windows.** `build-windows.ps1`'s test step runs `build\g3-windows.ps1` (skip it with `-SkipG3`; `-SkipTests` skips it too). It runs the macOS steps of `fixes/retest/run.sh` plus checks 11 (accessibility tree) and S (native `<select>` popup), each in a fresh probe process, and writes `g3-summary.txt` and `g3-summary.json` (one line per check: ok, ERROR or SKIPPED). The test step copies the text summary into `tests.txt`. PASS means every step finished and no check reported ERROR or SKIPPED; it does not compare values – read the result files for that, as on macOS. Real keys, the foreground window, screen grabs and the UI Automation tree come from one helper process, `probe-app-fixed\win\probe-input.ps1`, which sends keys only while the probe owns the foreground. **It needs a visible, unlocked desktop:** a disconnected Remote Desktop session occludes every window, Chromium then draws no frames, and the own engine's `<webview>` never attaches (stock Electron attaches anyway; it attaches within ~30 ms once the window is shown – probe check H). The script refuses such a session with `NOT RUN`. A build over Remote Desktop that is left disconnected therefore records `NOT RUN`; run G3 by itself from a connected session, or on a VM's console desktop.
@@ -196,7 +196,7 @@ SCRIPT=build/build-linux.sh
 REPO=$PWD
 ROOT=$REPO/.local/build
 for step in preflight tools checkout init sync; do
-  "$SCRIPT" --ref v46.0.0-beta.7 --rev 0 --root "$ROOT" --no-upload --only "$step" || break
+  "$SCRIPT" --ref v46.0.0-beta.8 --rev 0 --root "$ROOT" --no-upload --only "$step" || break
 done
 ```
 
@@ -270,7 +270,7 @@ Each platform does these checks on the program from its own release zip, after t
 A shell may lose its variables between two parts, so set them again each time. On macOS and Linux, from the root of the clone:
 
 ```bash
-REF=v46.0.0-beta.7; REV=1; ROOT=$PWD/.local/build     # the ref, revision and build root of this build
+REF=v46.0.0-beta.8; REV=1; ROOT=$PWD/.local/build     # the ref, revision and build root of this build
 TAG=$REF-erfana.$REV
 # export ERFANA_MINISIGN_KEY=<path>                   # only if the key is not at the default path: parts 1 and 3
 ```
@@ -308,7 +308,7 @@ mkdir -p "$CHECK/app" && shasum -a 256 "$ROOT/release/$TAG"/* > "$CHECK/files.sh
 On Linux, use `linux-x64` in the zip name, set `APP=$CHECK/app/electron`, leave out `QUIET` and `"${QUIET[@]}"`, start each `"$APP"` line under the G1 Xvfb wrapper, and add `--no-sandbox --ozone-platform=x11`. On Linux, the `research/crash-check` line prints `Segmentation fault` (exit code 139): that is the expected crash. Where `shasum` is not installed (Fedora), use `sha256sum` in place of `shasum -a 256`, here and in the `same` check below. On Windows, in PowerShell 7 (`| Out-Host` makes PowerShell wait for the program):
 
 ```powershell
-$Ref = 'v46.0.0-beta.7'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
+$Ref = 'v46.0.0-beta.8'; $Rev = 1; $Root = 'C:\b'; $Tag = "$Ref-erfana.$Rev"
 $Check = "$PWD\.local\finished\$Tag-$(Get-Date -Format yyyyMMdd-HHmmss)"; $App = "$Check\app\electron.exe"
 New-Item -ItemType Directory "$Check\app" | Out-Null
 Get-FileHash "$Root\release\$Tag\*" | ForEach-Object { "$($_.Hash) $($_.Path)" } | Set-Content "$Check\files.sha256"
@@ -407,7 +407,7 @@ The file list is the one of `Step-Test` in `build/build-windows.ps1`; when that 
 
 **The Bluetooth question on macOS** (explained, [issue #46](https://github.com/qodeca/erfana-engine/issues/46)). The `navigator.serial` tests also look for Bluetooth ports. When macOS has no answer yet for the program that starts the tests (such as Terminal), it asks "Allow … to use Bluetooth?", and the whole app stands still until a person answers. On 2026-12-24 that took 129 s in the middle of G1, so `does not return a port if select-serial-port event is not defined` passed only on its retry. The macOS log shows the question at 10:51:17 and the answer at 10:53:26. The test step now starts a small app first (`build/lib/bluetooth-question/`), so the question comes before the tests: **answer it on the screen**. After 10 minutes with no answer, the step stops.
 
-**Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on Windows (v46.0.0-beta.7-erfana.1), then passed 12 of 12 times alone, and in 10 of 10 full rounds on the same build on 2026-12-25 ([issue #40](https://github.com/qodeca/erfana-engine/issues/40)). `api-web-contents.spec.ts:5979` `did-change-theme-color event > is triggered with correct theme color` timed out in 1 of these 10 rounds, then passed 10 of 10 times alone; it also timed out once with v46.0.0-beta.5-erfana.1 on Windows ([issue #54](https://github.com/qodeca/erfana-engine/issues/54)). `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
+**Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:5979` `did-change-theme-color event > is triggered with correct theme color` timed out in 1 of 10 full rounds on Windows (v46.0.0-beta.7-erfana.1, 2026-12-25), then passed 10 of 10 times alone; it also timed out once with v46.0.0-beta.5-erfana.1 on Windows ([issue #54](https://github.com/qodeca/erfana-engine/issues/54)). `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on the same Windows build; its cause is not known, but the owner closed [issue #40](https://github.com/qodeca/erfana-engine/issues/40) on 2026-12-25, after it passed 12 of 12 times alone and in 10 of 10 full rounds. `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
 
 **Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22:
 
@@ -425,14 +425,14 @@ cd <clone folder>
 # ERFANA_MINISIGN_KEY defaults to .local/keys/erfana-electron-<platform>.key; set it only if the key is elsewhere
 # ERFANA_BUILD_JOBS limits parallel compile jobs (macOS/Linux), e.g. 14 on a 32 GB machine; unset = build-tools default
 # on Linux: build/build-linux.sh
-build/build-macos.sh --ref v46.0.0-beta.7 --rev 1 --no-upload
+build/build-macos.sh --ref v46.0.0-beta.8 --rev 1 --no-upload
 ```
 
 ```powershell
 git clone -c core.autocrlf=false -c core.longpaths=true https://github.com/qodeca/erfana-engine.git <clone folder>
 cd <clone folder>
 # $env:ERFANA_MINISIGN_KEY defaults to .local\keys\erfana-electron-windows-x64.key; set it only if the key is elsewhere
-pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.7 -Rev 1 -NoUpload    # builds in C:\b (§ 3 Windows, long paths)
+pwsh -File build\build-windows.ps1 -Ref v46.0.0-beta.8 -Rev 1 -NoUpload    # builds in C:\b (§ 3 Windows, long paths)
 ```
 
 Useful options: `--no-upload` (build and test only), `--from build --no-upload` (resume after a fix), `--only publish` (upload an existing build, only after the checks on the finished build, § 5; without `--no-upload`, a run that reaches the end uploads by itself), `--skip-tests` (`-SkipG3` on Windows skips only G3). A long build should run detached (`nohup … &`, `tmux`, or a scheduled task) so a closed terminal does not stop it. On macOS and Windows the test step needs the desktop: when the shell that builds has none, run that step by itself in a window on the desktop (§ 5).

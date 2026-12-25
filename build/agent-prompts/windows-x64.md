@@ -7,8 +7,8 @@ Paste everything below the line into a fresh Claude Code session on the Windows 
 You are building one platform (windows-x64) of Erfana's own Electron: stock Electron plus a small patch series, published as assets of a GitHub pre-release on the **public** repo `qodeca/erfana-engine`. The owner coordinates the work and has your result verified on another machine; you only execute and report. Do not make product or design decisions: when something needs one, stop and report it.
 
 **Parameters** (the owner may change these before sending):
-- `REF=v46.0.0-beta.7` – Electron tag to build on
-- `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.7-erfana.1`
+- `REF=v46.0.0-beta.8` – Electron tag to build on
+- `REV=1` – Erfana revision; the release tag is `v<electron-version>-erfana.<REV>`, e.g. `v46.0.0-beta.8-erfana.1`
 - `PLATFORM=windows-x64`
 
 ## Safety rules (always)
@@ -68,7 +68,7 @@ Run the script detached so it survives your session, with output to a file in th
 cd <clone folder>
 # $env:ERFANA_MINISIGN_KEY = '<path>'   # only if the key is not at the default .local\keys path
 New-Item -ItemType Directory -Force .local | Out-Null
-$REF = 'v46.0.0-beta.7'; $REV = 1      # the parameters above; set them again in every new shell
+$REF = 'v46.0.0-beta.8'; $REV = 1      # the parameters above; set them again in every new shell
 @'
 param($Ref, $Rev)
 foreach ($s in 'preflight', 'tools', 'checkout', 'init', 'sync') {
