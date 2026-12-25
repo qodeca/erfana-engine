@@ -407,12 +407,32 @@ The file list is the one of `Step-Test` in `build/build-windows.ps1`; when that 
 
 **Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on Windows (v46.0.0-beta.7-erfana.1), then passed 12 of 12 times alone, and in 10 of 10 full rounds on the same build on 2026-12-25 ([issue #40](https://github.com/qodeca/erfana-engine/issues/40)). `api-web-contents.spec.ts:5979` `did-change-theme-color event > is triggered with correct theme color` timed out in 1 of these 10 rounds, then passed 10 of 10 times alone; it also timed out once with v46.0.0-beta.5-erfana.1 on Windows ([issue #54](https://github.com/qodeca/erfana-engine/issues/54)). `chromium.spec.ts` `navigator.serial > does not return a port if select-serial-port event is not defined` took 129.6 s on macOS with the same version and passed only on its first retry; the cause is not known ([issue #46](https://github.com/qodeca/erfana-engine/issues/46)). `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
 
-**Known failures outside G1** – seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22:
+**Known failures outside G1** – first seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22. The causes were examined there on 2026-12-25. No run of these tests on macOS or Windows is recorded:
 
 | Test | Result |
 |---|---|
 | `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s. They pass on official Electron 46.0.0-beta.7. Cause (2026-12-25, [issue #18](https://github.com/qodeca/erfana-engine/issues/18)): on this engine a `<webview>` attaches only when its page is visible, and these tests put it in a `WebContentsView` with no size in a hidden window. It attached within 14 ms after the view was shown with a size. With visible views, the same four moves worked in 3 of 3 rounds on `v46.0.0-beta.7-erfana.1`. Fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) does not change these tests |
 | `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Passes in some runs and fails in others, on official Electron 46.0.0-beta.7 as on our build, so our series does not cause it ([issue #19](https://github.com/qodeca/erfana-engine/issues/19)). On 2026-12-25 the fast runs (about 520 ms) failed: official 3 of 3, ours 1 of 1. Later runs were slower (about 720 ms) and passed: official 9 of 9, ours 6 of 6. Inferred, not proven, also that the speed decides: the 50 garbage collections of the test can end before the network code lets the stream go. Fix 9 does not change this test |
+
+### Building one TypeScript change in a second output folder
+
+**Do this only in a build root whose release build is already published:** a mistake writes into `out/Release`. Use it for a quick test of one change in `<root>/electron/src/electron/lib/`, without a full build. It is for the test only: the lasting place of the change is a diff in `series/electron/`, so undo the edit in the checkout after the test ([UPDATE.md](UPDATE.md) § 2).
+
+A copy was built with these steps on Linux x64 on 2026-12-25; the block as written here was not run as a whole. `--reflink=always` makes the copy at once and with almost no extra disk space; it needs a file system that supports it, such as Btrfs.
+
+```bash
+ROOT=$PWD/.local/build                                  # from the root of the clone
+COPY=MyTest                                             # the name of the new folder
+cd "$ROOT/electron/src"
+export PATH="$ROOT/build-tools/third_party/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0
+cp -a --reflink=always out/Release out/$COPY
+touch "$ROOT/before-copy-build"
+buildtools/linux64/gn gen out/$COPY                     # never leave this out, see below
+third_party/ninja/ninja -C out/$COPY -j 14 electron
+find out/Release -newer "$ROOT/before-copy-build" -type f    # must print nothing
+```
+
+Without `gn gen`, the copied build files still hold the full path of `out/Release` (`build/bundle/bundle.gni` in the Electron source, `--output-path`). The build then writes the new bundle into `out/Release`, and the copy keeps the old code. So also check that your change is in `out/<copy>/gen/internal/electron/js2c/`. To run a spec on the copy, use the test command of "Showing that a new spec can fail" with the name of the copy in `ELECTRON_OUT_DIR`.
 
 ## 6. Run it
 
@@ -454,7 +474,7 @@ Each guard stops the run with a message that names the fix. `bash build/tests/ru
 | 3 | No `--clobber` on a promoted release | publish, before and after the create | The release is no longer a pre-release |
 | 4 | Licence notices | package, publish | Any zip of the release (`electron-`, `chromedriver-`, `mksnapshot-`) has no `LICENSES.chromium.html`, or it lists fewer than 100 products (a full build lists about 500), or the release folder has no zip. The file is Chromium's real credits, made by the build (`tools/licenses/licenses.py` through Electron's GN targets); the package step records the Electron zip's count as `licence_products` in BUILD-INFO (494 on the macOS beta.6 build) |
 | 5 | `--clean-out` / `--drop` | start of the run | See the table above |
-| 6 | Keep-awake | start of the run | macOS: `caffeinate` is missing or exits at once. Windows: `SetThreadExecutionState([uint32]2147483651)` (continuous, system, display) returns 0 – the flags are a `[uint32]`, because the pwsh hex literal `0x80000003` is a negative `Int32`. Linux: `systemd-inhibit` holds sleep and idle when it is installed; when it is missing or exits at once, the run only warns |
+| 6 | Keep-awake | start of the run | macOS: `caffeinate` is missing or exits at once. Windows: `SetThreadExecutionState([uint32]2147483651)` (continuous, system, display) returns 0 – the flags are a `[uint32]`, because the pwsh hex literal `0x80000003` is a negative `Int32`. Linux: `systemd-inhibit` holds sleep and idle when it is installed; when it is missing or exits within 1 second, the run only warns. When it fails later, the log still says `keep-awake: systemd-inhibit (pid …)` (§ 7) |
 | 7 | Remote cache | build | See `--remote-cache` above |
 | 8 | Explicit version | checkout | `--ref` is not exactly an upstream `v*` tag and `--version` is not given |
 | 9 | Patched tree hash | checkout records, package checks | `<root>/state/electron-head-tree` is missing. `BUILD-INFO` records `electron_patched_tree` (`git rev-parse HEAD^{tree}` of the patched checkout) next to `electron_patched_commit`: the commit differs per machine (commit dates), the tree must be the same on every platform for one tag |
@@ -487,6 +507,7 @@ Add `--no-upload` (`-NoUpload`) to every `--from` command that this table or a m
 | Windows: preflight stops with "regenerate gen/ after moving a root" | Generated files still name the root the build was moved from | Delete the files it lists and resume (§ 3 Windows, long paths – moving an existing build, step 6) |
 | Windows: TypeScript step fails with `ValueError: path is on mount 'C:', start on mount 'B:'` (`ts_library.py` / `validate_tsconfig.py`) | The build ran from a `subst` drive (or a junction); Chromium's tools resolve real paths | Use the real folder as the root – move the build to a short real root, not an alias (§ 3 Windows, long paths) |
 | Link killed / out of memory | Too many parallel links | Re-run `--from build --no-upload`; if it repeats, set `ERFANA_BUILD_JOBS` (macOS and Linux) to a lower number, for example 14 on a 32 GB machine; on Windows, report it to the owner |
+| Linux: the output of the script shows `Failed to inhibit: Access denied …` or `Failed to inhibit: Connection timed out` | The system did not give the sleep lock, so the machine can sleep and stop the build. Seen on Fedora 45 on 2026-12-24 and 2026-12-25. With `Connection timed out`, the log says that keep-awake works, because the script looks only 1 second after the start | Look for the lock: `systemd-inhibit --list \| grep erfana-engine` prints a line when it is held. When it prints nothing, switch off automatic suspend in the system settings until the build ends. The build itself can go on |
 | `minisign signing failed` | Encrypted key without a password file | Set `ERFANA_MINISIGN_PASSWORD_FILE` |
 | macOS: link fails with `ld64.lld: error: … Too many open files in system` | The whole system's file table is full (`sysctl kern.num_files` near `kern.maxfiles`). Seen with a long-running Colima/Docker VM that held about 218,000 files of shared `node_modules` | Find the holder with `lsof -n \| awk '{print $1" "$2}' \| sort \| uniq -c \| sort -rn \| head`; restart that VM when idle (`colima restart`), then resume `--from build --no-upload` |
 | macOS: G7 fails with `got ''`, and `test.log` shows `dyld: Library not loaded: @rpath/Electron Framework.framework/Electron Framework` | An incremental relink of the framework (after a failed link, and also after a normal patch rebuild) leaves the bundle without its `Versions/Current` links, and ninja still sees the package step as done | Delete `out/Release/obj/electron/run_electron_framework_package.stamp` and resume `--from build --no-upload` |

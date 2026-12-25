@@ -78,7 +78,7 @@ Linux only:
 
 After the build (2026-12-25; details in the [Linux `-verify` report](../../build/reports/linux-x64-v46.0.0-beta.7-erfana.1-verify.md)):
 - [x] Start the published build on Wayland, start `chromedriver` and `mksnapshot`, and run the G3 probe.
-- [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 depends on timing and fails on official Electron too. #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
+- [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 passes in some runs and fails in others, on official Electron too. The probable cause is timing (inferred, not proven). #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
 - [x] Close the dialog of a page whose `<webview>` was removed (engine issue #16): fix 15, tested on Linux (2026-12-25). Windows has the same problem without the fix (Set 2); the fix is not tested on Windows or macOS yet.
 - [ ] Build `v46.0.0-beta.7-erfana.2` with fix 15 on all 3 systems, check it as before, and move Erfana to it. `erfana.1` does not have the fix. The owner decided on 2026-12-25 to fix the dialog before the normal release. Extra check for issue #16 on Windows and macOS, before the publish step:
   - The two specs "with an open JavaScript dialog" in `spec/webview.spec.ts` (part of G1) pass. They use a stand-in for the dialog, so real dialogs need their own check.
