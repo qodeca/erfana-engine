@@ -393,8 +393,8 @@ If one point is not true, publish nothing and ask the owner again.
 
 | Test | Result |
 |---|---|
-| `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s; the log does not show which step hangs. Cause not known ([issue #18](https://github.com/qodeca/erfana-engine/issues/18)). Fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) does not change these tests |
-| `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Failed in 4 of 4 runs: the stream is not released. Cause not known ([issue #19](https://github.com/qodeca/erfana-engine/issues/19)). Fix 9 does not change this test |
+| `spec/api-web-contents-view.spec.ts`, `when moved to another window`, the four `<webview>` guest tests | Time out after 30 s. They pass on official Electron 46.0.0-beta.7. Cause (2026-12-25, [issue #18](https://github.com/qodeca/erfana-engine/issues/18)): on this engine a `<webview>` attaches only when its page is visible, and these tests put it in a `WebContentsView` with no size in a hidden window. It attached within 14 ms after the view was shown with a size. With visible views, the same four moves worked in 3 of 3 rounds on `v46.0.0-beta.7-erfana.1`. Fix 9 (`series/electron/erfana-fix-9-webview-attach-specs.diff`) does not change these tests |
+| `spec/cpp-heap.spec.ts`, `keeps a ChunkedDataPipeReadableStream alive while a read is pending and releases it after` | Depends on timing, on official Electron 46.0.0-beta.7 as on our build, so our series does not cause it ([issue #19](https://github.com/qodeca/erfana-engine/issues/19)). On 2026-12-25 the fast runs (about 520 ms) failed: official 3 of 3, ours 1 of 1. Later, with other work on the machine, the slower runs (about 720 ms) passed: official 9 of 9, ours 6 of 6. Inferred, not proven: the 50 garbage collections of the test can end before the network code lets the stream go. Fix 9 does not change this test |
 
 ## 6. Run it
 

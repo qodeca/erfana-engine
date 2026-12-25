@@ -425,4 +425,12 @@ check "port.sh: no log outside .local/scratch" "$(grep -c '"$here/scratch/' "$HE
 S="$HERE/../../series/chromium"
 check "order.txt: lists at least one patch" "$(grep -v '^#' "$S/order.txt" | grep -c '|' | sed 's/^[1-9][0-9]*$/yes/')" yes
 check "order.txt: no Testing-build patch" "$(grep -v '^#' "$S/order.txt" | cut -d'|' -f1 | while read -r n; do case "$n" in ('') ;; (*/*) echo "$n";; (*) grep -l '^Testing builds only' "$S/$n";; esac; done)" ""
+# port.sh and chromium-check.sh read order.txt to its end, also without a final newline (issue 22): the last patch is not skipped.
+for f in port.sh chromium-check.sh; do
+  loop="$(grep -E "^while IFS='\|' read -r name subject" "$HERE/../../tools/$f")"
+  got="$(printf 'a.patch|one\nb.patch|two' | bash -c "$loop"$'\n  echo "$name"\ndone' | tr '\n' ' ')"
+  check "$f: reads the last patch without a final newline" "$got" "a.patch b.patch "
+done
+# No loop in these scripts may drop the last line of a list file that has no final newline.
+check "port.sh, chromium-check.sh, fetch-chromium.sh: every read loop keeps the last line" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }

@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-24): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since the same day (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). Open: a check of the macOS files on another machine, a private place for the second copies of the crash files, the rest of Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-25): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since the same day (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). Open: a private place for the second copies of the crash files, the rest of Erfana's own checks, the source code in `qodeca/electron`, and the owner's yes to make it the normal release. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -40,7 +40,7 @@ Shared work:
 - [x] Before the release: run the full screen tests on the unlocked Mac (2). All passed on 2026-12-23.
 - [x] Choose the `erfana.<n>` number of the final build and freeze the code (6). Done on 2026-12-24: `v46.0.0-beta.7-erfana.1`, commit `9b48437` (`erfana.0` was a trial build that was never published).
 - [x] Publish the test build (6).
-- [ ] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 the test start passed on all 3 systems, and the Linux and Windows files passed the check on the Mac (`-verify` reports in [`build/reports/`](../../build/reports)). Open: the macOS files on a machine other than the Mac.
+- [x] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 the test start passed on all 3 systems, and the Linux and Windows files passed the check on the Mac (`-verify` reports in [`build/reports/`](../../build/reports)). On 2026-12-25 the macOS files passed the check on the Linux machine.
 - [ ] Move the second copy of the crash files of each system to a private place on another disk (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk.
 - [x] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
@@ -72,6 +72,11 @@ Linux only:
 - [x] Remove the temporary test changes from the build folder (6).
 - [x] Build, check and sign the Linux version (6).
 - [x] Check the finished build: full screen with and without a click (2), and one crash on purpose, read with the kept files (5).
+
+After the build (2026-12-25; details in the [Linux `-verify` report](../../build/reports/linux-x64-v46.0.0-beta.7-erfana.1-verify.md)):
+- [x] Start the published build on Wayland, start `chromedriver` and `mksnapshot`, and run the G3 probe.
+- [x] Find the cause of the 2 test failures outside G1 (engine issues #18 and #19, explained in [BUILD.md § 5](../../build/BUILD.md#5-test-gates)). #19 depends on timing and fails on official Electron too. #18 shows a real difference: on our engine a `<webview>` in a hidden or unsized view attaches only when the view is visible.
+- [ ] A page's `confirm()` dialog stays on screen after its `<webview>` is removed (engine issue #16), on Linux as on macOS. A fix in the engine needs a new build on all 3 systems; the owner decides.
 
 ### Who waits for whom
 
