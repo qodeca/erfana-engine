@@ -74,7 +74,7 @@ Pass when: the signature verifies with **that platform's** `build/keys/<K>.pub` 
 
 The owner sends the same prompt with one extra line at the top of the parameters. For a new `REV`, the owner also changes each place in the prompt that sets `REV`. Examples:
 
-- `RESUME: run the script with --from test --no-upload (Windows -From test -NoUpload; if your shell has no desktop, the owner runs -Only test -NoUpload, see "Without a desktop" in § 5 of the prompt), then the checks on the finished build, then --only publish; ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
+- `RESUME: run the script with --from test --no-upload (Windows -From test -NoUpload; if your shell has no desktop, the owner runs -Only test -NoUpload, see "Without a desktop" in § 5 of the prompt), read its result as BUILD.md § 5 "Read the rerun" says, then the checks on the finished build, then --only publish; ALLOW_TEST_FAILURES=1 is approved by the owner for: <test names>`
 - `RESUME: series fixed in <commit>; REV is now <new REV>; git pull, then run again from part 1 of § 5 of your prompt`
 - `RESUME: re-publish only: --only publish (the files are still the checked ones)`
 
