@@ -134,6 +134,9 @@ chmod +x "$W"/app-*
 refuses "Bluetooth question: nobody answers" "nobody answered the macOS question" ask_bluetooth_question "$W/app-waits" 2
 refuses "Bluetooth question: the app fails" "Bluetooth question app failed (exit 3)" ask_bluetooth_question "$W/app-fails" 5
 passes "Bluetooth question: answered" ask_bluetooth_question "$W/app-ok" 5
+# The macOS script must define the hook, and the test step must call it before it runs the specs.
+check "Bluetooth question: build-macos.sh asks it" "$(grep -c '^platform_pretest() { ask_bluetooth_question ' "$HERE/../build-macos.sh")" 1
+check "Bluetooth question: asked before G1" "$(declare -f step_test | grep -oE '^ *platform_pretest;|--runners=main' | tr -d ' ' | tr '\n' ' ')" "platform_pretest; --runners=main "
 
 # 7. remote cache: config not switched; token invalid (e stub fails)
 echo '{"remoteBuild":"none"}' > "$BT/configs/evm.erfana-release.json"
@@ -449,6 +452,7 @@ check "port.sh fix 10: old code - applied" "$(fix10 'FromBrowserContext(browser_
 check "port.sh fix 10: upstream fix - skipped" "$(fix10 "$new" 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" skip
 check "port.sh fix 10: upstream call, but the pointer is still in the header - applied" "$(fix10 "$new" 'raw_ptr<content::BrowserContext> browser_context_ = nullptr;')" apply
 check "port.sh fix 10: pointer gone, but no upstream call - applied" "$(fix10 'return;' 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" apply
+check "port.sh fix 10: upstream call, but the header is gone - applied" "$(printf '%s\n' "$new" > "$H/n.cc"; hints="$H/n" bash -c "$cond"$'\n  echo skip\nelse echo apply; fi')" apply
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }

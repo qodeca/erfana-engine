@@ -1,16 +1,17 @@
 diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
-index f7a61b3f4b..469243038c 100644
+index f7a61b3f4b..c080af3110 100644
 --- a/shell/browser/api/electron_api_web_contents.cc
 +++ b/shell/browser/api/electron_api_web_contents.cc
-@@ -2712,7 +2712,24 @@ void WebContents::OnEnterFullscreenModeForTab(
+@@ -2712,7 +2712,26 @@ void WebContents::OnEnterFullscreenModeForTab(
      // requests fullscreen to mirror the guest; it has no fullscreen frame yet.
      if (!native_lifecycle_->fullscreen_frame_)
        native_lifecycle_->fullscreen_frame_ = requesting_frame;
 -    DCHECK_EQ(native_lifecycle_->fullscreen_frame_, source->GetFocusedFrame());
 +#if DCHECK_IS_ON()
 +    // The requesting frame has the focus, except when a <webview> guest of this
-+    // page is involved: the focus can be in the guest, and a page that mirrors a
-+    // fullscreen guest did not ask by itself, so its focus can be anywhere.
++    // page is involved: the focus can be in the guest, and a main frame that
++    // mirrors a fullscreen guest did not ask by itself, so the focus of its page
++    // can be anywhere.
 +    content::RenderFrameHost* focused_frame = source->GetFocusedFrame();
 +    auto* focused_contents =
 +        content::WebContents::FromRenderFrameHost(focused_frame);
@@ -20,7 +21,8 @@ index f7a61b3f4b..469243038c 100644
 +        manager->ForEachGuest(source, [&](content::WebContents* guest) {
 +          WebContents* api_guest = WebContents::From(guest);
 +          return guest == focused_contents ||
-+                 (api_guest && api_guest->is_html_fullscreen());
++                 (!requesting_frame->GetParent() && api_guest &&
++                  api_guest->is_html_fullscreen());
 +        });
 +    DCHECK(guest_is_involved ||
 +           native_lifecycle_->fullscreen_frame_ == focused_frame);
@@ -29,10 +31,10 @@ index f7a61b3f4b..469243038c 100644
    }
  
 diff --git a/spec/webview.spec.ts b/spec/webview.spec.ts
-index 499d27a460..102d1d5a50 100644
+index 499d27a460..aab3e492d1 100644
 --- a/spec/webview.spec.ts
 +++ b/spec/webview.spec.ts
-@@ -698,6 +698,49 @@ describe('<webview> tag', () => {
+@@ -698,6 +698,51 @@ describe('<webview> tag', () => {
        await close;
      });
  
@@ -50,9 +52,11 @@ index 499d27a460..102d1d5a50 100644
 +        await w.webContents.executeJavaScript('document.getElementById("webview").focus()');
 +        await enter(w, webview);
 +
++        // macOS animates the change and tells its end only with the event; Linux may not send the event.
 +        const leaveFullScreen = once(w, 'leave-full-screen');
 +        await webview.executeJavaScript('document.exitFullscreen()');
-+        await leaveFullScreen;
++        if (process.platform === 'darwin') await leaveFullScreen;
++        await waitUntil(() => !w.isFullScreen());
 +        await waitUntil(async () => !(await w.webContents.executeJavaScript('isIframeFullscreen()')));
 +
 +        await enter(w, webview);

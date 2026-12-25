@@ -1,5 +1,5 @@
 diff --git a/shell/browser/api/electron_api_web_contents.cc b/shell/browser/api/electron_api_web_contents.cc
-index 1ad565778e..c0708a05a4 100644
+index aba4b2e541..e37dcfd403 100644
 --- a/shell/browser/api/electron_api_web_contents.cc
 +++ b/shell/browser/api/electron_api_web_contents.cc
 @@ -76,6 +76,8 @@
@@ -58,7 +58,7 @@ index 1ad565778e..c0708a05a4 100644
  }
  
  void WebContents::EnterFullscreenModeForTab(
-@@ -2759,6 +2780,12 @@ void WebContents::OnEnterFullscreenModeForTab(
+@@ -2761,6 +2782,12 @@ void WebContents::OnEnterFullscreenModeForTab(
      return;
    }
  

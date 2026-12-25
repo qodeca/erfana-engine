@@ -199,7 +199,7 @@ stale="$(grep -rlE 'attachToIframe|detachFromOuterFrame' spec 2>/dev/null | tr '
 # context up from the frame on each call. Skip fix 10 only when that code is there and the member is gone.
 fix10="$here/series/electron/erfana-fix-10-network-hints-browser-context.diff"
 hints=shell/browser/network_hints_handler_impl
-if grep -qF 'frame_host->GetBrowserContext()' "$hints.cc" && ! grep -qF 'browser_context_' "$hints.cc" "$hints.h"; then
+if grep -qF 'frame_host->GetBrowserContext()' "$hints.cc" && [ -f "$hints.h" ] && ! grep -qF 'browser_context_' "$hints.cc" "$hints.h"; then
   echo "STEP|erfana-fix-10-network-hints|SKIPPED|upstream has its own fix (electron/electron#55573)"
 elif g apply --3way --index "$fix10" >/dev/null 2>"$here/.local/scratch/fix10.err"; then
   g commit -q --no-verify -m "fix: do not keep a raw browser context pointer in the network hints handler
@@ -273,9 +273,9 @@ requesting frame is the focused one. The focus is in the guest, which since
 electron/electron#54314 is a WebContents of its own, so the check failed and
 stopped every build that has DCHECKs on. Release builds do not contain it.
 
-Skip the comparison only when a guest of the requesting page has the focus or
-is in full screen. In the second case the page mirrors that guest, so its own
-focus can be anywhere, for example in an iframe.
+Skip the comparison only when a guest of the requesting page has the focus, or
+when the main frame asks while a guest is in full screen. The page then mirrors
+that guest, so its own focus can be anywhere, for example in an iframe.
 
 Erfana fix 12 on top of electron/electron#54314." || die fix12 "commit failed"
   echo "STEP|erfana-fix-12-webview-fullscreen-focus-check|OK|applied"

@@ -76,6 +76,6 @@ for s in $steps; do case $s in
   k4)   front p-k4 --checks=8b ;;
 esac; done
 verdict=PASS; [ "$failed" = 0 ] || verdict=FAIL
-{ echo "G3 Surface Embed probe (macOS): $verdict - $APP"; printf '%s\n' "${lines[@]}"; } > "$OUT/g3-summary.txt"
+{ echo "G3 Surface Embed probe (macOS): $verdict - ${APP/#$REPO/<clone>}"; printf '%s\n' "${lines[@]}"; } > "$OUT/g3-summary.txt"
 echo "G3: $verdict - $OUT/g3-summary.txt"
 [ "$failed" = 0 ]

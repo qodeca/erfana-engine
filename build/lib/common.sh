@@ -516,7 +516,7 @@ ask_bluetooth_question() { # <electron binary> <limit in seconds>
     sleep 1
   done
   kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-  die "nobody answered the macOS question about Bluetooth in $2 s – answer it, then run --from test (issue #46)"
+  die "nobody answered the macOS question about Bluetooth in $2 s – answer it, then run --from test --no-upload (issue #46)"
 }
 
 TESTS_RAN=0   # set by step_test; write_report shows state/tests.txt only when the gates ran in this run

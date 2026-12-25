@@ -34,7 +34,7 @@ The order of work, the freeze and the owner's part are in [issue #59](https://gi
 - The engine tests and the checks on the finished build may run on the owner's own Mac screen.
 - 027-AC-011 (the tests build from a fresh copy) is dropped.
 - Erfana's supply-chain script must check the Linux engine files too.
-- A build session may post its results in its own build issue, in #59 and in #16 (`SDLC.md` § Untrusted input).
+- A build session may post its results in some issues: [SDLC.md](../../SDLC.md) § Untrusted input.
 
 ## What each item unlocks
 
