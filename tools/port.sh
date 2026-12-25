@@ -333,6 +333,21 @@ else
   die erfana-fix-15-close-dialogs "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/fix15.err" | tr '\n' ';')"
 fi
 
+# --- Erfana test change (Electron spec, engine issue #54) ----------------------
+testtheme="$here/series/electron/erfana-test-theme-color-window-on-top.diff"
+if g apply --3way --index "$testtheme" >/dev/null 2>"$here/.local/scratch/testtheme.err"; then
+  g commit -q --no-verify -m "test: keep the window of the theme colour test on top
+
+Chromium sends the theme colour event only after the page was drawn. Windows
+does not draw a page whose window is fully covered, so the test timed out
+when another window lay over it. Official Electron does the same.
+
+Erfana test change, erfana-engine issue #54." || die erfana-test-theme-color "commit failed"
+  echo "STEP|erfana-test-theme-color|OK|applied"
+else
+  die erfana-test-theme-color "does not apply: $(grep -m3 -E 'error|conflict' "$here/.local/scratch/testtheme.err" | tr '\n' ';')"
+fi
+
 # --- Chromium patches into patches/chromium ----------------------------------
 [ -n "$(tail -c1 patches/chromium/.patches)" ] && echo >> patches/chromium/.patches
 while IFS='|' read -r name subject || [ -n "$name" ]; do
