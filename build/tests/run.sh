@@ -460,4 +460,25 @@ for f in port.sh chromium-check.sh; do
 done
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
+# G3 on Linux: the reader of the probe results (g3-linux.sh --judge) must fail on an ERROR, a missing check, a program that
+# did not finish, too few cycles, a missing result file and a mix of engines. Fixtures only: no container, no engine.
+g3_case() { # g3_case <name> <JavaScript that changes the results r, by group>: PASS or FAIL, and the exit code
+  mkdir -p "$W/g3-$1"
+  node -e '
+    const fs = require("node:fs"), groups = { a: "1,2,3,6,5,9,10,13", b: "1,2,4,5b", k3: "8,8b", t5c: "5c", os: "3os,8os,8f", axs: "11,S", rl: "7b", dbg: "7" }, r = {};
+    for (const [tag, list] of Object.entries(groups)) {
+      r[tag] = { versions: { electron: "1.2.3", chrome: "9.9" }, finished: "now", initialWebview: { attached: true }, checks: {} };
+      for (const id of list.split(",")) { r[tag].checks[id] = id === "7" ? { done: 56 } : {}; r[tag].checks[id + "-ms"] = 1; }
+    }
+    new Function("r", process.argv[2])(r);
+    for (const tag in r) fs.writeFileSync(`${process.argv[1]}/results-${tag}.json`, JSON.stringify(r[tag]));' "$W/g3-$1" "$2"
+  bash "$HERE/../g3-linux.sh" --judge "$W/g3-$1" > "$W/g3-$1.out"; echo "$? $(grep -o '^G3 [A-Z]*: [0-9]* problems' "$W/g3-$1.out")"
+}
+check "G3 Linux: all checks finished" "$(g3_case good '')" "0 G3 PASS: 0 problems"
+check "G3 Linux: a check reports ERROR" "$(g3_case error 'r.a.checks["9"] = { ERROR: "x" }')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: a check did not run" "$(g3_case missing 'delete r.os.checks["8f"]')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: the program stopped early" "$(g3_case early 'delete r.k3.finished')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: 7 with too few cycles" "$(g3_case cycles 'r.dbg.checks["7"].done = 50')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: no result file" "$(g3_case nofile 'delete r.rl')" "1 G3 FAIL: 1 problems"
+check "G3 Linux: results of two engines" "$(g3_case mixed 'r.b.versions.electron = "1.2.4"')" "1 G3 FAIL: 1 problems"
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }

@@ -110,7 +110,7 @@ TESTS:
   G0 patches + manifests: PASS/FAIL
   G7 versions: PASS/FAIL (<process.versions>)
   G1 spec subset: PASS/FAIL/SKIPPED (<failing test names>)
-  G3 probe: not run (manual)
+  G3 probe: PASS/FAIL/not run (last line of build/g3-linux.sh, run by hand)
 CHECKS ON THE FINISHED BUILD (all before the publish step; time and output line of each):
   source state: <the lines of source-state.txt, with the reason for each change>
   full screen, clicks: PASS/FAIL (<last line of compare.js>)
