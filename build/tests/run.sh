@@ -128,6 +128,12 @@ passes "5 --drop an old build root" drop_root "$W/oldroot"
 
 # 6. keep-awake: caffeinate that exits at once
 refuses "6 keep-awake (macOS): caffeinate exits" "caffeinate exited at once" bash -c "$(declare -f log die keep_awake); LOGDIR='$LOGDIR'; KEEP_AWAKE_OS=Darwin; caffeinate() { return 1; }; keep_awake"
+# The Bluetooth question comes before G1 (issue #46): a stub app that never ends is a question nobody answers.
+printf '#!/bin/sh\nexec sleep 60\n' > "$W/app-waits"; printf '#!/bin/sh\nexit 3\n' > "$W/app-fails"; printf '#!/bin/sh\nexit 0\n' > "$W/app-ok"
+chmod +x "$W"/app-*
+refuses "Bluetooth question: nobody answers" "nobody answered the macOS question" ask_bluetooth_question "$W/app-waits" 2
+refuses "Bluetooth question: the app fails" "Bluetooth question app failed (exit 3)" ask_bluetooth_question "$W/app-fails" 5
+passes "Bluetooth question: answered" ask_bluetooth_question "$W/app-ok" 5
 
 # 7. remote cache: config not switched; token invalid (e stub fails)
 echo '{"remoteBuild":"none"}' > "$BT/configs/evm.erfana-release.json"

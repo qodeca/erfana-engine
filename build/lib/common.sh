@@ -500,6 +500,25 @@ g1_summary() {
   fi
 }
 
+# macOS asks "Allow … to use Bluetooth?" when it has no answer yet for the program that starts the app (such as
+# Terminal), and the app stands still until a person answers. In the middle of G1 that stopped a navigator.serial
+# test for 129 s (issue #46), so the question comes first, on its own.
+ask_bluetooth_question() { # <electron binary> <limit in seconds>
+  local pid i rc=0
+  "$1" "$REPO/build/lib/bluetooth-question" --user-data-dir="$STATE/bluetooth-question-profile" -ApplePersistenceIgnoreState YES >>"$LOGDIR/test.log" 2>&1 & pid=$!
+  for ((i = 0; i < $2; i++)); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      wait "$pid" || rc=$?
+      [ "$rc" -eq 0 ] || die "the Bluetooth question app failed (exit $rc) – see $LOGDIR/test.log"
+      log "Bluetooth question: answered or not needed"; return 0
+    fi
+    [ "$i" -ne 5 ] || log "ACTION: look at the screen. If macOS asks to use Bluetooth, answer it; the tests wait for up to $2 s"
+    sleep 1
+  done
+  kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  die "nobody answered the macOS question about Bluetooth in $2 s – answer it, then run --from test (issue #46)"
+}
+
 TESTS_RAN=0   # set by step_test; write_report shows state/tests.txt only when the gates ran in this run
 step_test() {
   TESTS_RAN=1
@@ -515,6 +534,7 @@ step_test() {
   if [ "$SKIP_TESTS" = 0 ]; then
     ( cd "$EDIR" && run_logged test node script/yarn.js install --immutable ) || die "yarn install in electron/"
     local files="spec/webview.spec.ts spec/api-web-contents.spec.ts spec/api-debugger.spec.ts spec/chromium.spec.ts spec/api-session.spec.ts spec/erfana-surface-embed-fixes.spec.ts spec/erfana-fullscreen-activation.spec.ts"
+    if declare -F platform_pretest >/dev/null; then platform_pretest; fi
     # CI=1 so Electron's own CI skip rules apply (e.g. hasCapturableScreen()); BUILD.md § Test gates
     local start=0 rc=0
     [ -f "$LOGDIR/test.log" ] && start="$(wc -l < "$LOGDIR/test.log")"
