@@ -21,7 +21,7 @@ You are building one platform (windows-x64) of Erfana's own Electron: stock Elec
 - Stop only processes you started (by PID); never `pkill -f`.
 
 ## 1. Get the instructions
-Clone `https://github.com/qodeca/erfana-engine` to the folder the owner gives you (not the drive root) (a folder with **no `node_modules` in it or any parent folder**), with `git clone -c core.autocrlf=false -c core.longpaths=true <url> <folder>` – Git for Windows would otherwise convert the patch files to CRLF and break them. Read `build/BUILD.md` fully – it is the runbook; this prompt only adds the reporting rules. Note the commit you are on (`git rev-parse HEAD`).
+Clone `https://github.com/qodeca/erfana-engine` to the folder the owner gives you (not the drive root) (a folder with **no `node_modules` in it or any parent folder**), with `git clone -c core.autocrlf=false -c core.longpaths=true <url> <folder>` – Git for Windows would otherwise convert the patch files to CRLF and break them. If that folder already holds the clone, do not clone again: run `git switch main && git pull --ff-only` in it, and stop and report if that fails. Exception: when a `RESUME` line in the parameters continues a build that has started and does not say `git pull`, stay on the current commit. Read `build/BUILD.md` fully – it is the runbook; this prompt only adds the reporting rules. Note the commit you are on (`git rev-parse HEAD`).
 
 ## 2. Prerequisites
 Check each item of BUILD.md § 3 "Windows x64" and record the versions you find. Specifically:
@@ -38,8 +38,10 @@ Missing user-level tools: install them. Anything marked **admin** in BUILD.md: a
 The build root is `C:\b` (the script's Windows default): a short, real folder outside the clone, because Chromium's generated paths pass the 260-character limit that some build tools keep even with `LongPathsEnabled` (BUILD.md § 3 Windows, long paths). The clone stays where it is, with no `node_modules` in any parent of the clone or of `C:\b`. `C:` must be a local NTFS SSD with at least 250 GB free; check with `Get-PSDrive C`. Do not pass `-Root <dir>` unless the owner gives another folder; it must be short (`<root>\electron\src\` at most 40 characters) and real – never a `subst` drive or a junction, because Chromium's TypeScript steps resolve real paths and fail with "path is on mount" (preflight refuses both). The Windows Security exclusion (§ 2) must cover `C:\b`. If an earlier build sits under a long path (for example `<clone>\.local\build`), do not start over: follow BUILD.md § 3 "Moving an existing build" (rename to `C:\b`, junction at the old location, re-add the exclusion – ask the owner, **admin** – then `-From build -NoUpload`, or without a desktop the steps in § 5). Record the free space and the machine (CPU model, cores, RAM).
 
 ## 4. Signing key (this machine's own)
-This machine signs its own `SHASUMS256-windows-x64.txt` with its **own** minisign key; no key is ever copied from or to another machine (BUILD.md § 4). Run these from the clone folder, after `git pull`:
-- If `build/keys/windows-x64.pub` exists **and** this machine has the matching secret key – check with `Test-Path $env:ERFANA_MINISIGN_KEY` (or `Test-Path .local\keys\erfana-electron-windows-x64.key` when the variable is not set), never read the file – use it. If the owner gave another path, set `ERFANA_MINISIGN_KEY` to it.
+This machine signs its own `SHASUMS256-windows-x64.txt` with its **own** minisign key; no key is ever copied from or to another machine (BUILD.md § 4). Run these from the clone folder, after § 1:
+- First check that `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
+- Then run `gh pr list --head reports/windows-x64-key --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number'`. If it prints a pull request, a new or replaced key waits for its merge: tell the owner and stop. `main` still has the old key or none, so a build would run for hours and fail at the publish step.
+- If `build/keys/windows-x64.pub` exists **and** this machine has the matching secret key – check with `Test-Path $env:ERFANA_MINISIGN_KEY` (or `Test-Path .local\keys\erfana-electron-windows-x64.key` when the variable is not set), never read the file – use it. If the owner gave another path, set `ERFANA_MINISIGN_KEY` to it. If the variable names a file that does not exist, also look at the default path `.local\keys\erfana-electron-windows-x64.key`; if a key is there, stop and ask the owner which one is right.
 - If `build/keys/windows-x64.pub` does **not** exist but this machine already has the secret key, its pull request (`reports/windows-x64-key`) is not merged yet: tell the owner and stop. Do not create a second pair.
 - If neither exists, create this machine's key pair now, without a password (`-W`), and do not show, read or copy the secret key:
   ```
@@ -55,9 +57,8 @@ This machine signs its own `SHASUMS256-windows-x64.txt` with its **own** minisig
   5. `git push origin reports/windows-x64-key` (plain push, no `-f`).
   6. `gh pr create --base main --head reports/windows-x64-key --title "chore: public signing key for windows-x64" --body "Public minisign key of the windows-x64 build machine. The secret key stays on that machine."`
   7. `git switch main`. Print the report of § 6 with `STATUS: BLOCKED`, `ERROR: the public key waits for its merge` and `NEW_KEY` set to the secret key's full path (`<clone>\.local\keys\erfana-electron-windows-x64.key`, resolved), so the owner can store it in 1Password. Do not commit this report. Then stop: the owner merges the pull request and sends you this prompt again in a new session.
-- If `build/keys/windows-x64.pub` exists but this machine has no secret key (for example a new or re-installed machine), do **not** create a new pair over it: ask the owner "build/keys/windows-x64.pub exists but this machine has no matching secret key – restore it from 1Password to <path>, or approve a replacement key pair?" and wait. A replacement is created as above, overwriting `build/keys/windows-x64.pub`, and goes through the same steps 1–7.
+- If `build/keys/windows-x64.pub` exists but this machine has no secret key (for example a new or re-installed machine), do **not** create a new pair over it: ask the owner "build/keys/windows-x64.pub exists but this machine has no matching secret key – restore it from 1Password to <path>, or approve a replacement key pair?" and wait. A replacement is created as above, overwriting `build/keys/windows-x64.pub`, and goes through the same steps 1–7. Before the `minisign -G` command, only move the old public key away: `Move-Item build\keys\windows-x64.pub .local\old-windows-x64.pub`. Never add `-f` to that command, because `-f` overwrites a secret key. Without it, minisign stops when a key file exists: then stop too, and tell the owner. In step 6, write "replacement public signing key" in the title. To replace a leaked key that is still on this machine, the owner first moves the old secret key file away; do not move or delete it yourself.
 If an older key is password-protected, the owner must also give a password file path for `ERFANA_MINISIGN_PASSWORD_FILE`.
-Check `gh auth status` shows an account that can write releases to `qodeca/erfana-engine`; if not, ask the owner to run `gh auth login`.
 
 ## 5. Build, test, publish
 Use PowerShell 7 to start the build script, not Git Bash (BUILD.md § 7); only the lines that save the source state run in Git Bash. Run `(Get-Process -Id $PID).SessionId` first. If it prints `0`, your shell has no desktop, and part 2 and the checks change as "Without a desktop" below says.
@@ -89,13 +90,13 @@ When part 2 ends with `DONE` and G1 is PASS, look at G3: if it says `NOT RUN`, r
 2. Print the report of § 6 with `STATUS: FAILED-TESTS` and wait for the owner's decision. Do not commit it and do not switch the branch before the publish step has finished.
 3. Only after the owner accepted each failing test by name, run the test step again in a normal window. Set `$env:ALLOW_TEST_FAILURES = '1'`, start the part 2 command with `'-Only','test'` in place of `'-From','build'` and with new output file names, then run `Remove-Item Env:ALLOW_TEST_FAILURES`. This run includes G3.
 4. `DONE` is not enough here: the script accepts every failure in this run, a crash too. Check each point of "Read the rerun" in BUILD.md § 5. If one is not true, go back to step 2.
-5. Look at G3, do the checks on the finished build, then part 3, all as above.
+5. Look at G3 (if it says `NOT RUN`, run it by itself, or without a desktop give the owner the command of step 2 below), do the checks on the finished build, then part 3, all as above.
 6. Name the accepted tests in the final report. Its status is `OK` when the publish step passed. In `QUESTIONS`, ask the owner to name these tests in the release notes too (RELEASE.md § 2).
 
 **Without a desktop** (`SessionId` is `0`), do this in place of `-From build`. The owner runs everything that opens a window, in a normal PowerShell 7 window in the clone folder:
 
 1. Run `-Only build`, `-Only package` and `-Only symbols`, all with `-NoUpload`, detached and one after another: start a step only when the one before ended with `DONE`. If this build root held an earlier build, add `-CleanOut` to the first `-Only build` run only, never to a resumed one: it deletes the build output.
-2. Give the owner the exact command for the test step: `pwsh -File build\build-windows.ps1 -Ref <REF> -Rev <REV> -Only test -NoUpload`. The result is in the newest `<root>\logs\<run>\REPORT-draft.md`. If G1 is red, follow "When G1 is red". The owner then also starts the rerun: `$env:ALLOW_TEST_FAILURES = '1'; try { pwsh -File build\build-windows.ps1 -Ref <REF> -Rev <REV> -Only test -NoUpload } finally { Remove-Item Env:ALLOW_TEST_FAILURES }`.
+2. Give the owner the exact command for the test step: `pwsh -File build\build-windows.ps1 -Ref <REF> -Rev <REV> -Only test -NoUpload`. The result is in the newest `<root>\logs\<run>\REPORT-draft.md`. If G1 is green, look at G3 there too. If it says `NOT RUN`, give the owner the command that runs G3 by itself, before the checks of step 3: `powershell -NoProfile -ExecutionPolicy Bypass -File build\g3-windows.ps1 -Electron <root>\electron\src\out\Release\electron.exe -Out <root>\logs\g3-<time>` (a new folder for `-Out`; the result is in its `g3-summary.txt`). If G1 is red, follow "When G1 is red". The owner then also starts the rerun: `$env:ALLOW_TEST_FAILURES = '1'; try { pwsh -File build\build-windows.ps1 -Ref <REF> -Rev <REV> -Only test -NoUpload } finally { Remove-Item Env:ALLOW_TEST_FAILURES }`.
 3. Then give the owner the PowerShell block of the checks on the finished build. Ask for the path of `checks.txt` that `Start-Transcript` prints. Its folder is `$Check`. It must be the newest folder of this tag and later than the last test step. Set `$Root`, `$Tag` and `$Check` in your shell.
 4. Read the output, read the crash report, and compare the files yourself. Part 3 has the same condition as with a desktop.
 5. To resume after a fix, run the failed step and each later one up to `symbols` with `-Only <step> -NoUpload`, then do steps 2 to 4 again. Do not use `-From`: it goes on into the test step.
@@ -112,16 +113,16 @@ Write the report below and print it as your final message. Each run has its own 
 Then commit it in this clone, after the build has stopped. Never create a git worktree (CLAUDE.md) and never push `main`. On Windows run these commands in Git Bash.
 
 1. Save the report as `.local/report.md`.
-2. Switch to the report branch:
-   - First report for this tag: `git fetch origin && git switch --no-track -C reports/windows-x64-<TAG> origin/main`
-   - `origin/reports/windows-x64-<TAG>` exists and its pull request is open: `git fetch origin && git switch -C reports/windows-x64-<TAG> origin/reports/windows-x64-<TAG>`
+2. Switch to the report branch. `gh pr list --head reports/windows-x64-<TAG> --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number'` shows which case it is (the filter leaves out pull requests from forks: anybody can open one with the same branch name):
+   - It prints a pull request: `git fetch origin && git switch -C reports/windows-x64-<TAG> origin/reports/windows-x64-<TAG>`
+   - It prints nothing (the first report for this tag, or the earlier pull request is merged): `git fetch origin && git switch --no-track -C reports/windows-x64-<TAG> origin/main`
 3. `cp .local/report.md build/reports/windows-x64-<TAG>.md`.
 4. `git add build/reports/windows-x64-<TAG>.md`.
-5. Regenerate the manifest, with its three header lines kept: `{ head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256; } > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256`
+5. Regenerate the manifest, with its three header lines kept: `( set -o pipefail; head -3 MANIFEST.sha256; git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256 | sed -E 's/^([0-9a-f]{64}) \*/\1  /' ) > .local/manifest.new && mv .local/manifest.new MANIFEST.sha256 && git add MANIFEST.sha256` (the `sed` part removes the `*` that `shasum` writes before each name on Windows; with it, every line of the file would change)
 6. `git status --short` must list only the report and `MANIFEST.sha256` – never a `.key` file.
 7. `git -c user.name=Qodeca -c user.email=noreply@qodeca.com commit -m "docs: build report windows-x64 <TAG>"`
-8. `git push origin reports/windows-x64-<TAG>` (plain push, no `-f`).
-9. If no pull request is open for the branch (`gh pr list --head reports/windows-x64-<TAG>` prints nothing): `gh pr create --base main --head reports/windows-x64-<TAG> --title "docs: build report windows-x64 <TAG>" --body-file .local/report.md`. The owner merges it.
+8. `git push origin reports/windows-x64-<TAG>` (plain push, no `-f`). If the push is refused, stop and tell the owner: the branch on GitHub holds a commit that is not on `main`.
+9. If no pull request is open for the branch (the command of step 2 prints nothing): `gh pr create --base main --head reports/windows-x64-<TAG> --title "docs: build report windows-x64 <TAG>" --body-file .local/report.md`. The owner merges it.
 10. `git switch main`.
 
 ```
@@ -140,7 +141,7 @@ TESTS:
   G0 patches + manifests: PASS/FAIL
   G7 versions: PASS/FAIL (<process.versions>)
   G1 spec subset: PASS/FAIL/SKIPPED (<failing test names>)
-  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from the TESTS block of `REPORT-draft.md`, or from `g3-summary.txt` when G3 ran by itself; <checks with ERROR>)
+  G3 probe: PASS/FAIL/NOT RUN/SKIPPED (from the TESTS block of `REPORT-draft.md`, or from `g3-summary.txt` when G3 ran by itself; <checks with ERROR or SKIPPED>)
 CHECKS ON THE FINISHED BUILD (all before the publish step; time and output line of each):
   source state: <the lines of source-state.txt, with the reason for each change>
   full screen, clicks: PASS/FAIL (<last line of compare.js>)

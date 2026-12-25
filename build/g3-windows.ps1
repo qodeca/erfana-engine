@@ -5,8 +5,8 @@
 # Runs surface-embed-pr54314\probe-app-fixed with the steps of fixes\retest\run.sh (the macOS G3 run) plus the
 # accessibility check (11) and the native <select> popup (S), each step a fresh probe process, then writes
 # <Out>\g3-summary.txt and <Out>\g3-summary.json: one line per check - ok, ERROR or SKIPPED - and the run's verdict.
-# Verdict PASS: every step finished (no watchdog, no fatal) and no check reported ERROR. SKIPPED is allowed only for
-# the heavy-site step (7c), which needs the internet and runs only with -WithNetwork.
+# Verdict PASS: every step finished (no watchdog, no fatal) and no check reported ERROR or SKIPPED. The heavy-site
+# step (7c) needs the internet and runs only with -WithNetwork; without that switch it is not in the summary.
 #
 # Needs an unlocked, interactive desktop (real keys, screen grabs, the foreground window), as G1 does. The probe's
 # Windows helper (probe-app-fixed\win\probe-input.ps1) sends keys only while the probe owns the foreground.
