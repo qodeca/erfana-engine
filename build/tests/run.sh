@@ -431,6 +431,18 @@ for f in port.sh chromium-check.sh; do
   got="$(printf 'a.patch|one\nb.patch|two' | bash -c "$loop"$'\n  echo "$name"\ndone' | tr '\n' ' ')"
   check "$f: reads the last patch without a final newline" "$got" "a.patch b.patch "
 done
+# port.sh skips fix 10 only when Electron has its own fix (electron/electron#55573) and the old member is gone from both files.
+cond="$(grep -F "if grep -qF 'frame_host->GetBrowserContext()'" "$HERE/../../tools/port.sh")"
+H="$W/hints"; mkdir -p "$H"
+fix10() { # fix10 <text of the .cc> <text of the .h>
+  printf '%s\n' "$1" > "$H/h.cc"; printf '%s\n' "$2" > "$H/h.h"
+  hints="$H/h" bash -c "$cond"$'\n  echo skip\nelse echo apply; fi'
+}
+new='electron::api::Session::FromBrowserContext( frame_host->GetBrowserContext());'
+check "port.sh fix 10: old code - applied" "$(fix10 'FromBrowserContext(browser_context_);' 'raw_ptr<content::BrowserContext> browser_context_ = nullptr;')" apply
+check "port.sh fix 10: upstream fix - skipped" "$(fix10 "$new" 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" skip
+check "port.sh fix 10: upstream call, but the pointer is still in the header - applied" "$(fix10 "$new" 'raw_ptr<content::BrowserContext> browser_context_ = nullptr;')" apply
+check "port.sh fix 10: pointer gone, but no upstream call - applied" "$(fix10 'return;' 'const content::GlobalRenderFrameHostId render_frame_host_id_;')" apply
 # No loop in these scripts may drop the last line of a list file that has no final newline.
 check "port.sh, chromium-check.sh, fetch-chromium.sh: no \"while IFS= read\" loop without the last-line guard" "$(cd "$HERE/../../tools" && grep -nE 'while IFS=[^ ]* read -r [a-z ]+; do' port.sh chromium-check.sh fetch-chromium.sh | cut -d: -f1,2 | tr '\n' ' ')" ""
 [ "$fails" -eq 0 ] && echo "release guards forced-failure tests: PASS" || { echo "release guards forced-failure tests: $fails FAILED"; exit 1; }
