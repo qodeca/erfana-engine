@@ -4,7 +4,7 @@
 
 > **Known risk – full screen.** Up to about 5 seconds after a user click, a page may switch to full screen, also when the user has already moved to another part of the app, such as an address bar. It then stays full screen until somebody closes it. Stock Electron 46 refuses that. This build turns that check off (Chromium feature `SuppressFullscreenFromUnfocusedView`, fix 11) for every page, and an app cannot turn it on again. Electron 44 behaved the same way. When another window is active, the page is refused (fix 14), but only if the app's permission check refuses `automatic-fullscreen`; an app with no check handler allows it. A page still needs a click, as long as the app's permission check refuses `automatic-fullscreen`; with no check handler, or one that allows it, no click is needed. An app that refuses `fullscreen` itself stops all of it. The owner accepted this on 2026-12-23 (engine issue #1).
 
-Erfana's own Electron build: the patch series, the scripts that build and release it, and the research behind it. It also backs up everything about the custom Electron build Erfana is evaluating for its browser tab: Electron draft PR [electron/electron#54314](https://github.com/electron/electron/pull/54314) ("refactor: host `<webview>` guests through Surface Embed", head `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745`, Chromium 155.0.8046.0), the fixes written for it, the build scripts and logs, the probe apps and their results, and the research reports.
+Erfana's own Electron build: the patch series, the scripts that build and release it, and the research behind it. Since 2026-12-24 the `develop` branch of [qodeca/erfana](https://github.com/qodeca/erfana) runs only on this engine; [`electron-engine.lock.json`](https://github.com/qodeca/erfana/blob/develop/electron-engine.lock.json) there says which release. It also backs up everything about the first custom Electron build that Erfana evaluated for its browser tab: Electron draft PR [electron/electron#54314](https://github.com/electron/electron/pull/54314) ("refactor: host `<webview>` guests through Surface Embed", head `d2ebbd30a541893d96f9ecfa5b9cb26b50bd6745`, Chromium 155.0.8046.0), the fixes written for it, the build scripts and logs, the probe apps and their results, and the research reports.
 
 Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-pr54314/` and the older folders in `research/` are copies.
 
@@ -13,7 +13,7 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | Path | What it is |
 |---|---|
 | [`build/BUILD.md`](build/BUILD.md) | Runbook: prerequisites per OS, build, test gates, per-machine signing keys, publishing a GitHub Release `v<electron-version>-erfana.<n>`, and reading a crash report (§ 8) |
-| [`build/UPDATE.md`](build/UPDATE.md) | Moving to a newer official Electron |
+| [`build/UPDATE.md`](build/UPDATE.md) | Moving to a newer official Electron, and moving Erfana to any new build (§ 3) |
 | [`build/RELEASE.md`](build/RELEASE.md) | How the owner starts, verifies and promotes the three platform builds |
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
@@ -21,6 +21,7 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | `build/tests/run.sh` | Self-tests of the build scripts: the G1 summary parser and one forced failure per release guard |
 | [`build/reports/`](build/reports) | The build agents' reports, named `<platform>-<tag>.md`; not every tag has one |
 | [`docs/plans/`](docs/plans) | Plans, such as the work left before Erfana can ship this engine |
+| [`docs/erfana-workarounds.md`](docs/erfana-workarounds.md) | Engine behaviours that Erfana works around. Look here first for a `<webview>` bug report |
 | `build/keys/<platform>.pub` | Each build machine's own minisign public key (`macos-arm64`, `windows-x64`, `linux-x64`). A platform's release files are verified with `SHASUMS256-<platform>.txt`, its `.minisig` and that key. Secret keys stay on their machine (`.local/keys/`, git-ignored) and in 1Password – never in git ([BUILD.md § 4](build/BUILD.md#4-signing-keys)) |
 | [`series/`](series) | The patch series applied onto an official `electron/electron` checkout: `chromium/` (our Chromium patches + `order.txt`, and `testing/` for Testing builds only), `electron/` (Erfana fixes 3, 6, 7, 9, 10, 11, 12, 13 and 14, our own specs, PR #54314's commits as `pr54314.bundle` and as patch files, and two `hotfix-46-*.delta.patch` files that are not part of the series: they were used once, on beta.5 builds already in progress), `orig-155/` (first versions, reference), `PORT-REPORT.md` (its last section lists every fix by number) |
 | [`tools/`](tools) | `port.sh` (applies the series), `port-check.sh` (the "does it still fit" canary for any Electron ref) and helpers |
