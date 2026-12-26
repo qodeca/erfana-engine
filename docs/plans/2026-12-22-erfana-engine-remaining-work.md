@@ -71,7 +71,7 @@ Shared work:
 - [x] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
 - [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
-- [ ] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Nothing of Erfana's move was run on Windows, except the checks in its CI (type check, unit tests and similar).
+- [x] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Done on 2026-12-25 with 5 failures, results in #68. From now on, the Erfana project does this work: qodeca/erfana#704.
 - [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the Erfana project does them, [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check covers Linux since qodeca/erfana#689 (2026-12-25; #67, step 1b).
 - [ ] After Erfana's checks and the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
 

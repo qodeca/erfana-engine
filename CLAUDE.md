@@ -7,7 +7,7 @@ The delivery process is imported here, so it loads at session start and is bindi
 ## VERY IMPORTANT: this is a standalone project
 This rule comes before every other rule, guide and issue in this repository. The owner set it on 2026-12-26.
 
-- **erfana-engine is part of the Erfana suite of projects, but it stands alone.** Work only inside this project's own folder and its own GitHub repository, `qodeca/erfana-engine`.
+- **erfana-engine is part of the Erfana suite of projects, but it stands alone.** Work only inside this project's own folder and its own GitHub repository, `qodeca/erfana-engine`. The places on the same computer that `build/BUILD.md` and `SDLC.md` name for a build belong to this project too: the build root (for example `C:\b` on Windows), the crash files and the path of the signing key.
 - **Never touch Erfana itself** (`qodeca/erfana`): do not change, build, run, test or release it, and do not push, open pull requests or merge there. Testing Erfana is not the job of this project.
 - **Two exceptions:** you may add an issue to the GitHub issues of `qodeca/erfana` when it is needed. You may push the source code of a release to `qodeca/electron`, each time only after the owner's yes.
 - **All work comes from this project** and its own [list of GitHub issues](https://github.com/qodeca/erfana-engine/issues).
