@@ -7,7 +7,7 @@ Binding rules for special cases. [SDLC.md](../SDLC.md) holds the rules for every
 - Issues here use GitHub's default labels and these: `macos`, `windows` and `linux` say which machine does the work, and `release: …` groups the issues of one release. A bug carries the `[Bug]: ` title prefix and the `bug` label. Labels describe the work; no process or check reads them.
 - Never put a security vulnerability in a public issue. Tell the owner directly: private vulnerability reporting is off in this repository.
 - Mark each open question blocking or non-blocking. The maintainer may waive a readiness item by saying so on the ticket.
-- A covering spec lives in the Erfana repository (`specs/registry.json`). It adds the acceptance criteria (each with an ID), the business rules, the happy and main unhappy paths, the impact on data and permissions, and the dependencies.
+- The covering spec of the first releases, spec 027, lives in the Erfana repository. Read it there, but do not change it: ask for a change with an issue in `qodeca/erfana` ([CLAUDE.md](../CLAUDE.md)). A new covering spec for the engine goes in this repository. A covering spec adds the acceptance criteria (each with an ID), the business rules, the happy and main unhappy paths, the impact on data and permissions, and the dependencies.
 
 ## What a review checks
 
@@ -49,7 +49,7 @@ There are none today. A new one follows these rules:
 
 - The release steps are in [BUILD.md](../build/BUILD.md) § 6 and [RELEASE.md](../build/RELEASE.md). The owner gives the go and clears the pre-release flag.
 - Build a release only from a commit that is already on `main`. Never tag unmerged work.
-- Release notes are written for users and credit the real authors.
+- Every release has comprehensive release notes, so that the Erfana project can decide if it should or must upgrade ([RELEASE.md § 6](../build/RELEASE.md#6-release-notes)). They credit the real authors.
 - **After release:** an agent that did not build the platform verifies what was published (RELEASE.md § 3), and closes the issues the released pull requests fixed (only through `fixes`, `closes` or `resolves` links).
 - **When a release is bad:** never unpublish, never delete an asset and never rewrite a released tag. Ship a new `REV`, tell the owner, and write a short incident note in `build/reports/`.
 - **A hotfix** still goes through a pull request and every check: first a failing test that reproduces the

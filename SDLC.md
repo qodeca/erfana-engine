@@ -117,7 +117,7 @@ Required when a change touches a trust boundary (`docs/sdlc-details.md` § Trust
 
 ### Architecture review
 
-Required before you add a patch to the series, a build step, a release file, a platform, a trust boundary or a downloaded dependency. Check it against `build/BUILD.md`, `build/UPDATE.md` and what Erfana expects from the engine. A decision that is expensive to reverse gets a record in the Erfana repository, `docs/adrs/`.
+Required before you add a patch to the series, a build step, a release file, a platform, a trust boundary or a downloaded dependency. Check it against `build/BUILD.md`, `build/UPDATE.md` and what Erfana expects from the engine. A decision that is expensive to reverse gets a record in this repository, `docs/adrs/`.
 
 ## Merging
 

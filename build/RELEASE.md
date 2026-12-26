@@ -84,16 +84,32 @@ The agent resumes in the same build root (never wiped) and pushes a new report c
 
 First, each build machine makes a second copy of its crash files ([BUILD.md § 8](BUILD.md#8-crash-files-read-a-crash-report)), and the owner moves it to a private place on another disk.
 
-Then Erfana's own checks must pass while the release is still a pre-release. They run in `qodeca/erfana`, on a commit whose `electron-engine.lock.json` pins `<TAG>` for all three platforms ([UPDATE.md § 3](UPDATE.md#3-build-test-release) says how Erfana moves to a build):
+Then the release notes are complete (§ 6), because Erfana reads them before it moves to the build.
 
-1. **Browser tests:** 0 failed and 0 flaky in the CI workflow `E2E (Linux, xvfb)`. Use a run whose shards ran, for example a push to `develop`, and write down the number of tests: on a change of documents only, the workflow is green with 0 tests.
-2. **Supply chain:** `node scripts/release-supply-chain.mjs --engine own --dry-run` ends with exit code 0. Its output must name `darwin-arm64`, `win32-x64` and `linux-x64`. The script checks the Linux files too since [qodeca/erfana#689](https://github.com/qodeca/erfana/pull/689) (2026-12-25), although Erfana does not ship for Linux: the owner decided that a check by hand (§ 3) is not enough. § 3 does not check the fuses (switches inside the Electron binary), and it does not compare the zip with the sha256 in Erfana's lock.
-3. **Packaging:** a green dry run of the release workflow: `gh workflow run release.yml -R qodeca/erfana --ref <branch that pins TAG> -f dry-run=true`. The run waits for the owner's approval (`production-signing`), and then it signs and notarizes, but it uploads no release ([release.md](https://github.com/qodeca/erfana/blob/develop/docs/build/release.md), § Lessons 1).
-4. **Select outline:** in Erfana, the outline stays on the element when its area scrolls (027-AC-002).
-5. **Browser tests by hand:** a full run of `npm run test:e2e` on macOS and one on Windows, 0 failed, because Erfana's CI runs these tests only on Linux. The promotion waits for both (owner decision, 2026-12-25). Which failures can still count, and which test must run on Windows, is in check 4 of [027-FR-022](https://github.com/qodeca/erfana/blob/develop/specs/spec-t3-027-erfana-engine-ship-ready/requirements/02-requirements.md#final-build-fr-016-to-fr-020-fr-022). Write down the numbers of passed, failed and skipped tests, and the name of each failed or skipped test.
+Then Erfana's own checks must pass while the release is still a pre-release. **The Erfana project does them, not this one** ([CLAUDE.md](../CLAUDE.md)). An agent here does only this:
 
-Write each result, and the owner's yes with its date, in `verification/results.md` of spec 027 in `qodeca/erfana` **before** the promotion, and save the full outputs in the same `verification/` folder. Nobody can repeat this later. Also save the output of `gh release view <TAG> -R qodeca/erfana-engine --json isPrerelease` while the checks run (`true`) and after the promotion (`false`). The checks are 027-AC-002, -020 and -021 in [its acceptance list](https://github.com/qodeca/erfana/blob/develop/specs/spec-t3-027-erfana-engine-ship-ready/requirements/03-acceptance.md). If a check fails or did not run, the release stays a pre-release, and a repair gets a new `REV`.
+1. **Ask for the checks:** add an issue in `qodeca/erfana` that names `<TAG>`, links the release notes and asks for the result.
+2. **Wait for the result** of the Erfana project. The promotion waits for these checks (owner decision, 2026-12-25): the browser tests on Linux, macOS and Windows, the supply-chain check, the dry run of Erfana's release workflow, and the Select outline in Erfana. The exact list is 027-FR-022, with 027-AC-002, -020 and -021, in [spec 027](https://github.com/qodeca/erfana/blob/develop/specs/spec-t3-027-erfana-engine-ship-ready/requirements/03-acceptance.md). The Erfana project also writes its results file, with the owner's yes, before the promotion.
+3. **A failed or missing check** keeps the release a pre-release. When the engine is the cause, it becomes an issue here, and the repair gets a new `REV`.
 
-Only a dry run accepts a pre-release engine. A real Erfana release refuses it, so the promotion comes before the Erfana release. The source code in `qodeca/electron` is a separate decision of the owner ([remaining work](../docs/plans/2026-12-22-erfana-engine-remaining-work.md), item 6).
+Only a dry run accepts a pre-release engine. A real Erfana release refuses it, so the promotion comes before the Erfana release. The source code in `qodeca/electron` is a separate step, each time after the owner's yes.
 
 When all three platforms verify and these checks pass, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+
+## 6. Release notes
+
+Every release has comprehensive release notes (owner decision, 2026-12-26). They let the Erfana project decide if it **should** or **must** upgrade, without reading this repository. The build scripts write only a first paragraph. After the last platform has published, the agent that the owner names drafts the full text. The owner approves it, and then it goes in with `gh release edit <TAG> -R qodeca/erfana-engine --notes-file <file>`. Keep the first paragraph: it holds the commit of the series, the signatures and the known risk.
+
+Write for a reader who does not know the engine. The notes have these parts, in this order. A part with nothing to say stays, with the word "None".
+
+| Part | What it says |
+|---|---|
+| **Upgrade advice** | One of three words, with the reason: **must** (a security fix that Erfana needs, a crash, lost data, or a fault that Erfana's users meet), **should** (useful fixes, no urgent one) or **optional**. Name the release that Erfana comes from |
+| **Versions** | Electron, Chromium and Node, before and after |
+| **What changed for Erfana** | Each new, changed or dropped fix since the last release: what the user or the app sees, and the issue. Then the changes in Electron and Chromium between the two versions that matter for Erfana, with a link to Electron's own release notes |
+| **Security** | The security fixes that come with the new Electron and Chromium versions, with their CVE numbers when they are public |
+| **What Erfana must do** | Changes in the API or in behaviour, workarounds that are no longer needed or that can break ([list](../docs/erfana-workarounds.md)), and what to test again |
+| **Known problems** | Known risks, and each accepted test failure by name and system |
+| **Proof** | The systems, the test results, the build reports, and how to verify the files (§ 3) |
+
+Compare with the last release that Erfana uses, not only with the last build. Take each fact from the series, an issue, a build report or the upstream release notes, and link it. Write "not checked" where nobody looked. The notes stay correct after the release: when a fault is found later, add it under "Known problems", with the date.
