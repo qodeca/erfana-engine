@@ -9,11 +9,11 @@ TOOLCHAIN: Fedora 45, kernel 7.3.9-300.fc45.x86_64, clang 24.0.0git (87a9299d09d
 ELECTRON_REF: v46.0.0-beta.8   ELECTRON_VERSION: 46.0.0-beta.8   CHROMIUM: 160.0.8195.45
 ELECTRON_BASE: 124b4cc442a241c2697ad72807513546a6cd80a9   ELECTRON_PATCHED: aef27d8b522b356df528cf45b4b31f12af8065ce (tree a5ebf89153d8a9004245d6adb17a269f759b2310, the same value as posted for macOS in #57 and Windows in #64)
 SERIES_COMMIT: aeae7cc53d449307062101508390144c4c2ff7f5
-TIMINGS: preflight, tools, checkout, init, package 0 min each (rounded down); sync 2 min; build about 121 min until it was interrupted, then 25 min after the resume; test 3 to 4 min for each of the 2 runs; publish 6 min
+TIMINGS: preflight, tools, checkout, init, package 0 min each (rounded down); sync 2 min; build about 121 min until it was interrupted, then 25 min after the resume; test 3 to 4 min for each of the 2 runs; publish 6 min; total about 160 min of running time
 TESTS:
   G0 patches + manifests: PASS
   G7 versions: PASS (46.0.0-beta.8 160.0.8195.45 26.15.1)
-  G1 spec subset: FAIL, 2 failed, 987 passed, 1051 skipped, the same in both runs. Both failures are known host failures of this machine (build/BUILD.md § 5), and the owner accepted both by name for this build on 2026-12-26:
+  G1 spec subset: FAIL, 2 failed, 987 passed, 1051 skipped, the same in both runs. Both failures are known host failures of this machine (build/BUILD.md § 3), and the owner accepted both by name for this build on 2026-12-26:
     - chromium.spec.ts:5082 > font fallback > should use Helvetica for sans-serif on Mac, and Arial on Windows and Linux
     - chromium.spec.ts:6484 > navigator.usb > supports device.forget()
     Each was retried 3 times by the runner and failed each time.
@@ -26,7 +26,7 @@ CHECKS ON THE FINISHED BUILD (all on 2026-12-26, before the publish step; times 
   full screen, --rules (13:53): PASS (exit 0, 6 cases)
   same files directly before publishing (15:10): same
   crash read with the kept files (13:54): PASS (0  electron!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x0]); without them the name is missing: yes (0  electron + 0x673faf4)
-  real dialogs, #16 (13:54): PASS (32 cases, 0 not valid, all as expected; the 10 <webview> cases that must close do close, and the controls stay)
+  real dialogs, #16 (13:54): PASS (32 cases, 0 not valid, all as expected; the 12 <webview> cases that must close do close, and the controls stay)
   the two specs "with an open JavaScript dialog" (13:59): passed by name, in a run of spec/webview.spec.ts on the program from the release zip (129 passed, 0 failed)
   start on Wayland, GNOME desktop (13:56): exit 0, window and <webview> loaded, no process ended early
   chromedriver (13:55): ChromeDriver 160.0.8195.45. mksnapshot (13:56): exit 0, made a snapshot from a one-line script
@@ -41,9 +41,9 @@ SIGNATURE: SHASUMS256-linux-x64.txt verified with build/keys/linux-x64.pub
 NEW_KEY: none (existing key used)
 WARNINGS:
   - The build process got a stop signal at 12:59 UTC, at step 48,395 of 49,015, because the session that started it ended. No compile error. It went on at 13:17 UTC in the same output folder, with 8 jobs in place of 14. --clean-out had emptied that folder at the start of this build.
-  - systemd-inhibit gave no sleep lock for the build and the first test run. Automatic suspend was off.
+  - systemd-inhibit gave no sleep lock for the build and both test runs. Automatic suspend was off.
   - Linux was the first system to publish, so it uploaded node-v46.0.0-beta.8-headers.tar.gz, and only the Linux checksum file lists it.
-  - The guide for the crash report test (BUILD.md § 8) names the same function in its own examples. The proof is the output of the reader, which also gives the build ID, the file and the line.
+  - The guide for the crash report test (BUILD.md § 8) names the same function, file and line in its own examples, so the answer alone proves little. The proof is the output of the reader for this crash report, with the build ID that only the files of this build have.
   - The host is Fedora, not Ubuntu 24.04.
 NOT CHECKED: G3 checks 7c (a heavy site) and 12 (input method), which are not part of the gate. chromedriver printed its version but opened no session.
 ERROR: none
