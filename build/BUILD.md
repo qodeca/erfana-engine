@@ -243,9 +243,20 @@ node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron content
 
 - `-j 10` limits the parallel jobs for a machine with about 32 GB of memory; with more memory, leave it out. `ERFANA_BUILD_JOBS` works only in the build scripts, not here.
 - To build again after a stop, run only the last command. `git apply` fails when the patch is already in.
-- **Checked on Linux** (Fedora 45, 2026-12-23) from an empty folder: steps 1 and 2, and `gn gen` of step 3. The compile was stopped at 31,763 of 52,666 steps with no error, so the whole of step 3 is not shown there.
+- **Checked on Linux** (Fedora 45, 2026-12-23) from an empty folder: steps 1 and 2, and `gn gen` of step 3. The compile was stopped at 31,763 of 52,666 steps with no error, so the whole of step 3 is not shown there. On 2026-12-25 the build of `v46.0.0-beta.8` in an older build root ended with exit code 0, with `-j 8` and the targets below added.
 
-`e` elsewhere in this guide means `node <root>/build-tools/src/e`. Run each test binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
+`e` elsewhere in this guide means `node <root>/build-tools/src/e`. Run each test binary with `--gtest_filter=…` (on Linux under the G1 Xvfb wrapper). When a test crashes, the launcher skips the rest of its batch: `--test-launcher-batch-limit=1` runs each test alone. On macOS, `content_browsertests` first needs `cp out/Testing/libffmpeg.dylib "out/Testing/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C/"` (a copy, not a link: the sandbox refuses a link); without it every test ends with "GPU process isn't usable". The patch exists because two stock Electron patches change interfaces that Chromium's content test helpers implement, so the content test binaries do not compile without it. It is test-only: `order.txt` never lists it (`port.sh` stops if it does), so release builds never carry it. Revert it (`git apply -R`) before a release build in the same tree. Run specs on a release build with `ELECTRON_OUT_DIR=Release`: without it the spec runner takes `out/Testing` first, and the targets above do not make the `gen/node_headers` it needs.
+
+**Specs on the Testing build.** Make the Node headers too, and run the specs with `ELECTRON_OUT_DIR=Testing` (on Linux under the G1 Xvfb wrapper):
+
+```bash
+cd "$ROOT/electron/src" &&
+node "$ROOT/build-tools/src/e" d autoninja -j 10 -C out/Testing electron:node_headers &&
+grep -E '#define NODE_(MAJOR|MINOR|PATCH)_VERSION' out/Testing/gen/node_headers/include/node/node_version.h &&
+grep -A1 "'node_version'" electron/DEPS
+```
+
+The version in the header must be the `node_version` of `DEPS`. The date of the header can be older than the build: ninja writes it again only when its source, the script or its arguments changed. `v46.0.0-beta.7` and `v46.0.0-beta.8` both have Node 26.15.1. Checked on Linux x64 (Fedora 45) on 2026-12-25: the three commands ran one by one, with full paths and `-j 8`; the block as written here was not run as a whole.
 
 **Web tests of our fixes (after step 3).** Two of our Chromium patches also hold a web test. Chromium's runner needs a few more small targets, and it starts a web server on the ports 8000, 8080 and 8443. On Linux, end the command with `content_shell image_diff minidump_stackwalk dump_syms`; without the last one the runner stops with `Unable to find dump_syms`:
 
