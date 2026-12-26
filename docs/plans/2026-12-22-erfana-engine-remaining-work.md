@@ -20,7 +20,9 @@ The order of work, the freeze and the owner's part are in [issue #59](https://gi
 |---|---|---|---|
 | Before the freeze | #56 (pull request), #27, #46, #60 | #54, #61 | #62, then #63 (last test) |
 | Build, check, publish | #57 | #64 | #65 |
-| After the builds | #66 (source code), #67 (move Erfana), #69 (proof and promotion) | #68 (Erfana's browser tests) | – |
+| After the builds | #66 (source code), #69 (proof and promotion) | – | – |
+
+The Erfana project moves Erfana to the build and tests it: qodeca/erfana#703 and qodeca/erfana#704. They replace #67 and #68 (owner decision, 2026-12-26).
 
 #16 holds the proof that dialogs close, for all 3 systems. Not part of this release: #70, a test build on Electron `main`.
 
@@ -70,7 +72,7 @@ Shared work:
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. Nobody has tried this yet.
 - [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
 - [ ] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Nothing of Erfana's move was run on Windows, except the checks in its CI (type check, unit tests and similar).
-- [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the steps are in [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check covers Linux since qodeca/erfana#689 (2026-12-25; #67, step 1b).
+- [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the Erfana project does them, [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check covers Linux since qodeca/erfana#689 (2026-12-25; #67, step 1b).
 - [ ] After Erfana's checks and the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
 
 macOS only:

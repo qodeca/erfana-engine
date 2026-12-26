@@ -49,7 +49,7 @@ There are none today. A new one follows these rules:
 
 - The release steps are in [BUILD.md](../build/BUILD.md) § 6 and [RELEASE.md](../build/RELEASE.md). The owner gives the go and clears the pre-release flag.
 - Build a release only from a commit that is already on `main`. Never tag unmerged work.
-- Release notes are written for users and credit the real authors.
+- Every release has comprehensive release notes, so that the Erfana project can decide if it should or must upgrade ([RELEASE.md § 6](../build/RELEASE.md#6-release-notes)). They credit the real authors.
 - **After release:** an agent that did not build the platform verifies what was published (RELEASE.md § 3), and closes the issues the released pull requests fixed (only through `fixes`, `closes` or `resolves` links).
 - **When a release is bad:** never unpublish, never delete an asset and never rewrite a released tag. Ship a new `REV`, tell the owner, and write a short incident note in `build/reports/`.
 - **A hotfix** still goes through a pull request and every check: first a failing test that reproduces the
