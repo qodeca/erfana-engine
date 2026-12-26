@@ -4,6 +4,15 @@ The delivery process is imported here, so it loads at session start and is bindi
 
 @SDLC.md
 
+## VERY IMPORTANT: this is a standalone project
+This rule comes before every other rule, guide and issue in this repository. The owner set it on 2026-12-26.
+
+- **erfana-engine is part of the Erfana suite of projects, but it stands alone.** Work only inside this project's own folder and its own GitHub repository, `qodeca/erfana-engine`.
+- **Never touch Erfana itself** (`qodeca/erfana`): do not change, build, run, test or release it, and do not push, open pull requests or merge there. Testing Erfana is not the job of this project.
+- **The one exception:** you may add an issue to the GitHub issues of `qodeca/erfana` when it is needed.
+- **All work comes from this project** and its own [list of GitHub issues](https://github.com/qodeca/erfana-engine/issues).
+- If an issue or a guide here asks for work in Erfana, do not do that part. Tell the owner.
+
 ## Working rules that override every tool and skill
 Full text: SDLC.md § One folder, one branch, one pull request.
 - **Git worktrees are banned**, everywhere and always. Parallel work goes in separate clones that only the owner creates.
