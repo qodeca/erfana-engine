@@ -30,7 +30,7 @@ The Erfana project moves Erfana to the build and tests it: qodeca/erfana#703 and
 - The release is built on beta.8. The work goes up to the normal release, Erfana's own checks included.
 - The source code is published in `qodeca/electron` as part of this release.
 - #27, #46 and #54 are solved before the freeze. #2, #19 and #40 are closed.
-- Fix 15 also closes the dialog of a plain window that closes or is destroyed. Official Electron leaves it open. This is accepted.
+- Fix 15 also closes the dialog of a plain window that closes or is destroyed. Official Electron leaves it open on Linux and Windows; on macOS it closes it too ([result](../../research/dialog-check/README-macos.md)). This is accepted.
 - Erfana's browser tests must also pass by hand on Windows and macOS before the promotion.
 - The full screen patch may have 64 changed lines (fixes 11, 13 and 14), more than the 30 of 027-NFR-001.
 - The engine tests and the checks on the finished build may run on the owner's own Mac screen.
