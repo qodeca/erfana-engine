@@ -73,7 +73,7 @@ When part 2 ends with `DONE` and the tests are green, do all checks of that sect
 
 All parts together run preflight → tools → checkout → init → sync → build → package → test → publish (BUILD.md § 1), stop at the first failure, and write `<root>/logs/<run>/main.log`, one log per step, `timings.txt` and `REPORT-draft.md`. A first build takes many hours; check progress every 30–60 minutes by reading the tail of `main.log` and the current step log – do not start a second copy. After a fix, resume with `--from <step> --no-upload` – never wipe the root.
 - Test gates (BUILD.md § 5) run inside the script. If G1 (spec subset) fails, do not set `ALLOW_TEST_FAILURES` yourself: report status FAILED-TESTS with the failing test names; the owner decides.
-- The publish step uploads only this platform's files plus `SHASUMS256-linux-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/linux-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand.
+- The publish step uploads only this platform's files plus `SHASUMS256-linux-x64.txt` and its `.minisig` (signed with this machine's key, checked against `build/keys/linux-x64.pub`), never another platform's files, and verifies sizes, the sha256 of a fresh re-download and the signature. Never upload or delete anything by hand. One exception: the second copy of the crash files, after the owner's yes, as BUILD.md § 8 says.
 - G1 runs under `xvfb-run` (virtual screen); no desktop needed.
 
 ## 6. Report

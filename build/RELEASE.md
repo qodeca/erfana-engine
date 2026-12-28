@@ -94,15 +94,15 @@ Then Erfana's own checks must pass while the release is still a pre-release. **T
 
 Only a dry run accepts a pre-release engine. A real Erfana release refuses it, so the promotion comes before the Erfana release. The source code in `qodeca/electron` is a separate step, each time after the owner's yes.
 
-**Publish the source code** (done for the first time on 2026-12-28, for `v46.0.0-beta.8-erfana.1`, [issue #66](https://github.com/qodeca/erfana-engine/issues/66)). One machine does it once, after all platforms have published. `E` is the Electron checkout in its build root, `<root>/electron/src/electron`:
+When all three platforms verify and these checks pass, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+
+**Publish the source code** (done for the first time on 2026-12-28, for `v46.0.0-beta.8-erfana.1`, [issue #66](https://github.com/qodeca/erfana-engine/issues/66)). One machine does it once, after all platforms have published. `TAG` is the release tag, and `E` is the Electron checkout in its build root, `<root>/electron/src/electron`; set both in the shell first:
 
 1. `git -C "$E" rev-parse "${TAG}^{tree}"` equals `electron_patched_tree` in all three `BUILD-INFO` files.
 2. No workflow in the tag or on the default branch of the fork does real work when a tag is pushed.
 3. The commits between the Electron base and the tag hold no secret, local path or private email address. A push to a public project cannot be taken back.
 4. After the owner's yes, push only this tag, with no force: `git -C "$E" push https://github.com/qodeca/electron.git "refs/tags/${TAG}"`.
 5. Fetch the tag into a new empty clone: its tree is the value of point 1. Write `${TAG}` with the braces: zsh reads `$TAG:r` in another way.
-
-When all three platforms verify and these checks pass, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
 
 ## 6. Release notes
 

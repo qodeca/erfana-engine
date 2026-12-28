@@ -46,7 +46,7 @@ WARNINGS:
   - The guide build/BUILD.md § 8 has 6 small gaps for a reader on Windows. They are listed in #64.
   - Python is 3.14.7; build/BUILD.md § 3 asks for 3.12. No step failed because of it.
   - The source tag was made and checked locally, not pushed (no source fork set: ERFANA_SOURCE_GIT).
-  - The second copy of the crash files is in a private project on GitHub, not on another disk as build/BUILD.md § 8 and build/RELEASE.md say. The owner decided this on 2026-12-28.
+  - The second copy of the crash files is in a private project on GitHub, not on another disk as build/BUILD.md § 8 and build/RELEASE.md said at aeae7cc. The owner decided this on 2026-12-28.
 NOT CHECKED: the dialog test clicks no box, so it does not show what confirm() returns. The crash report was not read in a sandbox.
 ERROR: none
 QUESTIONS: please name chromium.spec.ts:2151 in the release notes (build/RELEASE.md § 2)
