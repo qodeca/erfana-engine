@@ -1,4 +1,4 @@
-# sha256 of the GitHub Release assets of qodeca/erfana-engine, as <release tag>/<asset name>.
+# sha256 of the assets of the three pr54314-* GitHub Releases of qodeca/erfana-engine, as <release tag>/<asset name>. Engine builds have their own SHASUMS256-<platform>.txt.
 # Check after: gh release download <tag> -R qodeca/erfana-engine -D <tag>; then shasum -a 256 -c on the matching lines.
 
 ## release pr54314-ci-builds-2026-12-17
