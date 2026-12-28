@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-25): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since the same day (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The next release is `v46.0.0-beta.8-erfana.1`** (owner decision, 2026-12-25; see § The release `v46.0.0-beta.8-erfana.1`). `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-26): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since 2026-12-24 (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The next release is `v46.0.0-beta.8-erfana.1`** (owner decision, 2026-12-25; see § The release `v46.0.0-beta.8-erfana.1`). Its Linux files are published as a pre-release since 2026-12-26 (#65, [report](../../build/reports/linux-x64-v46.0.0-beta.8-erfana.1.md)); the check of these files on another machine is still open. #57 and #64 show the state of macOS and Windows. `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
