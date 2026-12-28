@@ -58,8 +58,8 @@ When an Electron line goes stable (e.g. `v46.0.0` after the betas), just use the
 
 1. **Test and publish** the pre-release `v46.0.3-erfana.1`: [BUILD.md § 5](BUILD.md#5-test-gates), with the checks on the finished build, then `--only publish`.
 2. **Verify** the files and their signatures: [RELEASE.md § 3](RELEASE.md#3-verify-a-platform-result). Erfana's install script checks the sha256, but not the signature.
-3. **Write the release notes** ([RELEASE.md § 6](RELEASE.md#6-release-notes)), then **ask the Erfana project to move to the build** with an issue in `qodeca/erfana`. Erfana's own agents make the change there; an agent of this project does not ([CLAUDE.md](../CLAUDE.md)). In the issue, name the new Electron version and the tag, say that the install script does not check the signature, and name each [behaviour that Erfana works around](../docs/erfana-workarounds.md) that the build changes. The guide of Erfana is [dependencies.md](https://github.com/qodeca/erfana/blob/develop/docs/build/dependencies.md#erfanas-own-electron-build-engine-lock).
-4. **Promote** after Erfana's checks: [RELEASE.md § 5](RELEASE.md#5-promote).
+3. **Write the release notes** ([RELEASE.md § 6](RELEASE.md#6-release-notes)), then **tell the Erfana project about the build** with an issue in `qodeca/erfana`. Erfana decides if and when it moves. Erfana's own agents make the change there; an agent of this project does not ([CLAUDE.md](../CLAUDE.md)). In the issue, name the new Electron version and the tag, say that the install script does not check the signature, and name each [behaviour that Erfana works around](../docs/erfana-workarounds.md) that the build changes. The guide of Erfana is [dependencies.md](https://github.com/qodeca/erfana/blob/develop/docs/build/dependencies.md#erfanas-own-electron-build-engine-lock).
+4. **Promote** after the owner's yes; this does not wait for Erfana: [RELEASE.md § 5](RELEASE.md#5-promote).
 
 ## 4. Moving to a new major line
 

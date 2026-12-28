@@ -84,17 +84,13 @@ The agent resumes in the same build root (never wiped) and pushes a new report c
 
 First, each build machine makes a second copy of its crash files ([BUILD.md § 8](BUILD.md#8-crash-files-read-a-crash-report)), and uploads it to the private project [`qodeca/erfana-engine-crash-files`](https://github.com/qodeca/erfana-engine-crash-files) after the owner's yes.
 
-Then the release notes are complete (§ 6), because Erfana reads them before it moves to the build.
+Then the release notes are complete (§ 6), because each user of the engine, such as Erfana, reads them before it moves to the build.
 
-Then Erfana's own checks must pass while the release is still a pre-release. **The Erfana project does them, not this one** ([CLAUDE.md](../CLAUDE.md)). An agent here does only this:
+**The promotion does not wait for Erfana** (owner decision, 2026-12-28; it replaces the one of 2026-12-25). Erfana is a user of the engine and decides itself if and when it tests and uses a build. When Erfana finds a fault in the engine, it opens an issue here, and the repair gets a new `REV`. If nobody tested the build inside Erfana, the release notes say so under "Known problems".
 
-1. **Ask for the checks:** add an issue in `qodeca/erfana` that names `<TAG>`, links the release notes and asks for the result.
-2. **Wait for the result** of the Erfana project. The promotion waits for these checks (owner decision, 2026-12-25): the browser tests on Linux, macOS and Windows, the supply-chain check, the dry run of Erfana's release workflow, and the Select outline in Erfana. The exact list is 027-FR-022, with 027-AC-002, -020 and -021, in [spec 027](https://github.com/qodeca/erfana/blob/develop/specs/spec-t3-027-erfana-engine-ship-ready/requirements/03-acceptance.md). The Erfana project also writes its results file, with the owner's yes, before the promotion.
-3. **A failed or missing check** keeps the release a pre-release. When the engine is the cause, it becomes an issue here, and the repair gets a new `REV`.
+The source code in `qodeca/electron` is a separate step, each time after the owner's yes and before the pre-release flag is cleared.
 
-Only a dry run accepts a pre-release engine. A real Erfana release refuses it, so the promotion comes before the Erfana release. The source code in `qodeca/electron` is a separate step, each time after the owner's yes.
-
-When all three platforms verify and these checks pass, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+When all three platforms verify (§ 3), the engine's own checks passed or the owner accepted each failure by name (§ 2), the release notes are in and the source code is public, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
 
 **Publish the source code** (done for the first time on 2026-12-28, for `v46.0.0-beta.8-erfana.1`, [issue #66](https://github.com/qodeca/erfana-engine/issues/66)). One machine does it once, after all platforms have published. `TAG` is the release tag, and `E` is the Electron checkout in its build root, `<root>/electron/src/electron`; set both in the shell first:
 
@@ -117,7 +113,7 @@ Write for a reader who does not know the engine. The notes have these parts, in 
 | **What changed for Erfana** | Each new, changed or dropped fix since the last release: what the user or the app sees, and the issue. Then the changes in Electron and Chromium between the two versions that matter for Erfana, with a link to Electron's own release notes |
 | **Security** | The security fixes that come with the new Electron and Chromium versions, with their CVE numbers when they are public |
 | **What Erfana must do** | Changes in the API or in behaviour, workarounds that are no longer needed or that can break ([list](../docs/erfana-workarounds.md)), and what to test again |
-| **Known problems** | Known risks, and each accepted test failure by name and system |
+| **Known problems** | Known risks, each accepted test failure by name and system, and what was not tested, for example the build inside the Erfana app |
 | **Proof** | The systems, the test results, the build reports, and how to verify the files (§ 3) |
 
 Compare with the last release that Erfana uses, not only with the last build. Take each fact from the series, an issue, a build report or the upstream release notes, and link it. Write "not checked" where nobody looked. The notes stay correct after the release: when a fault is found later, add it under "Known problems", with the date.

@@ -1,6 +1,6 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-28): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since 2026-12-24 (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The next release is `v46.0.0-beta.8-erfana.1`** (owner decision, 2026-12-25; see § The release `v46.0.0-beta.8-erfana.1`). It is published as a pre-release for all 3 systems since 2026-12-28 ([reports](../../build/reports)), and its source code is in `qodeca/electron` (#66). It becomes the normal release after Erfana's own checks (#69). `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-28): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since 2026-12-24 (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The next release is `v46.0.0-beta.8-erfana.1`** (owner decision, 2026-12-25; see § The release `v46.0.0-beta.8-erfana.1`). It is published as a pre-release for all 3 systems since 2026-12-28 ([reports](../../build/reports)), and its source code is in `qodeca/electron` (#66). It becomes the normal release after the engine's own proof and the owner's yes (#69); it does not wait for Erfana (owner decision, 2026-12-28). `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
@@ -22,16 +22,16 @@ The order of work, the freeze and the owner's part are in [issue #59](https://gi
 | Build, check, publish | #57 | #64 | #65 |
 | After the builds | #66 (source code), #69 (proof and promotion) | – | – |
 
-The Erfana project moves Erfana to the build and tests it: qodeca/erfana#703 and qodeca/erfana#704. They replace #67 and #68 (owner decision, 2026-12-26).
+The Erfana project decides itself if and when it moves to the build and tests it: qodeca/erfana#703 and qodeca/erfana#704, which replace #67 and #68 (owner decision, 2026-12-26). This release does not wait for them (owner decision, 2026-12-28).
 
 #16 holds the proof that dialogs close, for all 3 systems. Not part of this release: #70, a test build on Electron `main`.
 
 **Decisions of the owner (2026-12-25):**
-- The release is built on beta.8. The work goes up to the normal release, Erfana's own checks included.
+- The release is built on beta.8. The work goes up to the normal release. Until 2026-12-28 this included Erfana's own checks.
 - The source code is published in `qodeca/electron` as part of this release.
 - #27, #46 and #54 are solved before the freeze. #2, #19 and #40 are closed.
 - Fix 15 also closes the dialog of a plain window that closes or is destroyed. Official Electron leaves it open on Linux and Windows; on macOS it closes it too ([result](../../research/dialog-check/README-macos.md)). This is accepted.
-- Erfana's browser tests must also pass by hand on Windows and macOS before the promotion.
+- ~~Erfana's browser tests must also pass by hand on Windows and macOS before the promotion.~~ Removed by the owner on 2026-12-28.
 - The full screen patch may have 64 changed lines (fixes 11, 13 and 14), more than the 30 of 027-NFR-001.
 - The engine tests and the checks on the finished build may run on the owner's own Mac screen.
 - 027-AC-011 (the tests build from a fresh copy) is dropped.
@@ -72,8 +72,8 @@ Shared work:
 - [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. The source of `v46.0.0-beta.8-erfana.1` was published in this way on 2026-12-28 (#66).
 - [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
 - [x] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Done on 2026-12-25 with 5 failures, results in #68. From now on, the Erfana project does this work: qodeca/erfana#704.
-- [ ] Do the rest of Erfana's checks before the promotion: 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana (6; the Erfana project does them, [RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check covers Linux since qodeca/erfana#689 (2026-12-25; #67, step 1b).
-- [ ] After Erfana's checks and the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
+- Not part of this project since 2026-12-28 (owner decision): the rest of Erfana's checks, 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana ([RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check covers Linux since qodeca/erfana#689 (2026-12-25; #67, step 1b).
+- [ ] After the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
 
 macOS only:
 - [x] Build, check and sign the macOS version (6).
@@ -115,7 +115,7 @@ After the build (2026-12-25; details in the [Linux `-verify` report](../../build
 1. Linux uploads the tests and the helper repairs (done). At the same time, the Mac starts item 2, and Windows adds its step for the crash files (5).
 2. The Mac finishes the shared fixes. Linux finds the cause of "race20" and runs all engine tests.
 3. The Mac freezes the code. All 3 machines build, and each one checks full screen and the crash files on its finished build.
-4. The Mac publishes the test build. Erfana runs its own checks on it.
+4. The Mac publishes the test build. (Until 2026-12-28, step 5 waited for Erfana's own checks on it.)
 5. The owner approves, and the test build becomes the normal release.
 
 ## The work in detail
@@ -127,7 +127,7 @@ After the build (2026-12-25; details in the [Linux `-verify` report](../../build
 - **Confirmed on the Mac (2026-12-23):** 11 of 13 tests crash before the fix, 10 because of this bug. An ordinary element has no paint position of its own.
 - **Fix, as Linux proposed (done):** Chromium keeps the paint position of every outlined element, as it already does for the tap highlight. All 13 tests and 3 new ones pass on macOS, together with the test repair from Linux (item 4).
 - **Shown in a test app, not in Erfana:** `surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/` has pictures from before and after.
-- **Done when:** all 13 tests and the new scroll test (item 4) pass, and the outline follows an element in a scrolling area in Erfana (027-AC-002, still open).
+- **Done when:** all 13 tests and the new scroll test (item 4) pass. (Until 2026-12-28, the outline also had to follow an element in a scrolling area in Erfana, 027-AC-002. The owner removed this: it tests Erfana.)
 
 ### 2. Full screen only after a click
 - **Problem:** stock Electron 46 blocks a site's full-screen button unless the app also lets pages go full screen with no click. Erfana allowed that until 2026-12-24. With this build it refuses `automatic-fullscreen` again (qodeca/erfana#675).
@@ -186,8 +186,8 @@ All planned tests are written.
   - Start on Linux from a source folder without the temporary test changes.
   - Run the build checks on each system. Sign the files.
   - Keep the crash files and do the crash check (item 5) before the publishing.
-  - Publish it as a test build, with its source code in `qodeca/electron`. When Erfana's checks pass on it, the owner approves it as the normal release.
-- **Done when:** all 3 systems have the same version, and the build checks and Erfana's checks pass on each.
+  - Publish it as a test build, with its source code in `qodeca/electron`. The owner then approves it as the normal release. (Until 2026-12-28, Erfana's checks had to pass first.)
+- **Done when:** all 3 systems have the same version, and the build checks pass on each.
 
 ## Risks
 
