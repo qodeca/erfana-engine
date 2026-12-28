@@ -52,7 +52,7 @@ bash build/tests/run.sh && shasum -a 256 -c MANIFEST.sha256
 ```
 
 - Where `shasum` is not installed, use `sha256sum -c MANIFEST.sha256`, and `sha256sum` in place of `shasum -a 256` when you regenerate.
-- Regenerate `MANIFEST.sha256` first, with the command in its header, when a tracked file changed. The check does not notice a file that is missing from the list, so stage new files before you regenerate.
+- Regenerate `MANIFEST.sha256` first, with the command in its header, when a tracked file changed. The check does not notice a file that is missing from the list, so stage new files before you regenerate. On Windows, use the full command in `build/agent-prompts/windows-x64.md` § 6, step 5, in Git Bash: it removes the `*` that `shasum` and `sha256sum` write before each name there. Without this, every line of the list changes.
 - A change in `series/` or `tools/` also needs `tools/port-check.sh <ref>` for the Electron ref we ship from. Compare a failure with a run on `main` before you call it old.
 - A change that affects the built engine also needs the test gates in `build/BUILD.md` § 5, on each platform it touches.
 - A check that could not run counts as failed. A quick partial check is not a check result.

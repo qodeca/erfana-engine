@@ -13,7 +13,7 @@ Backup taken on 2026-12-17. The originals stay where they were; `surface-embed-p
 | Path | What it is |
 |---|---|
 | [`build/BUILD.md`](build/BUILD.md) | Runbook: prerequisites per OS, build, test gates, per-machine signing keys, publishing a GitHub Release `v<electron-version>-erfana.<n>`, and reading a crash report (§ 8) |
-| [`build/UPDATE.md`](build/UPDATE.md) | Moving to a newer official Electron, and moving Erfana to any new build (§ 3) |
+| [`build/UPDATE.md`](build/UPDATE.md) | Moving to a newer official Electron, and the steps for each new build, with the issue that tells Erfana about it (§ 3) |
 | [`build/RELEASE.md`](build/RELEASE.md) | How the owner starts, verifies and promotes the three platform builds |
 | [`build/agent-prompts/`](build/agent-prompts) | Paste-ready prompts for the build agents on macOS arm64, Windows x64 and Linux x64 |
 | `build/build-macos.sh`, `build/build-linux.sh`, `build/build-windows.ps1`, `build/lib/common.sh` | The build scripts |
@@ -64,7 +64,7 @@ Small text and code files are in git. Large binaries are GitHub Release assets o
 | `research/fullscreen-activation/` | Probe for the full screen rules (engine issue #1, spec 027 of `qodeca/erfana`) with its results; also a check on each finished build ([BUILD.md § 5](build/BUILD.md#checks-on-the-finished-build-before-publishing)) | – |
 | `research/dialog-check/` | Test with real `alert()` and `confirm()` boxes: which ones stay on screen after their page is gone (engine issue #16). Runs on Linux, Windows and macOS ([README-macos.md](research/dialog-check/README-macos.md)). The cases are shared; each system has its own box counter | – |
 | `research/crash-check/` | Small app that crashes on purpose, to prove that a crash report can be read with the kept crash files ([BUILD.md § 8](build/BUILD.md#8-crash-files-read-a-crash-report)) | – |
-| `MANIFEST.sha256`, `RELEASE-ASSETS.sha256` | sha256 of every file in git (`shasum -a 256 -c MANIFEST.sha256` from the repo root, or `sha256sum -c MANIFEST.sha256` where `shasum` is not installed, as on our Fedora build machine; regenerate with the command in its header, there with `sha256sum` in place of `shasum -a 256`) and of the files of the three `pr54314-*` releases, kept apart so the git check does not look for assets. The engine builds are not in `RELEASE-ASSETS.sha256`: each platform has its own signed `SHASUMS256-<platform>.txt` in the release | – |
+| `MANIFEST.sha256`, `RELEASE-ASSETS.sha256` | sha256 of every file in git (`shasum -a 256 -c MANIFEST.sha256` from the repo root, or `sha256sum -c MANIFEST.sha256` where `shasum` is not installed, as on our Fedora build machine; regenerate with the command in its header, there with `sha256sum` in place of `shasum -a 256`; on Windows as [SDLC.md](SDLC.md) § The checks says) and of the files of the three `pr54314-*` releases, kept apart so the git check does not look for assets. The engine builds are not in `RELEASE-ASSETS.sha256`: each platform has its own signed `SHASUMS256-<platform>.txt` in the release | – |
 
 All "Original location" paths are under `/Users/marcinobel/Projects/erfana/.local/downloads/electron-surface-embed-pr54314/` unless they say otherwise.
 
