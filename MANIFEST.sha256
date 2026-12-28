@@ -39,6 +39,8 @@ cbf42a3be6061dbb266ffc6ff4f4f28fafd726bd7e211689f66fb790fd5ef504  build/reports/
 95ac5c7080c2d3b8aac9936936262531113fa6d0fe3e16a3c72da918ad1781dc  build/reports/windows-x64-v46.0.0-beta.5-erfana.1.md
 8445e537db4c394297b557a2dc6b722c8513dd9893c6662acd132165025ea975  build/reports/windows-x64-v46.0.0-beta.7-erfana.1-verify.md
 8f50fd32599241f210285a2941b428ad4cdeb7cdac2c867b3ea2711aef8e7074  build/reports/windows-x64-v46.0.0-beta.7-erfana.1.md
+6c19682a41d217e86cde692fbe01cfdb26bc58707571fd1465e28eb712310259  build/reports/windows-x64-v46.0.0-beta.8-erfana.1-verify.md
+542180b834f85da5db70a03f1b97ba11f2a081fbae9bcd0eb63f2ba6256ec36b  build/reports/windows-x64-v46.0.0-beta.8-erfana.1.md
 491d83668b1f7696e99ecc00d043d366cdbb0cee3287af9fa7fed0ffe75edf5b  build/tests/g1-vitest-fail.log
 1c1d06a0e17b0ff817ef0d90c3728d7c6b6d02fada19414045371774a08f7db3  build/tests/g1-vitest-pass.log
 293ce46f14221dc1724290c992a29e4e1f1151ae03498481a6da929bd258002f  build/tests/run.sh
