@@ -88,7 +88,7 @@ Then the release notes are complete (§ 6), because each user of the engine, suc
 
 **The promotion does not wait for Erfana** (owner decision, 2026-12-28; it replaces the one of 2026-12-25). Erfana is a user of the engine and decides itself if and when it tests and uses a build. When Erfana finds a fault in the engine, it opens an issue here, and the repair gets a new `REV`. If nobody tested the build inside Erfana, the release notes say so under "Known problems".
 
-The source code in `qodeca/electron` is a separate step, each time after the owner's yes.
+The source code in `qodeca/electron` is a separate step, each time after the owner's yes and before the pre-release flag is cleared.
 
 When all three platforms verify (§ 3), the engine's own checks passed or the owner accepted each failure by name (§ 2), and the release notes are in, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
 
