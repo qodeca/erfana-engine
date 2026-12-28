@@ -1,18 +1,20 @@
 # erfana-engine – work left to unlock the Erfana browser
 
-Date: 2026-12-22. Status (2026-12-28): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since 2026-12-24 (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The next release is `v46.0.0-beta.8-erfana.1`** (owner decision, 2026-12-25; see § The release `v46.0.0-beta.8-erfana.1`). It is published as a pre-release for all 3 systems since 2026-12-28 ([reports](../../build/reports)), and its source code is in `qodeca/electron` (#66). It becomes the normal release after the engine's own proof and the owner's yes (#69); it does not wait for Erfana (owner decision, 2026-12-28). `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
+Date: 2026-12-22. Status (2026-12-28): `v46.0.0-beta.7-erfana.1` is built from commit `9b48437`, checked, signed and published as a pre-release for all 3 systems ([reports](../../build/reports)). Erfana runs only on this build since 2026-12-24 (qodeca/erfana#675, on its `develop` branch; no Erfana release has it yet). **The normal release is `v46.0.0-beta.8-erfana.1`** since 2026-12-28, after the engine's own proof and the owner's yes (#69), for all 3 systems ([reports](../../build/reports); see § The release `v46.0.0-beta.8-erfana.1`). Its source code is in `qodeca/electron` (#66). It did not wait for Erfana's checks (owner decision, 2026-12-28), and nobody had tested it inside the Erfana app then. `v46.0.0-beta.7-erfana.2` is dropped. Files, branches and issues named here are in `qodeca/erfana-engine`, unless the text says otherwise.
 
 ## In short
 
 erfana-engine is our own build of Electron. It lets a web page sit inside Erfana's own window, so Erfana's menus, find bar and Select outline can appear over the page. With standard Electron, Erfana needed workarounds for that.
 
-The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana uses it now**, on the pre-release `v46.0.0-beta.7-erfana.1`: its `electron-engine.lock.json` pins the files of all 3 systems by sha256. Erfana's install script does not check the minisign signature, so check it by hand for each new build ([RELEASE.md](../../build/RELEASE.md) § 3). **The 6 items below are needed before we ship it to users.**
+The engine builds and runs on macOS (Apple chips), Windows and Linux. **Erfana uses it now**, on the pre-release `v46.0.0-beta.7-erfana.1`: its `electron-engine.lock.json` pins the files of all 3 systems by sha256. Erfana's install script does not check the minisign signature, so check it by hand for each new build ([RELEASE.md](../../build/RELEASE.md) § 3). **The 6 items below were needed before the normal release. All 6 are done with `v46.0.0-beta.8-erfana.1`.**
 
 **Version (owner decision, 2026-12-25):** the release is built on Electron `v46.0.0-beta.8`. This replaces the decision of 2026-12-22, which named beta.7, the newest one then. What stays: we ship the current Electron 46, not a later stable one. Our fixes apply to beta.8 (`tools/port-check.sh v46.0.0-beta.8`, PASS).
 
 **When it is done:** all 6 items are finished, and one signed beta.8 build from the main branch is the normal release for all 3 systems.
 
 ## The release `v46.0.0-beta.8-erfana.1`
+
+**Done:** it is the normal release since 2026-12-28, 19:58 UTC.
 
 The order of work, the freeze and the owner's part are in [issue #59](https://github.com/qodeca/erfana-engine/issues/59). Each machine works from its own issues. Open work is tracked there, not in the sets below, which are the record of `v46.0.0-beta.7-erfana.1`.
 
@@ -67,13 +69,13 @@ Shared work:
 - [x] Choose the `erfana.<n>` number of the final build and freeze the code (6). Done on 2026-12-24: `v46.0.0-beta.7-erfana.1`, commit `9b48437` (`erfana.0` was a trial build that was never published).
 - [x] Publish the test build (6).
 - [x] Check the published files of each system on another machine, with a short test start ([RELEASE.md](../../build/RELEASE.md) § 3). On 2026-12-24 the test start passed on all 3 systems, and the Linux and Windows files passed the check on the Mac (`-verify` reports in [`build/reports/`](../../build/reports)). On 2026-12-25 the macOS files passed the check on the Linux machine.
-- [ ] Move the second copy of the crash files of each system to a private place outside the build machine (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk. The Windows zip was checked again on 2026-12-25; its sha256 is `c6af9a5b4b978ba83da25f48e2200af34c7e5c5aea6b339ef965e289632d377d`. Since 2026-12-28 the place for these zips is the private project `qodeca/erfana-engine-crash-files`, not another disk.
+- [x] Move the second copy of the crash files of each system to a private place outside the build machine (5, [BUILD.md § 8](../../build/BUILD.md#8-crash-files-read-a-crash-report)). On 2026-12-24 each machine made and checked its zip, still on its own disk. The Windows zip was checked again on 2026-12-25; its sha256 is `c6af9a5b4b978ba83da25f48e2200af34c7e5c5aea6b339ef965e289632d377d`. Since 2026-12-28 the zips of all 3 systems are in the private project `qodeca/erfana-engine-crash-files`, not on another disk.
 - [x] Name the accepted test failures of Windows and Linux (2 each) in the release notes ([RELEASE.md](../../build/RELEASE.md) § 2).
-- [ ] Publish its source code in `qodeca/electron` (6). The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. The source of `v46.0.0-beta.8-erfana.1` was published in this way on 2026-12-28 (#66).
+- Replaced by `v46.0.0-beta.8-erfana.1`: publish its source code in `qodeca/electron` (6). This was not done for `v46.0.0-beta.7-erfana.1`. The build only made the source tag `v46.0.0-beta.7-erfana.1` in `src/electron` of each build root, because `ERFANA_SOURCE_GIT` was not set. The source is the same on all 3, so one machine can push its tag. The owner decides if and from which machine. The source of `v46.0.0-beta.8-erfana.1` was published in this way on 2026-12-28 (#66).
 - [x] Move Erfana to this build (6). Done on 2026-12-24 in qodeca/erfana#675. Its browser tests passed on Linux in its CI. On macOS, 1 test of the full run failed; it passed after a repair of the tests, and the full run was not repeated.
 - [x] Run Erfana's browser tests on Windows with this build (6), the touch test in `browser-webview-defects.e2e.ts` included. Done on 2026-12-25 with 5 failures, results in #68. From now on, the Erfana project does this work: qodeca/erfana#704.
 - Not part of this project since 2026-12-28 (owner decision): the rest of Erfana's checks, 027-AC-002, 027-AC-020 and 027-AC-021 of spec 027 in qodeca/erfana ([RELEASE.md § 5](../../build/RELEASE.md#5-promote)). Erfana's supply-chain check covers Linux since qodeca/erfana#689 (2026-12-25; #67, step 1b).
-- [ ] After the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
+- Replaced by `v46.0.0-beta.8-erfana.1`, the normal release since 2026-12-28 (#69): after the owner's yes, make it the normal release (6). Erfana cannot release before this: its release check refuses an engine that is still a pre-release.
 
 macOS only:
 - [x] Build, check and sign the macOS version (6).
