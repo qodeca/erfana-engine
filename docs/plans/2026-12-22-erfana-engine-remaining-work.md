@@ -115,7 +115,7 @@ After the build (2026-12-25; details in the [Linux `-verify` report](../../build
 1. Linux uploads the tests and the helper repairs (done). At the same time, the Mac starts item 2, and Windows adds its step for the crash files (5).
 2. The Mac finishes the shared fixes. Linux finds the cause of "race20" and runs all engine tests.
 3. The Mac freezes the code. All 3 machines build, and each one checks full screen and the crash files on its finished build.
-4. The Mac publishes the test build. Erfana runs its own checks on it.
+4. The Mac publishes the test build. (Until 2026-12-28, step 5 waited for Erfana's own checks on it.)
 5. The owner approves, and the test build becomes the normal release.
 
 ## The work in detail
@@ -127,7 +127,7 @@ After the build (2026-12-25; details in the [Linux `-verify` report](../../build
 - **Confirmed on the Mac (2026-12-23):** 11 of 13 tests crash before the fix, 10 because of this bug. An ordinary element has no paint position of its own.
 - **Fix, as Linux proposed (done):** Chromium keeps the paint position of every outlined element, as it already does for the tap highlight. All 13 tests and 3 new ones pass on macOS, together with the test repair from Linux (item 4).
 - **Shown in a test app, not in Erfana:** `surface-embed-pr54314/fixes/4-select-outline-layer/plain-element/` has pictures from before and after.
-- **Done when:** all 13 tests and the new scroll test (item 4) pass, and the outline follows an element in a scrolling area in Erfana (027-AC-002, still open).
+- **Done when:** all 13 tests and the new scroll test (item 4) pass. (Until 2026-12-28, the outline also had to follow an element in a scrolling area in Erfana, 027-AC-002. The owner removed this: it tests Erfana.)
 
 ### 2. Full screen only after a click
 - **Problem:** stock Electron 46 blocks a site's full-screen button unless the app also lets pages go full screen with no click. Erfana allowed that until 2026-12-24. With this build it refuses `automatic-fullscreen` again (qodeca/erfana#675).

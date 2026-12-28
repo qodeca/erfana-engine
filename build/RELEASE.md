@@ -90,7 +90,7 @@ Then the release notes are complete (§ 6), because each user of the engine, suc
 
 The source code in `qodeca/electron` is a separate step, each time after the owner's yes and before the pre-release flag is cleared.
 
-When all three platforms verify (§ 3), the engine's own checks passed or the owner accepted each failure by name (§ 2), and the release notes are in, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+When all three platforms verify (§ 3), the engine's own checks passed or the owner accepted each failure by name (§ 2), the release notes are in and the source code is public, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
 
 **Publish the source code** (done for the first time on 2026-12-28, for `v46.0.0-beta.8-erfana.1`, [issue #66](https://github.com/qodeca/erfana-engine/issues/66)). One machine does it once, after all platforms have published. `TAG` is the release tag, and `E` is the Electron checkout in its build root, `<root>/electron/src/electron`; set both in the shell first:
 
