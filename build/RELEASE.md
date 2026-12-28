@@ -18,7 +18,7 @@
 
 Each agent prints a `=== ERFANA-ENGINE BUILD REPORT ===` block for the owner. It also pushes the report as `build/reports/<platform>-<tag>.md` on branch `reports/<platform>-<tag>` and opens a pull request into `main`, which the owner merges.
 
-After the last platform has published, the owner merges the report pull requests one at a time. Each one changes `MANIFEST.sha256`, so after each merge the owner asks the agent of the next report to merge `main` into its branch, regenerate the manifest and push.
+After the last platform has published, the owner merges the report pull requests one at a time. Each one changes `MANIFEST.sha256`, so after each merge the owner asks the agent of the next report to merge `main` into its branch, regenerate the manifest and push. A new push makes an earlier review verdict stale ([SDLC.md](../SDLC.md) § Review and gates), so review the reports one at a time. Ask for the independent review only when this report is the next one to merge, its branch holds the current `main`, and the smoke-run report (§ 3) is on the branch or gets its own pull request. Then merge it before any other change.
 
 | STATUS | What happens next |
 |---|---|
@@ -90,8 +90,6 @@ Then the release notes are complete (§ 6), because each user of the engine, suc
 
 The source code in `qodeca/electron` is a separate step, each time after the owner's yes and before the pre-release flag is cleared.
 
-When all three platforms verify (§ 3), the engine's own checks passed or the owner accepted each failure by name (§ 2), the release notes are in and the source code is public, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
-
 **Publish the source code** (done for the first time on 2026-12-28, for `v46.0.0-beta.8-erfana.1`, [issue #66](https://github.com/qodeca/erfana-engine/issues/66)). One machine does it once, after all platforms have published. `TAG` is the release tag, and `E` is the Electron checkout in its build root, `<root>/electron/src/electron`; set both in the shell first:
 
 1. `git -C "$E" rev-parse "${TAG}^{tree}"` equals `electron_patched_tree` in all three `BUILD-INFO` files.
@@ -100,9 +98,13 @@ When all three platforms verify (§ 3), the engine's own checks passed or the ow
 4. After the owner's yes, push only this tag, with no force: `git -C "$E" push https://github.com/qodeca/electron.git "refs/tags/${TAG}"`.
 5. Fetch the tag into a new empty clone: its tree is the value of point 1. Write `${TAG}` with the braces: zsh reads `$TAG:r` in another way.
 
+When all three platforms verify (§ 3), the engine's own checks passed or the owner accepted each failure by name (§ 2), the release notes are in and the source code is public, the owner clears the pre-release flag: `gh release edit <TAG> -R qodeca/erfana-engine --prerelease=false`. Never delete a release asset; a bad build is superseded by a new `REV`.
+
+**After the promotion,** the agent that the owner names opens one pull request for the texts that name the normal release: `README.md`, `series/PORT-REPORT.md`, and the plan of this release in `docs/plans/`, if there is one.
+
 ## 6. Release notes
 
-Every release has comprehensive release notes (owner decision, 2026-12-26). They let the Erfana project decide if it **should** or **must** upgrade, without reading this repository. The build scripts write only a first paragraph. After the last platform has published, the agent that the owner names drafts the full text. The owner approves it, and then it goes in with `gh release edit <TAG> -R qodeca/erfana-engine --notes-file <file>`. Keep the first paragraph: it holds the commit of the series, the signatures and the known risk.
+Every release has comprehensive release notes (owner decision, 2026-12-26). They let the Erfana project decide if it **should** or **must** upgrade, without reading this repository. The build scripts write only a first paragraph. After the last platform has published, the agent that the owner names drafts the full text. The owner approves it, and then it goes in with `gh release edit <TAG> -R qodeca/erfana-engine --notes-file <file>`. Keep the first paragraph: it holds the commit of the series, the signatures and the known risk. An example with all parts: the notes of [`v46.0.0-beta.8-erfana.1`](https://github.com/qodeca/erfana-engine/releases/tag/v46.0.0-beta.8-erfana.1).
 
 Write for a reader who does not know the engine. The notes have these parts, in this order. A part with nothing to say stays, with the word "None".
 
