@@ -1,6 +1,6 @@
 # sha256 of every file in git except this one (paths relative to the repo root).
 # Check: shasum -a 256 -c MANIFEST.sha256    Regenerate: git ls-files -z | grep -zvx MANIFEST.sha256 | xargs -0 shasum -a 256
-# Release assets are listed in RELEASE-ASSETS.sha256.
+# The assets of the pr54314-* releases are listed in RELEASE-ASSETS.sha256.
 8eceed814b1edb962de6667cbcf2987ad4e59bf16c9592c17f37d16432ab167f  .claude/settings.json
 3eabebb2ce42f24da9a7ca1bd036c863be08694c491dfdb53c9ae4171918a103  .gitattributes
 a0cdfcff8660d1ffd29a8e02da3fa79f4dbe011d5afd95e44426a2be6fe83322  .gitignore
@@ -9,9 +9,9 @@ a0cdfcff8660d1ffd29a8e02da3fa79f4dbe011d5afd95e44426a2be6fe83322  .gitignore
 cf0a7dc9d27ca9eaf37e659d5e39ded0dd6ce34cadc8fc56ba97359e43478230  LICENSE
 6c9f1a02be23b0df83d8a88871630f1c6bcd7f87ffc69ce55164bffbd7e63407  LICENSE-BSD-3-Clause
 ec4443b1dea8f3df3b81d4a868f54e82d9e6d542cc6ae825b13542bc5f6391ca  README.md
-01ac11385f1be49c919ecc15038d2085b2465ef70a9e48688ccf87ba57e2bb88  RELEASE-ASSETS.sha256
+2c56bf01ceefb6a3301496ae48a1973f6e8e4b8df5fa96558b1f2a3052b87daf  RELEASE-ASSETS.sha256
 f5f17e0c7454f5ac155eeaf433418f843c6d48ce7cf48f4d20d11607420b2c83  SDLC.md
-c32761e34b5f2bb90eab9be93cdab7cb0fadc66b93ed0f54b67ba0745a43db36  build/BUILD.md
+25d8adae5ce2b380f2ed30ec5283be595ca0541ffcd612ac7b83ed9792b5f8dd  build/BUILD.md
 86d23cc449525cca7e9656b86468aaa15cb9c5e9198e57d21c381a03c272189c  build/RELEASE.md
 dbbcbf612ed93a987a3bc948265176df52c9ee4b23a9e7e0d62bb3d72519d525  build/UPDATE.md
 622e22454135e693982099ebbf0e85e79f164035411f09e5bcdb8a125ec6c1d9  build/agent-prompts/linux-x64.md
