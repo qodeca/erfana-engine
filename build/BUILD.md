@@ -304,7 +304,7 @@ It must say `All 10 tests ran as expected`. Checked on macOS arm64 and on Linux 
 
 ### Checks on the finished build, before publishing
 
-Also do the extra checks that the open plan in [`docs/plans/`](../docs/plans) names for this build.
+Also do the extra checks that the build issue of this release names, or an open plan in [`docs/plans/`](../docs/plans) if there is one.
 
 Each platform does these checks on the program from its own release zip, after the test step and before the publish step (spec 027 of qodeca/erfana, 027-AC-005, 006, 015, 017, 022 and 026). **Nothing in the scripts enforces this**, and the publish step does not read the test results either: `--only publish` also uploads a build with a red G1. Publish such a build only when the owner accepted each failure by name ([RELEASE.md](RELEASE.md) § 2). So every command that builds, tests or resumes a release build has `--no-upload` (`-NoUpload`), and the only command that uploads is `--only publish` (`-Only publish`), after the checks. Do not change the commit of this clone (`git pull`, `git switch`) from part 1 until the publish step has finished.
 
@@ -439,7 +439,8 @@ If one point is not true, publish nothing and ask the owner again.
 **The window and the session for the tests on Windows:**
 
 - Use a normal PowerShell 7 window on the desktop, in the clone folder: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only test -NoUpload`. To open a normal window from an administrator window: `explorer.exe "C:\Program Files\PowerShell\7\pwsh.exe"`.
-- Do not click in the window that runs the tests, and do not copy text from it. Marked text can stop the script at its next line of output, with no message, until the mark is removed (the probable cause of a stop of 48 minutes on 2026-12-24). To see the progress, read the logs in `<root>\logs\` from another window.
+- Before the round, close or minimize every other window, also the one that shows the agent. Open no window until the round ends, and keep a Remote Desktop connection open. A covered test window is the probable cause of 8 failures in one round ("8 failures in one Windows round" below).
+- Do not click in the window that runs the tests, and do not copy text from it. Marked text can stop the script at its next line of output, with no message, until the mark is removed (the probable cause of a stop of 48 minutes on 2026-12-24). The logs are in `<root>\logs\`. During the round, the agent can read them in its own shell; do not open a window for that.
 - An agent's shell can run in Windows session 0, which has no desktop, and tests that need a screen fail in it. To check, run `(Get-Process -Id $PID).SessionId`. If it prints `0`, the owner runs the test step and the checks on the finished build on the desktop: follow "Without a desktop" in § 5 of the [Windows prompt](agent-prompts/windows-x64.md).
 
 **Repeat G1 on a finished Windows build,** for example to see how often a test fails. This runs only the tests: it does not build or package the engine (the test runner may reinstall its own packages and rebuild a small test add-on). The build root needs one finished test step. Run the rounds before the checks on the finished build or after the publish step, not between them: each test run makes these checks stale. The block runs 10 rounds, about 4 to 6 minutes each on our machine (2026-12-25); change `1..10` for another number, and `C:\b` if your build root is another folder. Use a new normal PowerShell 7 window on the desktop, and close it at the end: the variables and the folder stay set in it.
@@ -475,6 +476,14 @@ Then run `rm -f .local/run-tests.out && chmod u+x .local/run-tests.command && op
 **The Bluetooth question on macOS** (explained, [issue #46](https://github.com/qodeca/erfana-engine/issues/46)). The `navigator.serial` tests also look for Bluetooth ports. When macOS has no answer yet for the program that starts the tests (such as Terminal), it asks "Allow … to use Bluetooth?", and the whole app stands still until a person answers. On 2026-12-24 that took 129 s in the middle of G1, so `does not return a port if select-serial-port event is not defined` passed only on its retry. The macOS log shows the question at 10:51:17 and the answer at 10:53:26. The test step now starts a small app first (`build/lib/bluetooth-question/`), so the question comes before the tests: **answer it on the screen**. "Allow" is the tested answer; "Don't Allow" was not tried. You can take the right back later in System Settings > Privacy & Security > Bluetooth. After 10 minutes with no answer, the step stops.
 
 **Open G1 failures** (not explained, so not a reason to set `ALLOW_TEST_FAILURES=1`): `api-web-contents.spec.ts:2597` `searchInPath > finds matching files in an indexed workspace until it is removed` timed out once on Windows (v46.0.0-beta.7-erfana.1); its cause is not known, but the owner closed [issue #40](https://github.com/qodeca/erfana-engine/issues/40) on 2026-12-25, after it passed 12 of 12 times alone and in 10 of 10 full rounds. `CI=1` turns on retries, which can hide a test that fails at random: look for `[retried]` in the log. Fix 13 closed an earlier one ([issue #26](https://github.com/qodeca/erfana-engine/issues/26)).
+
+**8 failures in one Windows round** (2026-12-27, `v46.0.0-beta.8-erfana.1`). The probable cause is a window of another program over the test window, because Chromium does not draw a covered page; this is not proven. The Remote Desktop connection was also lost for a moment in that round. The next complete round on the same files, with no window over the tests, had none of these failures ([issue #64](https://github.com/qodeca/erfana-engine/issues/64)). The line numbers are those of `v46.0.0-beta.8`:
+
+- `webview.spec.ts`: "is emitted when a webview has been attached" (:386), "emits when theme color changes" (:407), "should make parent frame element fullscreen too (non-macOS)" (:692)
+- `chromium.spec.ts`: "should include script attribution on custom protocols if AlwaysLogLOAFURL is enabled" (:5016)
+- `api-web-contents.spec.ts`: "scrollToBottom() and scrollToTop() scroll the document" (:3387), "wake locks are enabled by default" (:3720), "is not followed by responsive just because the window is hidden" (:5496), "is emitted for a hang with no suspend involved" (:5537)
+
+Do not accept them for this reason: free the desktop as "The window and the session for the tests on Windows" above says, and run the whole test step again. When one of them fails again with no window over the tests, it is a new failure: report it to the owner.
 
 **Known failures outside G1** – first seen on Linux x64, v46.0.0-beta.7-erfana.0, 2026-12-22. The causes were examined there on 2026-12-25. No run of these tests on macOS or Windows is recorded:
 
@@ -608,7 +617,7 @@ The `package` step packs the files with Electron's `script/zip-symbols.py`.
 
 | File | What it is |
 |---|---|
-| `symbols.zip` | The symbols, in `breakpad_symbols/` (about 390 MB on macOS) |
+| `symbols.zip` | The symbols, in `breakpad_symbols/` (about 130 MB on macOS after a build with `--clean-out`; more in a reused build root, because the file then also holds the symbols of older builds) |
 | `minidump_stackwalk` | The reader, built with the engine; it runs on this platform |
 | `BUILD-INFO-<platform>.json` | Which build the files belong to |
 
@@ -657,7 +666,7 @@ ln -s "../../electron/$ID/electron.sym" "$WORK/breakpad_symbols/$NAME/$ID/$NAME.
 
 The line ` 0` names the function, the source file and the line. The lines after it are the calls that led there. Lines with only an address are normal: system libraries and JavaScript code have no names. A line after ` 0` can show an odd function name, because the compiler joins functions with the same code. When you are done, delete the work folder, because it holds memory of the app: `rm -r "$WORK"`.
 
-**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, and `erfana!electron::ElectronBindings::Crash()` when the program file was renamed to `erfana`. On 2026-12-24 the step ran inside the full Linux build of `v46.0.0-beta.7-erfana.1`, and its test crash was read with the kept files. On 2026-12-26 a new agent session got only this § 8, the crash files of two builds and the report of the `v46.0.0-beta.8-erfana.1` test crash. It chose the right build and found the function, the file and the line. This § 8 shows the same three in its examples, so the proof is the output of the reader, with the build ID of that build.
+**Checked:** macOS arm64 on 2026-12-22, `v46.0.0-beta.6-erfana.2`, a crash on purpose with `process.crash()`. The report read with the kept files says `0  Electron Framework!electron::ElectronBindings::Crash() [electron_bindings.cc : 121 + 0x4]`. On 2026-12-27 the test crash of `v46.0.0-beta.8-erfana.1` gave the same line, and only an address without the kept files. **Linux x64 on 2026-12-23, `v46.0.0-beta.7-erfana.0`:** the Linux machine called the step alone on an existing build; its report names `electron!electron::ElectronBindings::Crash()`, and `erfana!electron::ElectronBindings::Crash()` when the program file was renamed to `erfana`. On 2026-12-24 the step ran inside the full Linux build of `v46.0.0-beta.7-erfana.1`, and its test crash was read with the kept files. On 2026-12-26 a new agent session got only this § 8, the crash files of two builds and the report of the `v46.0.0-beta.8-erfana.1` test crash. It chose the right build and found the function, the file and the line. This § 8 shows the same three in its examples, so the proof is the output of the reader, with the build ID of that build.
 
 ### Windows
 
@@ -671,17 +680,23 @@ The `symbols` step keeps about 0.9 GB per build in `.local\crash-files\<tag>-win
 
 `d3dcompiler_47.dll` comes from Microsoft, so we have no PDB for it. The `symbols` step makes the pack in each build. The pack of the published build is the one whose `SYMBOLS-INFO.json` lists the sha256 of **every** `.exe` and `.dll` in the published Electron zip; `electron.exe` alone is not enough. A release without kept crash files cannot be published again once its output folder is gone: use a new `<n>`. For a build that is packaged already, and only while its output folder is still there: `pwsh -File build\build-windows.ps1 -Ref <ref> -Rev <n> -Only symbols`.
 
-**Read a report.** Work in one new, empty folder with about 6 GB of free space, for example `.local\crash-read`. A report of your own test crash can stay on the build machine. For a report from a user, do all steps in the virtual machine or the sandbox (see the warning above), and copy these there first, because it has no network: the whole folder `.local\crash-files`, the folder `x64` of step 1, and the `electron-v<ver>-win32-x64.zip` of each release that the report can come from.
+**Read a report.** All work happens in one new folder, `.local\crash-read`, that step 1 makes. It needs about 6 GB of free space. A report of your own test crash can stay on the build machine. For a report from a user, do all steps in the virtual machine or the sandbox (see the warning above), and never copy that report to the build machine. The sandbox has no network, so copy these from the build machine first: the whole folder `.local\crash-files`, the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), and the `electron-v<ver>-win32-x64.zip` of each release that the report can come from.
 
-1. **Prepare.** Put two things in the folder:
-
-- the report, renamed to `report.dmp`;
-- a copy of the folder `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64` ("Debugging Tools for Windows"), with the name `x64`.
-
-2. **Find the crash files of the same build.** The ID of a program file is its GUID, then its age. The report holds it, and `SYMBOLS-INFO.json` lists it for each pack. These lines read it from the bytes of the report and open no other file. In PowerShell 5.1 or 7, in that folder; set `$Packs` to the folder with the crash files:
+1. **Prepare.** The folder needs two things: the report with the name `report.dmp`, and a copy of the debugger with the name `x64`. Start in the clone folder (in the sandbox: in the folder that holds the copied `.local`), and write full paths. In the sandbox, `$Debugger` is the folder `x64` that you copied there:
 
 ```powershell
-$Packs = '<clone folder>\.local\crash-files'
+$Report = '<full path of the report>'
+$Debugger = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64'
+if (Test-Path .local\crash-read) { 'Stop: delete the old .local\crash-read first' } else {
+  New-Item -ItemType Directory .local\crash-read | Out-Null; Set-Location .local\crash-read
+  Copy-Item -LiteralPath $Report report.dmp; Copy-Item $Debugger x64 -Recurse
+}
+```
+
+2. **Find the crash files of the same build.** The ID of a program file is its GUID, then its age. The report holds it, and `SYMBOLS-INFO.json` lists it for each pack. These lines read it from the bytes of the report and open no other file. In PowerShell 5.1 or 7, in that folder; `$Packs` is the folder with the crash files:
+
+```powershell
+$Packs = "$PWD\..\crash-files"
 $b = [IO.File]::ReadAllBytes("$PWD\report.dmp"); $t = [Text.Encoding]::GetEncoding(28591).GetString($b)
 $m = [regex]::Match($t, '(?s)RSDS(.{16})(.{4})electron\.exe\.pdb\x00')
 if (-not $m.Success) { 'no electron.exe ID in this report' } else {
@@ -695,13 +710,23 @@ if (-not $m.Success) { 'no electron.exe ID in this report' } else {
    - The name of the folder is the tag of the build and the platform; the debugger shows only the Electron version.
    - The ID is the same when the app renamed `electron.exe`.
 
-3. **Read it.** Copy `pdb.zip` from the folder (or one of the folders) that step 2 printed. Also copy `electron-v<ver>-win32-x64.zip` of the same tag, renamed to `electron.zip`: it is in the GitHub release, and on the build machine in `<root>\release\<tag>\` (`<root>` is the build root, § 2; `<ver>` is the tag without `v` and without `-erfana.<n>`). In PowerShell 5.1, unpacking can take more than 10 minutes. Then:
+3. **Read it.** You need two more files, and the first line of the block copies them: `pdb.zip` from the folder (or one of the folders) that step 2 printed, and `electron-v<ver>-win32-x64.zip` of the same tag. The second one is in the GitHub release, and on the build machine in `<root>\release\<tag>\` (`<root>` is the build root, for example `C:\b`; `<ver>` is the tag without `v` and without `-erfana.<n>`). In PowerShell 5.1, unpacking can take more than 10 minutes; in PowerShell 7 the copy and the unpacking took 23 seconds on our build machine. In the work folder:
 
 ```powershell
+Copy-Item '<folder of step 2>\pdb.zip' .; Copy-Item '<full path>\electron-v<ver>-win32-x64.zip' electron.zip
 Expand-Archive pdb.zip pdb -Force; Expand-Archive electron.zip engine -Force
 .\x64\cdb.exe -sins -sicv -y "$PWD\pdb" -i "$PWD\engine" -z "$PWD\report.dmp" -c '.ecxr; kn 30; lmvm electron; q'
 ```
 
-The stack is under `Call Site`; line `00` is the function that crashed. **Check the `lmvm electron` block first** (a few lines of the debugger can follow it; they and `Unable to verify checksum for electron.exe` are harmless)**:** it must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real. When the app renamed `electron.exe` (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`; the rest of the command stays the same. The debugger can open a program file at a path stored in the report, so a report from a user stays in the sandbox for this step too. When you are done, delete the work folder, because it holds memory of the app. `-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report.
+`-sins` ignores the symbol paths in the environment, and `-sicv` ignores the PDB paths stored in the report. Read the output in this order:
 
-**Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. On 2026-12-24 it ran inside the full build of `v46.0.0-beta.7-erfana.1`, and that test crash was read too. **Not run yet:** the commands inside a sandbox.
+   - **The `lmvm electron` block,** near the end. It must say `private pdb symbols`. When it says `export symbols`, the crash files are of another build, and the names in the stack are **wrong**, although they look real.
+   - **The stack,** under `Call Site`, after about 60 lines of the debugger. Line `00` is the function that crashed.
+   - **Harmless:** a few lines of the debugger after the block, and `Unable to verify checksum` for `electron.exe`, `ntdll.dll` or `KERNEL32.DLL`.
+   - **When the app renamed `electron.exe`** (for example to `Erfana.exe`), the stack shows that name: write it in place of `electron` after `lmvm`. The rest of the command stays the same.
+
+The debugger can open a program file at a path stored in the report, so a report from a user stays in the sandbox for this step too.
+
+4. **Clean up.** Delete the work folder, because it holds memory of the app. From inside it, this goes back to the clone folder and deletes it: `Set-Location ..\..; Remove-Item -Recurse -Force .local\crash-read`.
+
+**Checked:** Windows x64 on 2026-12-23, `v46.0.0-beta.6-erfana.1`, a crash on purpose with `process.crash()`: the report names `electron!electron::ElectronBindings::Crash`, and with crash files of another build it does not. The step ran alone on a finished build. On 2026-12-24 it ran inside the full build of `v46.0.0-beta.7-erfana.1`, and that test crash was read too. On 2026-12-28 a helper agent of the build session read the test crash of `v46.0.0-beta.8-erfana.1` with the text of this § 8, and the guide was made clearer after it. **Not run yet:** the commands inside a sandbox, and on Windows the copy and delete commands in the form above.
